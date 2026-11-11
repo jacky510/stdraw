@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""2D rendering layer: planar layout JSON -> standalone HTML (inline SVG, zero
+"""2D rendering layer: layout JSON -> standalone HTML (inline SVG, zero
 dependencies, zero network)."""
 import html
 import json
@@ -93,109 +93,12 @@ def _cert_head(grade, sub):
 def render_html(v4: dict, graph_name: str = "", cert: dict = None,
                 loops_report: dict = None, labels: dict = None,
                 values: dict = None, theme: str = DEFAULT_STATIC_THEME) -> str:
-    T = _get_theme(theme)
-    if v4.get("edges") and "route" in v4["edges"][0]:
+    """Render the 2D demo page. Edgeless and routed (auto-v2) layouts both go
+    through the auto template; the ortho all-vertical template was retired
+    with the ortho recipe."""
+    if not v4.get("edges") or "route" in v4["edges"][0]:
         return render_auto_html(v4, graph_name, cert, loops_report, labels,
                                 values, theme)
-    W, H = v4["viewBox"][2], v4["viewBox"][3]
-    nodes, edges, bars = v4["nodes"], v4["edges"], v4.get("bars", {})
-    meta = v4["meta"]
-    card_h = meta.get("cardH", 42)
-    labels = labels or {}
-    values = values or {}
-
-    parts = []
-    parts.append(f'<svg viewBox="0 0 {W} {H}" font-family="Microsoft YaHei,sans-serif">')
-    # Canvas grid layer (UI-A): dots (light) / lines (dark), beneath everything
-    parts.append(_grid_layer(W, H, T))
-    # Leader bars (horizontal lines at card row centers, spanning only their
-    # own associated line columns)
-    for v, (b0, b1) in bars.items():
-        parts.append(f'<line x1="{b0}" y1="{nodes[v]["y"]}" x2="{b1}" y2="{nodes[v]["y"]}" '
-                     f'stroke="{T["leader_line"]}" stroke-width="2"/>')
-    # Vertical lines + arrows
-    for e in edges:
-        x, y1, y2 = e["x"], e["y1"], e["y2"]
-        parts.append(f'<line x1="{x}" y1="{y1}" x2="{x}" y2="{y2}" '
-                     f'stroke="{T["line"]}" stroke-width="1.3"/>')
-        ax, ay, d = e["arrow"]
-        parts.append(f'<path d="M {ax - 4} {ay - 6 * d} L {ax} {ay} L {ax + 4} {ay - 6 * d} '
-                     f'Z" fill="{T["line"]}"/>')
-    # Cards
-    for v, p in nodes.items():
-        x, y, w = p["x"], p["y"], p["w"]
-        label = html.escape(labels.get(v, v))
-        value = html.escape(values.get(v, ""))
-        parts.append(f'<g><rect x="{x - w / 2:.0f}" y="{y - card_h / 2:.0f}" width="{w}" '
-                     f'height="{card_h}" rx="{T["card_radius"]}" fill="{T["card_fill"]}" stroke="{T["card_stroke"]}" '
-                     f'stroke-width="1.5"/>'
-                     f'<text x="{x:.0f}" y="{y - card_h / 2 + 17:.0f}" text-anchor="middle" '
-                     f'font-size="{meta.get("fs", [12.5, 14])[0]}" fill="{T["card_label"]}">{label}</text>')
-        if value:
-            parts.append(f'<text x="{x:.0f}" y="{y + card_h / 2 - 7:.0f}" text-anchor="middle" '
-                         f'font-size="{meta.get("fs", [12.5, 14])[1]}" font-weight="bold" '
-                         f'fill="{T["card_value"]}">{value}</text>')
-        parts.append('</g>')
-    parts.append('</svg>')
-
-    cert_html = ""
-    if cert:
-        m = cert["metrics"]
-        def _cls(v):
-            return "ok" if v else "bad"
-        def _mark(v):
-            return "✓" if v else "✗"
-        rows = "".join(
-            f'<tr><td>{k}</td><td class="{_cls(v)}">{_mark(v)}</td></tr>'
-            for k, v in cert["gates"].items())
-        cert_html = f'''<div class="cert">{_cert_head(cert["grade"], "rechecked on delivered coordinates · ortho-v1 theorem guarantee")}
-<div class="cert-detail">
-<table>
-<tr><td>Crossings</td><td>{m["crossings"]}</td></tr>
-<tr><td>Line piercing unrelated cards (0px)</td><td>{m["occlusions_true_0px"]}</td></tr>
-<tr><td>Line piercing unrelated cards (4px inflated)</td><td>{m["occlusions_inflated4px"]}</td></tr>
-<tr><td>Average edge length</td><td>{m["avg_edge_length"]}</td></tr>
-<tr><td>Row alignment rate</td><td>{m["row_align_rate"]}</td></tr>
-<tr><td>Minimum card gap</td><td>{m["min_card_gap"]}</td></tr>
-<tr><td>Spacing coefficient of variation (CV)</td><td>{m["spacing_cv"]}</td></tr>
-</table>
-<h4>Gates {cert["gates_passed"]}</h4><table>{rows}</table>
-<p class="grade">Grade: <b>{cert["grade"]}</b> — {html.escape(cert["grade_note"])}</p>
-<p class="note">{html.escape(" / ".join(cert.get("honest_notes", [])))}</p>
-</div>
-</div>'''
-    loops_html = ""
-    if loops_report:
-        def _status(it):
-            st = "closed ✓" if it["closed"] else "not closed ✗"
-            par = "balancing B" if it["neg_edges"] % 2 else "reinforcing R"
-            bad = "" if it["kind_consistent"] else " (inconsistent with declaration!)"
-            return f'{st}, negative edges {it["neg_edges"]} -> {par}{bad}'
-        items = "".join(
-            '<li>[{} {}] {} — {}</li>'.format(
-                it["declared_kind"] or "?", it["id"], html.escape(it["label"]),
-                _status(it))
-            for it in loops_report["loops"])
-        probs = loops_report["problems"]
-        prob_text = html.escape("; ".join(probs)) if probs else "no problems"
-        loops_html = ('<div class="cert"><h3>Loop semantics audit</h3><ul>' + items +
-                      '</ul><p>' + prob_text + '</p></div>')
-
-    return f'''<!doctype html><html lang="en"><meta charset="utf-8">
-<title>stdraw 2D · {html.escape(graph_name)}</title>
-<style>
-body{{margin:16px;background:{T["page_bg"]};font-family:Microsoft YaHei,sans-serif}}
-h1{{font-size:18px}} svg{{background:{T["canvas_bg"]};border:1px solid {T["canvas_border"]};border-radius:8px;max-width:1280px}}
-{_cert_css(T)}
-.ok{{color:{T["ok"]}}} .bad{{color:{T["bad"]}}} .note{{color:{T["note"]};font-size:12px}}
-.grade{{color:{T["grade"]}}}
-</style>
-<h1>stdraw 2D layout · {html.escape(graph_name)} (visibility representation: all-vertical lines, 0 crossings guaranteed by theorem; unrelated lines piercing cards occlusion-style is allowed by design)</h1>
-{''.join(parts)}
-{cert_html}
-{loops_html}
-<p class="note">stdraw M0 · honest grading: this certificate holds only for this graph and this layout; no claim of 0 crossings for arbitrary graphs.</p>
-'''
 
 
 # ═══ auto-v2 rendering: straight/arc lines first-class + anchored directional arrows ═══

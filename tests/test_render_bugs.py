@@ -194,18 +194,6 @@ class TestLoopColoring(unittest.TestCase):
         cert_bad = dict(cert, grade="uncertified")
         html_mut = render_auto_html(v4, "wage", cert=cert_bad)
         self.assertIn('<span class="stamp stamp-mut">uncertified</span>', html_mut)
-        # ortho path: same skin (grid + radius + square panel); plain vertical
-        # edges (no "route" key) so render_html does not dispatch to auto.
-        n_edges = len(v4["edges"])
-        v4_ortho = {"viewBox": v4["viewBox"], "nodes": v4["nodes"],
-                    "edges": [{"x": 50 + 10 * i, "y1": 0, "y2": 100,
-                               "arrow": [50 + 10 * i, 100, 1]}
-                              for i in range(n_edges)],
-                    "meta": {"cardH": 44}, "bars": {}}
-        html_ortho = render_html(v4_ortho, "w")
-        self.assertIn('rx="14"', html_ortho)
-        self.assertIn('fill="url(#stdraw-grid)"', html_ortho)
-        self.assertIn("border-radius:0", html_ortho)
 
 
 if __name__ == "__main__":

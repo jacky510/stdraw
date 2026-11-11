@@ -2,9 +2,10 @@
 # via a subprocess timeout; on a timeout kill the orchestrator writes a DNF JSON). Re-enterable (existing outputs skipped).
 #
 # Forms:
-#   ortho       constructive (ortho-v1; non-planar -> not_planar_skip, honestly recorded)
 #   auto        auto-v2 (CP-SAT placement + WS3 mathematical routing + polish refinement)
 #   auto-exact  auto-v2 layout + WS2 exact crossing-number layer cr(G) (exactness block)
+#   (the constructive "ortho" form was retired with the ortho-v1 recipe; historical
+#    raw/*.ortho.json records stay in place for the published REPORT numbers)
 #
 # Usage: python run_stdraw.py <file.cld> <rawdir> <form>
 import json
@@ -16,7 +17,6 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from stdraw.dsl import parse                    # noqa: E402
-from stdraw.planar import PlanarLayout, LayoutConfig, NotPlanarError  # noqa: E402
 from stdraw.recipes import run as recipes_run   # noqa: E402
 from stdraw.layout_auto import AutoConfig       # noqa: E402
 from eval_core import evaluate, box_size        # noqa: E402
@@ -49,21 +49,6 @@ def run_form(cld_path, rawdir, form):
         return
     g = parse(open(cld_path, encoding="utf-8").read())
     rec = {"tool": f"stdraw-{form}", "graph": base, "n": len(g.nodes), "m": len(g.edges)}
-
-    if form == "ortho":
-        try:
-            t0 = time.perf_counter()
-            v4 = PlanarLayout(g, LayoutConfig()).run()
-            dt = time.perf_counter() - t0
-            nodes, routes, edges = to_scene(v4)
-            rec.update(evaluate(nodes, routes, edges, dt, "stdraw-ortho", base))
-        except NotPlanarError as e:
-            rec.update({"status": "not_planar_skip", "why": str(e)})
-        except Exception as e:
-            rec.update({"status": "error", "why": repr(e)})
-        save(rawdir, base, form, rec)
-        print(out)
-        return
 
     if form in ("auto", "auto-exact"):
         try:

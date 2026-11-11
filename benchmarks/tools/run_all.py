@@ -2,7 +2,7 @@
 # Re-enterable: existing outputs are skipped. Progress is written to run_all.log.
 #
 # Budgets (seconds, per REPORT §2 conventions):
-#   ortho 60; auto classic 300 / random n<=10 350 / random n>=20 100;
+#   auto classic 300 / random n<=10 350 / random n>=20 100;
 #   auto-exact = auto layout reuse (WS2 proved deterministic byte-identical) + a separate cr(G) run (300s);
 #   graphviz/elk 120.
 # Post-WS5 engine conventions: CP-SAT placement for n>10 carries a deterministic time budget (max_deterministic_time
@@ -57,13 +57,7 @@ def one(cld, family, log):
     # baselines
     for tool in ("run_graphviz.py", "run_elk.py"):
         run([PY, os.path.join(HERE, tool), cld, RAW], BASELINE_BUDGET, log)
-    # stdraw constructive form
-    out = os.path.join(RAW, f"{base}.ortho.json")
-    if not os.path.exists(out):
-        rc = run([PY, os.path.join(HERE, "run_stdraw.py"), cld, RAW, "ortho"], 60, log)
-        if rc == "TIMEOUT":
-            save_json(out, {"tool": "stdraw-ortho", "graph": base, "status": "dnf",
-                            "why": "timeout", "budget_s": 60})
+    # (stdraw constructive "ortho" form retired with the ortho-v1 recipe)
     # stdraw auto-v2
     out = os.path.join(RAW, f"{base}.auto.json")
     if not os.path.exists(out):

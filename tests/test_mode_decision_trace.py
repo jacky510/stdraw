@@ -89,11 +89,14 @@ class TestModeDecisionTrace(unittest.TestCase):
 
     def test_manual_path_records_no_rules(self):
         # manual layouts bypass the priority chain — the trace says so honestly
-        from stdraw.__main__ import load_manual_layout
+        # (manual input built on the fly from the deterministic auto layout,
+        # demo-export subset form {nodes: {id: [x, y]}, viewBox}; the retired
+        # ortho baseline that used to serve as this fixture is gone)
         g = load("classic-cld-growth-and-burden")
-        manual = load_manual_layout(os.path.join(
-            ROOT, "tests", "baselines",
-            "classic-cld-growth-and-burden.layout.json"))
+        auto_v4 = layout(g)
+        manual = {"nodes": {v: [p["x"], p["y"]]
+                            for v, p in auto_v4["nodes"].items()},
+                  "viewBox": auto_v4["viewBox"]}
         tr = layout(g, AutoConfig(), manual=manual)[
             "meta"]["mode_decision_trace"]
         self.assertTrue(tr["manual"])

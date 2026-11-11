@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""CI checks (2026-11-05 six-point rework revision).
+"""CI checks (2026-11-05 six-point rework revision; layer A retired with the
+ortho recipe 2026-11).
 
-Three assertion layers:
-  A. ortho-v1 frozen recipe regression (production behavior pin):
-     - both examples exit 0, 11 geometric self-checks fail==0;
-     - layout.json byte-identical to tests/baselines/ (planar.py behavior-freeze iron gate);
-     - legacy certificate crossings==0 / grade==best; loops problems==0;
-     - two runs of the same input byte-identical (determinism).
+Two assertion layers:
   B. auto-v2 default recipe (product main path) new hard gates:
      - box press=0, edge-box clearance >=16px, smooth anchors, card
        clearance >=16, CV<=0.35, simple-graph regularity all pass;
@@ -19,6 +15,10 @@ Three assertion layers:
        demo-2d.html against the planned box bounds;
      - without it, honestly SKIP (neither pass nor fail; the workflow
        installs the optional layer as backstop).
+
+The retired layer A (ortho-v1 frozen-regression byte pin against
+tests/baselines/) was removed together with the ortho recipe: its
+all-vertical drawings occlude wires under opaque cards by design caliber.
 
 Stdlib only (layer C optionally depends on playwright).
 """
@@ -167,8 +167,8 @@ def _hard_gates_for(cert):
     return HARD_GATES
 
 
-def run_cli(path, outdir, extra=(), pitch="62"):
-    # ortho uses --pitch 62 to pass the clearance gate (legacy tuning); auto self-tunes pitch=80, so it is not passed (pitch=None)
+def run_cli(path, outdir, extra=(), pitch=None):
+    # auto self-tunes pitch=80, so no pitch is passed by default
     cmd = [sys.executable, "-m", "stdraw", "layout", path, "--outdir", outdir]
     if pitch:
         cmd += ["--pitch", pitch]
@@ -217,45 +217,8 @@ def main():
     failures = []
     tmp = tempfile.mkdtemp(prefix="stdraw-ci-")
     try:
-        # ── A. ortho-v1 frozen regression (production behavior pin) ──
         mark("gate: internal-leak")
-        if _on("A"):
-            for ex in EXAMPLES:
-                name = os.path.splitext(os.path.basename(ex))[0]
-                out1 = os.path.join(tmp, name + "-ortho-1")
-                out2 = os.path.join(tmp, name + "-ortho-2")
-                r1 = run_cli(ex, out1, ("--recipe", "ortho"))
-                if r1.returncode != 0:
-                    failures.append(f"ortho {ex}: CLI exit {r1.returncode}\n{r1.stderr}")
-                    continue
-                run_cli(ex, out2, ("--recipe", "ortho"))
-                geo = load(out1, "geometry_report.json")
-                if geo.get("fail", 0) != 0:
-                    failures.append(f"ortho {ex}: geometry fail={geo['fail']}")
-                cert = load(out1, "certificate.json")
-                if cert["metrics"]["crossings"] != 0 or cert["grade"] != "best":
-                    failures.append(f"ortho {ex}: legacy cert crossings="
-                                    f"{cert['metrics']['crossings']} grade={cert['grade']}")
-                # Production pin iron gate: byte-identical to the committed baseline
-                base = os.path.join(root, "tests", "baselines", name + ".layout.json")
-                with open(base, "rb") as a, \
-                     open(os.path.join(out1, "layout.json"), "rb") as b:
-                    if a.read() != b.read():
-                        failures.append(f"ortho {ex}: layout.json drift vs tests/baselines/"
-                                        f"(production behavior pin broken -- planar.py must stay frozen)")
-                # Determinism (ref-scrubbed: loops_audit.json added to the byte-identical determinism list)
-                for fn in ("layout.json", "demo-2d.html", "loops_audit.json"):
-                    with open(os.path.join(out1, fn), "rb") as a, \
-                         open(os.path.join(out2, fn), "rb") as b:
-                        if a.read() != b.read():
-                            failures.append(f"ortho {ex}: {fn} non-deterministic (two runs differ)")
-                audit = load(out1, "loops_audit.json")
-                if audit["summary"]["problems"] != 0:
-                    failures.append(f"ortho {ex}: loops problems={audit['summary']['problems']}")
-                print(f"OK  ortho {ex}: 11 checks fail=0, baseline byte-identical, deterministic")
-
-            # ── B. auto-v2 new hard gates ──
-        mark("A: ortho byte-regression (2 ex x2 runs)")
+        # ── B. auto-v2 new hard gates ──
         if _on("B"):
             for ex in AUTO_EXAMPLES:
                 name = os.path.splitext(os.path.basename(ex))[0]
