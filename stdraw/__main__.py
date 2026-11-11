@@ -220,7 +220,8 @@ def main(argv=None):
               f"coverage={exactness['coverage']}")
     cert = certificate_auto(scene_from_auto(v4), graph_name=name, layer="2D",
                             graph=g, exactness=exactness,
-                            interactive="yes", drag_layer="yes")
+                            interactive="yes", drag_layer="yes",
+                            deliverable=True)
     p = w("certificate.json", cert)
     m = cert["metrics"]
     print(f"[4/6] certificate: crossings {m['crossings']} / box press {m['box_press_1px']} / "

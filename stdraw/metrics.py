@@ -214,7 +214,8 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
                      gates: Optional[dict] = None,
                      notes: Optional[List[str]] = None,
                      graph=None, exactness: Optional[dict] = None,
-                     interactive: str = "no", drag_layer: str = "no") -> dict:
+                     interactive: str = "no", drag_layer: str = "no",
+                     deliverable: bool = False) -> dict:
     """v2 quality certificate: five metrics + new hard gates + honest grading.
     All verification runs on delivered coordinates.
 
@@ -1074,7 +1075,73 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
     # Delivery-face confession (same caliber as certificate()):
     out["interactive"] = interactive
     out["drag_layer"] = drag_layer
+    # Caliber confession (D1=C, WorkBuddy task 2026-11-11): additive
+    # self-describing fields; grading implementation untouched.
+    out["caliber"] = "v2-hardgates+graded"
+    out["grade_semantics"] = (
+        "v2-hardgates+graded caliber (schema_version 2): best = 0 line "
+        "crossings AND all placement-specific hard gates AND "
+        "anchors_standard AND visual_crossings_zero AND dual crossing "
+        "accounting. Inside the graded window (joint_threshold < n <= 20, "
+        "threshold recorded on the certificate) two honest intermediate "
+        "grades open on hard_ok_core (the geometric gates without the "
+        "visual-crossing veto): certified_b = core + dual accounting + "
+        "fan visual X == 0 + visual crossings <= 2 (coordinates recorded "
+        "for review, heuristic result); c = core + dual accounting. "
+        "Outside the window only best | uncertified. Soft targets "
+        "(crossings <= 2 below the window, row alignment) are layout "
+        "objective report items, NOT certificate gates. second was removed "
+        "in v0.7.15+ and its v1 branch retired with the ortho recipe. "
+        "Single source: docs/grading-contract.md")
+    out["blocking_gates"] = [k for k, v in g.items() if v is False]
+    out["deliverable"] = bool(deliverable)
+    # D3 observability probe (S2-1, WorkBuddy task 2026-11-11): every
+    # candidate main ring with the exact selection-key inputs, recorded on
+    # the CERTIFICATE trace only (the layout meta trace stays byte-stable;
+    # detection re-runs are deterministic and side-effect free).
+    cand = _ring_candidates_block(graph)
+    if cand is not None:
+        tr = dict(out.get("mode_decision_trace") or {})
+        tr["ring_candidates"] = cand
+        out["mode_decision_trace"] = tr
     return out
+
+
+def _ring_candidates_block(graph):
+    """D3 observability probe (WorkBuddy task 2026-11-11, S2-1): re-run the
+    deterministic ring detection and record EVERY candidate main ring with
+    the exact selection-key inputs, plus which ring the alternative key
+    (chord crossings first) would pick. Recording only: the selection key
+    itself is frozen (S2-3 pending jacky's D3 ruling)."""
+    if graph is None:
+        return None
+    from .ringlayout import detect_ring
+    why: dict = {}
+    detect_ring(graph, why=why)
+    rows = why.get("candidates")
+    if not rows:
+        return None
+    sel = next((r for r in rows if r.get("selected")), None)
+    alt = min(rows, key=lambda r: (r["chord_crossings"], -r["k"],
+                                   r["ring"]))
+
+    def _brief(r):
+        return {"k": r["k"], "chord_crossings": r["chord_crossings"],
+                "declared_loop": r["declared_loop"], "ring": r["ring"]}
+
+    return {
+        "note": ("observability probe only: all candidate main rings with "
+                 "the selection-key inputs; the selection key is frozen "
+                 "(D3 pending jacky's ruling)"),
+        "selection_key": "(-k, chord_crossings, ring order)",
+        "alternative_key": "(chord_crossings, -k, ring order)",
+        "candidates": [{k: r[k] for k in
+                        ("k", "chord_crossings", "declared_loop", "ring",
+                         "selected")} for r in rows],
+        "selected": _brief(sel) if sel else None,
+        "alternative_winner": _brief(alt),
+        "would_switch": bool(sel and sel["ring"] != alt["ring"]),
+    }
 
 
 _EXACT_SCOPE_NOTE = (
