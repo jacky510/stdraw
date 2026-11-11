@@ -194,14 +194,14 @@ def main():
         return 1
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     os.chdir(root)
-    # Engine-caliber self-check (edge-rules-v1 rework card t_c0c4a1c0): every
+    # Engine-caliber self-check (edge-rules-v1 rework card ref-scrubbed): every
     # stdraw render below runs `sys.executable -m stdraw ...`, so ortools
     # availability HERE decides whether the auto-v2 gates exercise the cp-sat
     # layered engine or the construct fallback.  Without ortools the run is
     # still allowed to pass (fallback caliber is a legitimate CI mode) but the
     # degraded caliber is reported LOUDLY, top and bottom — a silent green run
-    # on the fallback path is what let the t_875e2949 zero-regression table
-    # miss the t_47e514bb acceptance regression on the real layered path.
+    # on the fallback path is what let the ref-scrubbed zero-regression table
+    # miss the ref-scrubbed acceptance regression on the real layered path.
     try:
         import ortools  # noqa: F401
         _caliber = "cp-sat-layered"
