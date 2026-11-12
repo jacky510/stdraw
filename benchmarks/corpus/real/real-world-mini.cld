@@ -1,0 +1,62 @@
+# 真实结构 CLD 语料（stdraw20 W2）：人口-资本-资源-污染 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=16 m=27 E/N=1.69 tier=dense
+graph "人口-资本-资源-污染"
+
+var pop "人口"
+var births "出生"
+var deaths "死亡"
+var food "人均粮食"
+var land "耕地"
+var agri "农业投入"
+var capital "工业资本"
+var output "工业产出"
+var invest "投资"
+var resource "不可再生资源"
+var extract "开采成本"
+var pollution "污染"
+var health "健康水平"
+var services "人均服务"
+var lifeexp "预期寿命"
+var consume "人均消费"
+
+pop -> + births @loops R1
+births -> + pop @loops R1,B5,R3,B6
+pop -> + deaths @loops B1
+deaths -> - pop @loops B1,B3,B4,B7,R4,B8,R5
+food -> + lifeexp @loops B3,B4,R4
+health -> + lifeexp @loops B7,B8,R5
+lifeexp -> - deaths @loops B3,B4,B7,R4,B8,R5
+pop -> - food @loops B3
+land -> + food @loops B4
+agri -> + food @loops R4
+output -> + agri @loops R4
+output -> + invest @loops R2
+invest -> + capital @loops R2
+capital -> + output @loops R2
+output -> - resource @loops B2
+resource -> - extract @loops B2
+extract -> - output @loops B2
+output -> + pollution @loops B4,B8
+pollution -> - health @loops B8
+pollution -> - land @loops B4
+output -> + services @loops B6,R5
+services -> + health @loops B7,R5
+pop -> - services @loops R3,B7
+output -> + consume @loops B5
+consume -> - births @loops B5
+services -> - births @loops R3,B6
+pop -> + output @loops B4,B5,B6,R4,B8,R5
+
+loop R1 "人口增长" "R" [pop, births]
+loop B1 "自然死亡" "B" [pop, deaths]
+loop R2 "资本积累" "R" [capital, output, invest]
+loop B2 "资源约束" "B" [output, resource, extract]
+loop B3 "粮食约束" "B" [pop, food, lifeexp, deaths]
+loop B4 "污染伤农" "B" [pop, output, pollution, land, food, lifeexp, deaths]
+loop B5 "富裕少子" "B" [pop, output, consume, births]
+loop R3 "补充回路1(births/pop/services)" "R" [births, pop, services]
+loop B6 "补充回路2(births/pop/output)" "B" [births, pop, output, services]
+loop B7 "补充回路3(lifeexp/deaths/pop)" "B" [lifeexp, deaths, pop, services, health]
+loop R4 "补充回路4(lifeexp/deaths/pop)" "R" [lifeexp, deaths, pop, output, agri, food]
+loop B8 "补充回路5(lifeexp/deaths/pop)" "B" [lifeexp, deaths, pop, output, pollution, health]
+loop R5 "补充回路6(lifeexp/deaths/pop)" "R" [lifeexp, deaths, pop, output, services, health]

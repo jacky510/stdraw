@@ -1,0 +1,76 @@
+# 真实结构 CLD 语料（stdraw20 W2）：急诊拥堵 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=17 m=28 E/N=1.65 tier=dense
+graph "急诊拥堵"
+
+var arrive "到诊量"
+var triage "分诊等待"
+var lwbs "未诊离开"
+var reput "急诊口碑"
+var load "人均负荷"
+var staff "在岗医护"
+var error "差错"
+var los "留观时长"
+var board "急诊滞留"
+var admit "收治入院"
+var ward "病房占用"
+var dis "出院速度"
+var elect "择期手术"
+var cancel "手术取消"
+var revenue "医院收入"
+var overtime "加班"
+var ambu "救护车分流"
+
+arrive -> + triage @loops B1,B6,B9
+triage -> + lwbs @loops B1,B10,B12,B13,B14,B15
+lwbs -> - reput @loops B1,B10,B12,B13,B14,B15
+reput -> + arrive @loops B1,B10,B12,B13,B14,B15
+arrive -> + load @loops B5,B7,B8,B11,B12,B13,B14,B15
+staff -> - load @loops R7,R8,R9,R10
+load -> + error @loops R1,R2,B5,B7,R7,B12,R8,B13
+error -> + los @loops R1,R2,R3,R4,R5,B5,B6,R6,B7,B8,B9,R7,B11,B12,R8,R9,B13,B14,R10,B15
+los -> + board @loops R1,R3,R4,B5,B6,B8,B12,B14
+board -> + triage @loops R3,R5,B10,B12,B13,B14,B15
+board -> + load @loops R1,R2,R4,R6
+arrive -> + admit @loops B4,B10
+admit -> + ward @loops B4,B10
+ward -> + board @loops B4,R2,R5,R6,B7,B9,B10,B11,B13,B15
+dis -> - ward
+elect -> + ward @loops B2
+ward -> + cancel @loops B2,R7,R8,R9,R10
+cancel -> - elect @loops B2,R8,R10
+cancel -> - revenue @loops R7,R9
+elect -> + revenue @loops R8,R10
+revenue -> + staff @loops R7,R8,R9,R10
+load -> + overtime @loops B3,R4,R6,B8,B11,R9,B14,R10,B15
+overtime -> - load @loops B3
+overtime -> + error @loops R4,R6,B8,B11,R9,B14,R10,B15
+board -> + ambu @loops B4,B5,B6,B7,B8,B9,B11
+ambu -> - arrive @loops B4,B5,B6,B7,B8,B9,B11
+triage -> + error @loops R3,R5,B6,B9
+los -> + ward @loops R2,R5,R6,B7,B9,R7,B11,R8,R9,B13,R10,B15
+
+loop B1 "久等劝退" "B" [arrive, triage, lwbs, reput]
+loop R1 "滞留增负" "R" [load, error, los, board]
+loop B2 "病房挤占" "B" [ward, cancel, elect]
+loop B3 "加班顶班" "B" [load, overtime]
+loop B4 "分流泄压" "B" [arrive, admit, ward, board, ambu]
+loop R2 "留观占床" "R" [los, ward, board, load, error]
+loop R3 "补充回路1(board/triage/error)" "R" [board, triage, error, los]
+loop R4 "补充回路2(board/load/overtime)" "R" [board, load, overtime, error, los]
+loop R5 "补充回路3(board/triage/error)" "R" [board, triage, error, los, ward]
+loop B5 "补充回路4(board/ambu/arrive)" "B" [board, ambu, arrive, load, error, los]
+loop B6 "补充回路5(board/ambu/arrive)" "B" [board, ambu, arrive, triage, error, los]
+loop R6 "补充回路6(board/load/overtime)" "R" [board, load, overtime, error, los, ward]
+loop B7 "补充回路7(board/ambu/arrive)" "B" [board, ambu, arrive, load, error, los, ward]
+loop B8 "补充回路8(board/ambu/arrive)" "B" [board, ambu, arrive, load, overtime, error, los]
+loop B9 "补充回路9(board/ambu/arrive)" "B" [board, ambu, arrive, triage, error, los, ward]
+loop B10 "补充回路10(board/triage/lwbs)" "B" [board, triage, lwbs, reput, arrive, admit, ward]
+loop R7 "补充回路11(revenue/staff/load)" "R" [revenue, staff, load, error, los, ward, cancel]
+loop B11 "补充回路12(board/ambu/arrive)" "B" [board, ambu, arrive, load, overtime, error, los, ward]
+loop B12 "补充回路13(board/triage/lwbs)" "B" [board, triage, lwbs, reput, arrive, load, error, los]
+loop R8 "补充回路14(revenue/staff/load)" "R" [revenue, staff, load, error, los, ward, cancel, elect]
+loop R9 "补充回路15(revenue/staff/load)" "R" [revenue, staff, load, overtime, error, los, ward, cancel]
+loop B13 "补充回路16(board/triage/lwbs)" "B" [board, triage, lwbs, reput, arrive, load, error, los, ward]
+loop B14 "补充回路17(board/triage/lwbs)" "B" [board, triage, lwbs, reput, arrive, load, overtime, error, los]
+loop R10 "补充回路18(revenue/staff/load)" "R" [revenue, staff, load, overtime, error, los, ward, cancel, elect]
+loop B15 "补充回路19(board/triage/lwbs)" "B" [board, triage, lwbs, reput, arrive, load, overtime, error, los, ward]

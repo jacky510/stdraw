@@ -1,0 +1,47 @@
+# 真实结构 CLD 语料（stdraw20 W2）：房地产市场 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=13 m=20 E/N=1.54 tier=typical
+graph "房地产市场"
+
+var demand "购房需求"
+var price "房价"
+var expect "涨价预期"
+var spec "投机购房"
+var afford "负担能力"
+var dev "开发商利润"
+var supply "新房供应"
+var stock "住房存量"
+var landprice "地价"
+var credit "住房信贷"
+var policy "调控力度"
+var income "居民收入"
+var rent "租金"
+
+demand -> + price @loops R1,B1,R3,B3,B5
+price -> + expect @loops R1
+expect -> + spec @loops R1
+spec -> + demand @loops R1,B5
+price -> - afford @loops B1
+afford -> + demand @loops B1
+price -> + dev @loops B2,R2
+dev -> + supply @loops B2
+supply -> + stock @loops B2
+stock -> - price @loops B2
+dev -> + landprice @loops R2,B4
+landprice -> - dev @loops B4
+landprice -> + price @loops R2
+credit -> + demand @loops R3,B3
+price -> + credit @loops R3
+price -> + policy @loops B3,B5
+policy -> - credit @loops B3
+policy -> - spec @loops B5
+income -> + afford
+price -> + rent
+
+loop R1 "预期自我实现" "R" [demand, price, expect, spec]
+loop B1 "负担约束" "B" [demand, price, afford]
+loop B2 "供给响应" "B" [price, dev, supply, stock]
+loop R2 "地价螺旋" "R" [price, dev, landprice]
+loop R3 "抵押加速" "R" [demand, price, credit]
+loop B3 "调控降温" "B" [price, policy, credit, demand]
+loop B4 "补充回路1(dev/landprice)" "B" [dev, landprice]
+loop B5 "补充回路2(spec/demand/price)" "B" [spec, demand, price, policy]

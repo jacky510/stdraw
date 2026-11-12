@@ -1,0 +1,39 @@
+# 真实结构 CLD 语料（stdraw20 W2）：小额信贷与家庭生计 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=13 m=16 E/N=1.23 tier=sparse
+graph "小额信贷与家庭生计"
+
+var fund "可贷资金"
+var loans "贷款发放"
+var biz "小微经营"
+var income "家庭收入"
+var repay "还款率"
+var debt "家庭负债"
+var stress "还债压力"
+var multi "多头借贷"
+var default "违约"
+var trust "机构信心"
+var school "子女教育"
+var skill "劳动技能"
+var shock "意外冲击"
+
+fund -> + loans @loops R1,B1
+loans -> + biz @loops R1
+biz -> + income @loops R1
+income -> + repay @loops R1
+repay -> + fund @loops R1
+loans -> + debt @loops B1
+debt -> + stress @loops R2,B1
+stress -> + multi @loops R2
+multi -> + debt @loops R2
+stress -> + default @loops B1
+default -> - trust @loops B1
+trust -> + fund @loops B1
+income -> + school @loops R3
+school -> + skill @loops R3
+skill -> + income @loops R3
+shock -> + stress
+
+loop R1 "良性周转" "R" [fund, loans, biz, income, repay]
+loop R2 "以贷养贷" "R" [debt, stress, multi]
+loop R3 "人力积累" "R" [income, school, skill]
+loop B1 "违约收缩" "B" [fund, loans, debt, stress, default, trust]

@@ -1,0 +1,66 @@
+# 真实结构 CLD 语料（stdraw20 W2）：气候-碳循环-政策 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=18 m=29 E/N=1.61 tier=dense
+graph "气候-碳循环-政策"
+
+var emission "排放"
+var co2 "大气碳浓度"
+var temp "气温"
+var ice "冰盖反照率"
+var perma "冻土释放"
+var ocean "海洋吸收"
+var forest "森林碳汇"
+var fire "森林火灾"
+var damage "气候损害"
+var gdp "经济产出"
+var energy "能源需求"
+var fossil "化石份额"
+var clean "清洁投资"
+var tech "清洁成本"
+var policy "政策力度"
+var public "公众关注"
+var lobby "既得游说"
+var adapt "适应投入"
+
+emission -> + co2 @loops B1,R9,B3,B4
+co2 -> + temp @loops R2,R3,R4,B1,R9,B3,B4
+temp -> - ice @loops R1
+ice -> - temp @loops R1
+temp -> + perma @loops R2
+perma -> + co2 @loops R2
+ocean -> - co2 @loops R3
+temp -> - ocean @loops R3
+forest -> - co2 @loops R4
+temp -> + fire @loops R4
+fire -> - forest @loops R4
+temp -> + damage @loops B1,R9,B3,B4
+damage -> - gdp @loops B1,R7,R9
+gdp -> + energy @loops B1
+energy -> + emission @loops B1
+fossil -> + emission @loops R9,B3,B4
+clean -> - fossil @loops R8,R9,B4
+policy -> + clean @loops R8,B4
+tech -> - clean @loops R5
+clean -> - tech @loops R5
+damage -> + public @loops B3,B4
+public -> + policy @loops B3,B4
+policy -> - fossil @loops R6,B3
+lobby -> - policy @loops R6,R8
+fossil -> + lobby @loops R6,R8
+damage -> + adapt @loops B2
+adapt -> - damage @loops B2,R7
+gdp -> + adapt @loops R7
+gdp -> + clean @loops R9
+
+loop R1 "冰反照率" "R" [temp, ice]
+loop R2 "冻土释放" "R" [co2, temp, perma]
+loop R3 "海洋减吸" "R" [co2, temp, ocean]
+loop R4 "火灾毁汇" "R" [co2, temp, fire, forest]
+loop B1 "损害抑增" "B" [emission, co2, temp, damage, gdp, energy]
+loop R5 "成本学习" "R" [clean, tech]
+loop R6 "利益锁定" "R" [fossil, lobby, policy]
+loop B2 "适应减损" "B" [damage, adapt]
+loop R7 "补充回路1(gdp/adapt/damage)" "R" [gdp, adapt, damage]
+loop R8 "补充回路2(clean/fossil/lobby)" "R" [clean, fossil, lobby, policy]
+loop R9 "补充回路3(clean/fossil/emission)" "R" [clean, fossil, emission, co2, temp, damage, gdp]
+loop B3 "补充回路4(fossil/emission/co2)" "B" [fossil, emission, co2, temp, damage, public, policy]
+loop B4 "补充回路5(clean/fossil/emission)" "B" [clean, fossil, emission, co2, temp, damage, public, policy]

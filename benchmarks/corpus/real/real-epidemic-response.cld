@@ -1,0 +1,43 @@
+# 真实结构 CLD 语料（stdraw20 W2）：疫情传播与响应 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=14 m=18 E/N=1.29 tier=typical
+graph "疫情传播与响应"
+
+var sus "易感人群"
+var newinf "新增感染"
+var inf "感染人数"
+var contact "有效接触率"
+var aware "风险感知"
+var protect "防护行为"
+var policy "管控强度"
+var mobility "人员流动"
+var hosp "住院需求"
+var cap "医疗余量"
+var death "病亡人数"
+var fear "社会恐慌"
+var vax "疫苗接种"
+var immune "免疫人群"
+
+sus -> + newinf @loops B1,B4
+contact -> + newinf @loops B2,B3
+newinf -> + inf @loops R1,B2,B3,B4
+inf -> + newinf @loops R1
+newinf -> - sus @loops B1
+inf -> + aware @loops B2
+aware -> + protect @loops B2
+protect -> - contact @loops B2
+inf -> + policy @loops B3
+policy -> - mobility @loops B3
+mobility -> + contact @loops B3
+inf -> + hosp @loops B4
+hosp -> - cap @loops B4
+cap -> - death @loops B4
+death -> + fear @loops B4
+fear -> + vax @loops B4
+vax -> + immune @loops B4
+immune -> - sus @loops B4
+
+loop R1 "传染扩散" "R" [inf, newinf]
+loop B1 "易感耗尽" "B" [sus, newinf]
+loop B2 "自发防护" "B" [inf, aware, protect, contact, newinf]
+loop B3 "管控压峰" "B" [inf, policy, mobility, contact, newinf]
+loop B4 "恐慌接种" "B" [inf, hosp, cap, death, fear, vax, immune, sus, newinf]

@@ -1,0 +1,41 @@
+# 真实结构 CLD 语料（stdraw20 W2）：技术债循环 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=13 m=16 E/N=1.23 tier=sparse
+graph "技术债循环"
+
+var feat "功能需求"
+var pressure "交付压力"
+var shortcut "走捷径"
+var debt "技术债"
+var vel "开发速度"
+var deliver "功能交付"
+var bugs "缺陷数"
+var fix "修复工作量"
+var refactor "重构投入"
+var trust "业务信任"
+var morale "团队士气"
+var turnover "人员流失"
+var know "系统知识"
+
+feat -> + pressure
+pressure -> + shortcut @loops R1,R2,R4
+shortcut -> + debt @loops R1,R2,R4
+debt -> - vel @loops R1,R3
+vel -> + deliver @loops R1,R2,R3,R4,R5,R6
+deliver -> - pressure @loops R1,R2,R4
+debt -> + bugs @loops R2,R5
+bugs -> + fix @loops R2,R5
+fix -> - vel @loops R2,R5
+refactor -> - debt @loops R3,R5,R6
+deliver -> + trust @loops R3,R5,R6
+trust -> + refactor @loops R3,R5,R6
+debt -> - morale @loops R4,R6
+morale -> - turnover @loops R4,R6
+turnover -> - know @loops R4,R6
+know -> + vel @loops R4,R6
+
+loop R1 "债务拖速" "R" [pressure, shortcut, debt, vel, deliver]
+loop R2 "缺陷拖速" "R" [pressure, shortcut, debt, bugs, fix, vel, deliver]
+loop R3 "信任换重构" "R" [debt, vel, deliver, trust, refactor]
+loop R4 "知识流失" "R" [debt, morale, turnover, know, vel, deliver, pressure, shortcut]
+loop R5 "补充回路1(fix/vel/deliver)" "R" [fix, vel, deliver, trust, refactor, debt, bugs]
+loop R6 "补充回路2(morale/turnover/know)" "R" [morale, turnover, know, vel, deliver, trust, refactor, debt]

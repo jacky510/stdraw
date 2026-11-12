@@ -1,0 +1,44 @@
+# 真实结构 CLD 语料（stdraw20 W2）：地下水灌溉 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=13 m=18 E/N=1.38 tier=typical
+graph "地下水灌溉"
+
+var profit "种植收益"
+var invest "打井投资"
+var farm "灌溉面积"
+var pump "抽水量"
+var gw "地下水位"
+var cost "抽水成本"
+var yield "作物产量"
+var price "粮价"
+var salin "土壤盐渍化"
+var subs "电价补贴"
+var regul "取水管制"
+var awareness "节水意识"
+var tech "节水技术"
+
+profit -> + invest @loops B1,R1,B2,B5,R2
+invest -> + farm @loops B1,R1,B2,B5,R2
+farm -> + pump @loops B1,B5,R2
+pump -> - gw @loops B1,B3,B4
+gw -> - cost @loops B1
+cost -> - profit @loops B1
+farm -> + yield @loops R1,B2
+yield -> + profit @loops R1,B5
+yield -> - price @loops B2,R2
+price -> + profit @loops B2,R2
+pump -> + salin @loops B5,R2
+salin -> - yield @loops B5,R2
+subs -> - cost
+gw -> - regul @loops B3
+regul -> - pump @loops B3
+gw -> - awareness @loops B4
+awareness -> + tech @loops B4
+tech -> - pump @loops B4
+
+loop B1 "水位成本" "B" [profit, invest, farm, pump, gw, cost]
+loop R1 "扩种增收" "R" [profit, invest, farm, yield]
+loop B2 "增产跌价" "B" [profit, invest, farm, yield, price]
+loop B3 "管制回路" "B" [pump, gw, regul]
+loop B4 "节水技术" "B" [pump, gw, awareness, tech]
+loop B5 "补充回路1(salin/yield/profit)" "B" [salin, yield, profit, invest, farm, pump]
+loop R2 "补充回路2(salin/yield/price)" "R" [salin, yield, price, profit, invest, farm, pump]

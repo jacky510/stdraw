@@ -1,0 +1,37 @@
+# 真实结构 CLD 语料（stdraw20 W2）：抗生素耐药 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=12 m=15 E/N=1.25 tier=sparse
+graph "抗生素耐药"
+
+var infect "感染病例"
+var rx "抗生素处方"
+var use "抗生素用量"
+var resist "耐药比例"
+var fail "治疗失败"
+var stay "住院时长"
+var cross "院内感染"
+var steward "用药管控"
+var aware "公众认知"
+var demand "患者索药"
+var profit "研发回报"
+var newdrug "新药研发"
+
+infect -> + rx @loops R1
+rx -> + use @loops R1,B1,B2
+use -> + resist @loops R1,B1,B2
+resist -> + fail @loops R1
+fail -> + stay @loops R1
+stay -> + cross @loops R1
+cross -> + infect @loops R1
+resist -> + steward @loops B1
+steward -> - rx @loops B1
+resist -> + aware @loops B2
+aware -> - demand @loops B2
+demand -> + rx @loops B2
+resist -> - profit @loops R2
+profit -> + newdrug @loops R2
+newdrug -> - resist @loops R2
+
+loop R1 "耐药扩散" "R" [infect, rx, use, resist, fail, stay, cross]
+loop B1 "管控收紧" "B" [rx, use, resist, steward]
+loop B2 "认知减需" "B" [rx, use, resist, aware, demand]
+loop R2 "研发萎缩" "R" [resist, profit, newdrug]

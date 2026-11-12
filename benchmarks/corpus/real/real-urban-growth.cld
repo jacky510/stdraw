@@ -1,0 +1,43 @@
+# 真实结构 CLD 语料（stdraw20 W2）：城市增长与承载力 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=12 m=18 E/N=1.50 tier=typical
+graph "城市增长与承载力"
+
+var attract "城市吸引力"
+var migr "净迁入"
+var pop "人口"
+var biz "企业数量"
+var jobs "就业岗位"
+var hprice "房价"
+var build "住房建设"
+var housing "住房存量"
+var land "可用土地"
+var congest "交通拥堵"
+var tax "税收"
+var infra "基础设施"
+
+attract -> + migr @loops R1,B1,B4,R2,R3
+migr -> + pop @loops R1,B1,B4,R2,R3
+pop -> + biz @loops R1,R2,R3
+biz -> + jobs @loops R1
+jobs -> + attract @loops R1
+pop -> + hprice @loops B1
+hprice -> - attract @loops B1
+hprice -> + build @loops B2
+build -> + housing @loops B2
+housing -> - hprice @loops B2
+build -> - land @loops B3
+land -> + build @loops B3
+pop -> + congest @loops B4
+congest -> - attract @loops B4,R3
+biz -> + tax @loops R2,R3
+tax -> + infra @loops R2,R3
+infra -> + attract @loops R2
+infra -> - congest @loops R3
+
+loop R1 "集聚增长" "R" [attract, migr, pop, biz, jobs]
+loop B1 "房价挤出" "B" [attract, migr, pop, hprice]
+loop B2 "供给响应" "B" [hprice, build, housing]
+loop B3 "土地约束" "B" [build, land]
+loop B4 "拥堵劝退" "B" [attract, migr, pop, congest]
+loop R2 "财政反哺" "R" [attract, migr, pop, biz, tax, infra]
+loop R3 "补充回路1(attract/migr/pop)" "R" [attract, migr, pop, biz, tax, infra, congest]

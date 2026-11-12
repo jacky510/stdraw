@@ -1,0 +1,45 @@
+# 真实结构 CLD 语料（stdraw20 W2）：农村空心化 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=16 m=19 E/N=1.19 tier=sparse
+graph "农村空心化"
+
+var gap "城乡收入差"
+var migrate "外出务工"
+var labor "农村劳动力"
+var land "撂荒耕地"
+var output "粮食产量"
+var farmincome "务农收入"
+var remit "汇款"
+var invest "农业投入"
+var mech "机械化"
+var consume "农村消费"
+var school "学校生源"
+var teachers "师资流失"
+var services "公共服务"
+var elder "留守老人"
+var care "照护负担"
+var back "返乡创业"
+
+gap -> + migrate @loops R1,B1,B2
+migrate -> - labor @loops R1
+labor -> - land @loops R1,B2
+land -> - output @loops R1,B2
+output -> + farmincome @loops R1,B1,B2
+farmincome -> - gap @loops R1,B1,B2
+migrate -> + remit @loops B1
+remit -> + invest @loops B1
+invest -> + mech @loops B1
+mech -> + output @loops B1
+remit -> + consume
+migrate -> - school @loops R2
+school -> - teachers @loops R2
+teachers -> - services @loops R2
+services -> - migrate @loops R2
+migrate -> + elder @loops B2
+elder -> + care @loops B2
+care -> + back @loops B2
+back -> + labor @loops B2
+
+loop R1 "空心化" "R" [gap, migrate, labor, land, output, farmincome]
+loop B1 "汇款反哺" "B" [gap, migrate, remit, invest, mech, output, farmincome]
+loop R2 "服务塌陷" "R" [migrate, school, teachers, services]
+loop B2 "照护回流" "B" [gap, migrate, elder, care, back, labor, land, output, farmincome]

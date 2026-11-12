@@ -1,0 +1,43 @@
+# 真实结构 CLD 语料（stdraw20 W2）：交通诱导需求 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=12 m=18 E/N=1.50 tier=typical
+graph "交通诱导需求"
+
+var congest "拥堵程度"
+var pressure "治堵压力"
+var build "道路扩建"
+var roads "道路容量"
+var cost "出行时间成本"
+var trips "小汽车出行"
+var sprawl "城市蔓延"
+var carown "汽车保有量"
+var transit "公交客流"
+var fare "票款收入"
+var service "公交服务"
+var parking "停车供给"
+
+congest -> + pressure @loops B1,R1,R2,R4
+pressure -> + build @loops B1,R1,R2
+build -> + roads @loops B1,R1,R2
+roads -> - congest @loops B1
+roads -> - cost @loops R1
+cost -> - trips @loops R1,B2
+trips -> + congest @loops R1,R2,B2,R4
+roads -> + sprawl @loops R2
+sprawl -> + carown @loops R2
+carown -> + trips @loops R2
+trips -> - transit @loops R5
+transit -> + fare @loops R3,R5
+fare -> + service @loops R3,R5
+service -> + transit @loops R3
+service -> - trips @loops R5
+congest -> + cost @loops B2
+pressure -> + parking @loops R4
+parking -> + trips @loops R4
+
+loop B1 "扩路缓堵" "B" [congest, pressure, build, roads]
+loop R1 "诱导需求" "R" [roads, cost, trips, congest, pressure, build]
+loop R2 "蔓延增车" "R" [roads, sprawl, carown, trips, congest, pressure, build]
+loop R3 "公交循环" "R" [transit, fare, service]
+loop B2 "拥堵自抑" "B" [congest, cost, trips]
+loop R4 "补充回路1(pressure/parking/trips)" "R" [pressure, parking, trips, congest]
+loop R5 "补充回路2(transit/fare/service)" "R" [transit, fare, service, trips]

@@ -1,0 +1,43 @@
+# 真实结构 CLD 语料（stdraw20 W2）：教育质量 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=13 m=18 E/N=1.38 tier=typical
+graph "教育质量"
+
+var reputation "学校声誉"
+var enroll "入学人数"
+var classsize "班额"
+var attention "师生互动"
+var achieve "学业成绩"
+var funding "办学经费"
+var teachers "教师人数"
+var salary "教师待遇"
+var quality "师资水平"
+var workload "教师负担"
+var attrition "教师流失"
+var tutoring "课外补习"
+var equity "教育公平"
+
+reputation -> + enroll @loops B1,R1,R2,R4
+enroll -> + classsize @loops B1
+classsize -> - attention @loops B1,R1,R4
+attention -> + achieve @loops B1,R1,R4
+achieve -> + reputation @loops B1,R1,R2,R4
+enroll -> + funding @loops R1,R2,R4
+funding -> + teachers @loops R1
+teachers -> - classsize @loops R1,R3,R4
+funding -> + salary @loops R2,R4
+salary -> + quality @loops R2
+quality -> + achieve @loops R2
+classsize -> + workload @loops R3
+workload -> + attrition @loops R3
+attrition -> - teachers @loops R3,R4
+achieve -> - tutoring @loops B2
+tutoring -> + achieve @loops B2
+tutoring -> - equity
+salary -> - attrition @loops R4
+
+loop B1 "名校稀释" "B" [reputation, enroll, classsize, attention, achieve]
+loop R1 "经费扩编" "R" [reputation, enroll, funding, teachers, classsize, attention, achieve]
+loop R2 "待遇引才" "R" [reputation, enroll, funding, salary, quality, achieve]
+loop R3 "负担流失" "R" [classsize, workload, attrition, teachers]
+loop B2 "补习补偿" "B" [achieve, tutoring]
+loop R4 "补充回路1(teachers/classsize/attention)" "R" [teachers, classsize, attention, achieve, reputation, enroll, funding, salary, attrition]

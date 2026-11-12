@@ -1,0 +1,55 @@
+# 真实结构 CLD 语料（stdraw20 W2）：能源转型 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=17 m=24 E/N=1.41 tier=typical
+graph "能源转型"
+
+var renew "可再生装机"
+var learn "累计经验"
+var cost "可再生成本"
+var profit "新能源收益"
+var emission "碳排放"
+var pressure "减排压力"
+var carbonp "碳价"
+var fossil "化石发电"
+var subsidy "补贴"
+var curtail "弃风弃光"
+var grid "电网灵活性"
+var storage "储能投资"
+var jobs "传统能源就业"
+var lobby "行业游说"
+var reliab "供电可靠性"
+var price "电价"
+var demand "用电需求"
+
+renew -> + learn @loops R1
+learn -> - cost @loops R1
+cost -> - profit @loops R1
+profit -> + renew @loops R1,B2,B5
+emission -> + pressure @loops B1,B4,B5
+pressure -> + carbonp @loops B1,B4
+carbonp -> - fossil @loops B1,R2
+fossil -> + emission @loops B1,B4,B5
+pressure -> + subsidy @loops B5
+subsidy -> + profit @loops B5
+renew -> - fossil @loops B5
+renew -> + curtail @loops B2
+grid -> - curtail @loops B3
+curtail -> - profit @loops B2
+curtail -> + storage @loops B3
+storage -> + grid @loops B3
+fossil -> + jobs @loops R2,R3
+jobs -> + lobby @loops R2,R3
+lobby -> - carbonp @loops R2,R3
+renew -> - reliab
+grid -> + reliab
+carbonp -> + price @loops B4,R3
+price -> - demand @loops B4,R3
+demand -> + fossil @loops B4,R3
+
+loop R1 "学习曲线" "R" [renew, learn, cost, profit]
+loop B1 "碳价减排" "B" [emission, pressure, carbonp, fossil]
+loop B2 "消纳瓶颈" "B" [renew, curtail, profit]
+loop B3 "储能补位" "B" [curtail, storage, grid]
+loop B4 "电价抑需" "B" [fossil, emission, pressure, carbonp, price, demand]
+loop R2 "补充回路1(fossil/jobs/lobby)" "R" [fossil, jobs, lobby, carbonp]
+loop R3 "补充回路2(fossil/jobs/lobby)" "R" [fossil, jobs, lobby, carbonp, price, demand]
+loop B5 "补充回路3(subsidy/profit/renew)" "B" [subsidy, profit, renew, fossil, emission, pressure]

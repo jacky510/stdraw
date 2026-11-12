@@ -1,0 +1,43 @@
+# 真实结构 CLD 语料（stdraw20 W2）：项目返工循环 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=13 m=18 E/N=1.38 tier=typical
+graph "项目返工循环"
+
+var work "剩余工作量"
+var sched "进度压力"
+var ot "加班"
+var prog "完成进度"
+var fatigue "疲劳"
+var err "差错率"
+var rework "返工量"
+var hire "新增人手"
+var exp "团队经验"
+var comm "沟通开销"
+var prod "人均产出"
+var morale "士气"
+var qa "质检投入"
+
+work -> + sched @loops B1,R1,R2,R3,R4,R5
+sched -> + ot @loops B1,R1,R5
+ot -> + prog @loops B1
+prog -> - work @loops B1,R3,R5
+ot -> + fatigue @loops R1,R5
+fatigue -> + err @loops R1
+err -> + rework @loops R1,R2,R4
+rework -> + work @loops R1,R2,R4
+sched -> + hire @loops R2,R3
+hire -> - exp @loops R2
+exp -> - err @loops R2
+hire -> + comm @loops R3
+comm -> - prod @loops R3
+prod -> + prog @loops R3,R5
+fatigue -> - morale @loops R5
+morale -> + prod @loops R5
+sched -> - qa @loops R4
+qa -> - err @loops R4
+
+loop B1 "加班赶工" "B" [work, sched, ot, prog]
+loop R1 "疲劳返工" "R" [work, sched, ot, fatigue, err, rework]
+loop R2 "新人稀释" "R" [work, sched, hire, exp, err, rework]
+loop R3 "沟通开销" "R" [work, sched, hire, comm, prod, prog]
+loop R4 "压缩质检" "R" [work, sched, qa, err, rework]
+loop R5 "补充回路1(fatigue/morale/prod)" "R" [fatigue, morale, prod, prog, work, sched, ot]

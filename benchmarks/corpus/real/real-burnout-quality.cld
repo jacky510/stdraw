@@ -1,0 +1,74 @@
+# 真实结构 CLD 语料（stdraw20 W2）：组织倦怠与质量 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=18 m=30 E/N=1.67 tier=dense
+graph "组织倦怠与质量"
+
+var demand "工作需求"
+var backlog "积压"
+var hours "工时"
+var fatigue "疲劳"
+var errors "差错"
+var rework "返工"
+var prod "生产率"
+var morale "士气"
+var quit "离职"
+var headcount "人手"
+var hiring "招聘"
+var rookie "新手比例"
+var training "培训负担"
+var quality "交付质量"
+var client "客户满意"
+var newbiz "新业务"
+var mgmt "管理压力"
+var corner "流程捷径"
+
+demand -> + backlog @loops B2,B7
+backlog -> + hours @loops B1,R1,R2,R3,B2,R6,B6,R10,R11,R12
+hours -> - backlog @loops B1
+hours -> + fatigue @loops R1,R2,R3,B2,R6,B6,R10,R11,R12
+fatigue -> + errors @loops R1,B2,R12
+errors -> + rework @loops R1,R4,R8,R10
+rework -> + backlog @loops R1,R4,R8,R10
+fatigue -> - prod @loops R2
+prod -> - backlog @loops R2,R5,R6,R9,R11
+fatigue -> - morale @loops R3,R6,B6,R10,R11
+morale -> - quit @loops R3,R7,B4,B6,R8,R9,R10,R11,B8
+quit -> - headcount @loops R3,R7
+headcount -> - backlog @loops R3,R7,B4,B6
+quit -> + hiring @loops B4,B6,R8,R9,R10,R11,B8
+hiring -> + headcount @loops B4,B6
+hiring -> + rookie @loops R8,R9,R10,R11,B8
+rookie -> + errors @loops R8,R10,B8
+rookie -> + training @loops R9,R11
+training -> - prod @loops R9,R11
+errors -> - quality @loops B2,B5,B7,R12,B8
+quality -> + client @loops B2,B5,B7,R12,B8
+client -> + newbiz @loops B2,B5,B7,R12,B8
+newbiz -> + demand @loops B2,B5,B7,R12,B8
+backlog -> + mgmt @loops B3,R4,R5,R7,B4,B7,R8,R9
+mgmt -> + corner @loops B3,R4,B5,B7,R12
+corner -> + errors @loops R4,B5,B7
+corner -> - backlog @loops B3,R12
+mgmt -> - morale @loops R5,R7,B4,R8,R9,B8
+morale -> + prod @loops R5,R6
+demand -> + mgmt @loops B5,R12,B8
+
+loop B1 "加班消化" "B" [backlog, hours]
+loop R1 "疲劳返工" "R" [backlog, hours, fatigue, errors, rework]
+loop R2 "疲劳降效" "R" [backlog, hours, fatigue, prod]
+loop R3 "倦怠离职" "R" [backlog, hours, fatigue, morale, quit, headcount]
+loop B2 "质量反噬" "B" [demand, backlog, hours, fatigue, errors, quality, client, newbiz]
+loop B3 "捷径止痛" "B" [backlog, mgmt, corner]
+loop R4 "捷径埋雷" "R" [backlog, mgmt, corner, errors, rework]
+loop R5 "补充回路1(morale/prod/backlog)" "R" [morale, prod, backlog, mgmt]
+loop R6 "补充回路2(fatigue/morale/prod)" "R" [fatigue, morale, prod, backlog, hours]
+loop R7 "补充回路3(morale/quit/headcount)" "R" [morale, quit, headcount, backlog, mgmt]
+loop B4 "补充回路4(morale/quit/hiring)" "B" [morale, quit, hiring, headcount, backlog, mgmt]
+loop B5 "补充回路5(demand/mgmt/corner)" "B" [demand, mgmt, corner, errors, quality, client, newbiz]
+loop B6 "补充回路6(fatigue/morale/quit)" "B" [fatigue, morale, quit, hiring, headcount, backlog, hours]
+loop B7 "补充回路7(demand/backlog/mgmt)" "B" [demand, backlog, mgmt, corner, errors, quality, client, newbiz]
+loop R8 "补充回路8(morale/quit/hiring)" "R" [morale, quit, hiring, rookie, errors, rework, backlog, mgmt]
+loop R9 "补充回路9(morale/quit/hiring)" "R" [morale, quit, hiring, rookie, training, prod, backlog, mgmt]
+loop R10 "补充回路10(fatigue/morale/quit)" "R" [fatigue, morale, quit, hiring, rookie, errors, rework, backlog, hours]
+loop R11 "补充回路11(fatigue/morale/quit)" "R" [fatigue, morale, quit, hiring, rookie, training, prod, backlog, hours]
+loop R12 "补充回路12(demand/mgmt/corner)" "R" [demand, mgmt, corner, backlog, hours, fatigue, errors, quality, client, newbiz]
+loop B8 "补充回路13(demand/mgmt/morale)" "B" [demand, mgmt, morale, quit, hiring, rookie, errors, quality, client, newbiz]

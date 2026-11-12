@@ -1,0 +1,63 @@
+# 真实结构 CLD 语料（stdraw20 W2）：四级供应链牛鞭 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=16 m=27 E/N=1.69 tier=dense
+graph "四级供应链牛鞭"
+
+var cdemand "终端需求"
+var rinv "零售库存"
+var rord "零售订货"
+var winv "批发库存"
+var word "批发订货"
+var dinv "分销库存"
+var dord "分销订货"
+var finv "工厂库存"
+var prod "生产量"
+var rback "零售缺货"
+var wback "批发缺货"
+var dback "分销缺货"
+var lead "交货延迟"
+var panic "恐慌加单"
+var fcast "需求预测"
+var cap "产能"
+
+cdemand -> - rinv
+rinv -> - rord @loops R1
+rord -> - winv @loops R1,R4,R7,R10,R11
+winv -> - word @loops R2,R10
+word -> - dinv @loops R2,R5,R8,R9,R10,R11
+dinv -> - dord @loops R3,B2
+dord -> - finv @loops R3,R6
+finv -> - prod @loops B1
+prod -> + finv @loops B1,B2,B3
+winv -> + rinv @loops R1,R7
+dinv -> + winv @loops R2,R8,R9
+finv -> + dinv @loops R3,R6,B2,B3
+rinv -> - rback @loops R7
+rback -> + rord @loops R7
+winv -> - wback @loops R4,R8,R9,R11
+wback -> + word @loops R8,R11
+dinv -> - dback @loops R5,R6,B3,R10,R11
+dback -> + dord @loops R6,B3
+wback -> + lead @loops R4,R9
+dback -> + lead @loops R5,R10,R11
+lead -> + panic @loops R4,R5,R9,R10,R11
+panic -> + rord @loops R4,R10,R11
+panic -> + word @loops R5,R9
+cdemand -> + fcast
+fcast -> + rord
+cap -> + prod @loops B2,B3
+dord -> + cap @loops B2,B3
+
+loop B1 "工厂补库" "B" [finv, prod]
+loop R1 "零售补货" "R" [rinv, rord, winv]
+loop R2 "批发补货" "R" [winv, word, dinv]
+loop R3 "分销补货" "R" [dinv, dord, finv]
+loop R4 "恐慌牛鞭" "R" [rord, winv, wback, lead, panic]
+loop R5 "批发恐慌" "R" [word, dinv, dback, lead, panic]
+loop R6 "补充回路1(finv/dinv/dback)" "R" [finv, dinv, dback, dord]
+loop R7 "补充回路2(rinv/rback/rord)" "R" [rinv, rback, rord, winv]
+loop R8 "补充回路3(word/dinv/winv)" "R" [word, dinv, winv, wback]
+loop B2 "补充回路4(finv/dinv/dord)" "B" [finv, dinv, dord, cap, prod]
+loop B3 "补充回路5(finv/dinv/dback)" "B" [finv, dinv, dback, dord, cap, prod]
+loop R9 "补充回路6(word/dinv/winv)" "R" [word, dinv, winv, wback, lead, panic]
+loop R10 "补充回路7(word/dinv/dback)" "R" [word, dinv, dback, lead, panic, rord, winv]
+loop R11 "补充回路8(word/dinv/dback)" "R" [word, dinv, dback, lead, panic, rord, winv, wback]

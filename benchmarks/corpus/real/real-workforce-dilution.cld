@@ -1,0 +1,37 @@
+# 真实结构 CLD 语料（stdraw20 W2）：新人稀释与带教负担 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=12 m=15 E/N=1.25 tier=sparse
+graph "新人稀释与带教负担"
+
+var demand "业务需求"
+var gap "人手缺口"
+var hire "招聘速度"
+var rookies "新员工数"
+var vets "资深员工数"
+var mentor "带教负担"
+var burn "资深倦怠"
+var prod "团队产出"
+var exp "平均经验"
+var quality "交付质量"
+var rework "返工量"
+var attrit "离职率"
+
+demand -> + gap
+gap -> + hire @loops B1,R1,R2,R3
+hire -> + rookies @loops B1,R1,R2,R3
+rookies -> + prod @loops B1
+prod -> - gap @loops B1,R1,R3
+rookies -> + mentor @loops R1,R3
+mentor -> - prod @loops R1
+rookies -> - exp @loops R2
+exp -> + quality @loops R2
+quality -> - rework @loops R2
+rework -> + gap @loops R2
+mentor -> + burn @loops R3
+burn -> + attrit @loops R3
+attrit -> - vets @loops R3
+vets -> + prod @loops R3
+
+loop B1 "补员平衡" "B" [gap, hire, rookies, prod]
+loop R1 "带教拖累" "R" [gap, hire, rookies, mentor, prod]
+loop R2 "经验稀释" "R" [gap, hire, rookies, exp, quality, rework]
+loop R3 "资深流失" "R" [gap, hire, rookies, mentor, burn, attrit, vets, prod]

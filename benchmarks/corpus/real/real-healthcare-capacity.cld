@@ -1,0 +1,53 @@
+# 真实结构 CLD 语料（stdraw20 W2）：医疗资源挤兑 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=15 m=21 E/N=1.40 tier=typical
+graph "医疗资源挤兑"
+
+var patients "就诊量"
+var load "医护负荷"
+var burnout "职业倦怠"
+var quit "医护离职"
+var staff "医护人数"
+var errors "医疗差错"
+var readmit "再入院"
+var quality "诊疗质量"
+var trust "患者信任"
+var wait "候诊时间"
+var referral "转诊外流"
+var budget "医院收入"
+var hire "招聘"
+var los "住院时长"
+var beds "床位周转"
+
+patients -> + load @loops R2,B1,R3,B4,B5
+load -> + burnout @loops R1,R3,B5,B6
+burnout -> + quit @loops R1
+quit -> - staff @loops R1
+staff -> - load @loops R1,B3,R4,B6,R5
+load -> + errors @loops R2,B3,B4,R5
+errors -> + readmit @loops R2,B3,R3,B6
+readmit -> + patients @loops R2,B3,R3,B6
+load -> - quality @loops B1,R4
+quality -> + trust @loops B1,R4
+trust -> + patients @loops B1,R4
+patients -> + wait @loops B2
+wait -> + referral @loops B2,B4,B5,R5
+referral -> - patients @loops B2,B4,B5,R5
+patients -> + budget @loops B3,R4,B6,R5
+budget -> + hire @loops B3,R4,B6,R5
+hire -> + staff @loops B3,R4,B6,R5
+errors -> + los @loops B4,B5,R5
+los -> - beds @loops B4,B5,R5
+beds -> - wait @loops B4,B5,R5
+burnout -> + errors @loops R3,B5,B6
+
+loop R1 "倦怠离职" "R" [load, burnout, quit, staff]
+loop R2 "差错再入院" "R" [patients, load, errors, readmit]
+loop B1 "质量信任" "B" [patients, load, quality, trust]
+loop B2 "排队外流" "B" [patients, wait, referral]
+loop B3 "收入扩编" "B" [patients, budget, hire, staff, load, errors, readmit]
+loop R3 "补充回路1(readmit/patients/load)" "R" [readmit, patients, load, burnout, errors]
+loop B4 "补充回路2(errors/los/beds)" "B" [errors, los, beds, wait, referral, patients, load]
+loop R4 "补充回路3(load/quality/trust)" "R" [load, quality, trust, patients, budget, hire, staff]
+loop B5 "补充回路4(errors/los/beds)" "B" [errors, los, beds, wait, referral, patients, load, burnout]
+loop B6 "补充回路5(readmit/patients/budget)" "B" [readmit, patients, budget, hire, staff, load, burnout, errors]
+loop R5 "补充回路6(errors/los/beds)" "R" [errors, los, beds, wait, referral, patients, budget, hire, staff, load]

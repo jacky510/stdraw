@@ -1,0 +1,38 @@
+# 真实结构 CLD 语料（stdraw20 W2）：服务质量侵蚀 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=12 m=15 E/N=1.25 tier=sparse
+graph "服务质量侵蚀"
+
+var cust "客户数量"
+var load "客服工作量"
+var pressure "效率压力"
+var time "单客时长"
+var qual "服务质量"
+var sat "客户满意度"
+var churn "客户流失"
+var wom "口碑"
+var rev "营业收入"
+var budget "客服预算"
+var staff "客服人数"
+var standard "质量标准"
+
+cust -> + load @loops B1,B2
+load -> + pressure @loops B1,B2,R2,R3
+pressure -> - time @loops B1,B2,R2,R3
+time -> + qual @loops B1,B2,R1,R2,R3
+qual -> + sat @loops B1,B2,R2,R3
+sat -> - churn @loops B1,R2
+churn -> - cust @loops B1,R2
+sat -> + wom @loops B2,R3
+wom -> + cust @loops B2,R3
+cust -> + rev @loops R2,R3
+rev -> + budget @loops R2,R3
+budget -> + staff @loops R2,R3
+staff -> - load @loops R2,R3
+qual -> + standard @loops R1
+standard -> + time @loops R1
+
+loop B1 "超载流失" "B" [cust, load, pressure, time, qual, sat, churn]
+loop B2 "口碑受损" "B" [cust, load, pressure, time, qual, sat, wom]
+loop R1 "标准漂移" "R" [qual, standard, time]
+loop R2 "补充回路1(time/qual/sat)" "R" [time, qual, sat, churn, cust, rev, budget, staff, load, pressure]
+loop R3 "补充回路2(time/qual/sat)" "R" [time, qual, sat, wom, cust, rev, budget, staff, load, pressure]

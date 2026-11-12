@@ -1,0 +1,62 @@
+# 真实结构 CLD 语料（stdraw20 W2）：渔业共管 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=16 m=25 E/N=1.56 tier=typical
+graph "渔业共管"
+
+var stock "鱼类资源"
+var catch "捕捞量"
+var effort "捕捞努力"
+var regen "资源再生"
+var profit "渔业利润"
+var boats "渔船数"
+var price "鱼价"
+var quota "配额"
+var monitor "监管强度"
+var illegal "非法捕捞"
+var coop "渔民合作"
+var trust "渔民互信"
+var habitat "栖息地质量"
+var tourism "生态旅游"
+var altinc "替代生计"
+var subsidy "燃油补贴"
+
+stock -> + catch @loops B1,B4,R7
+effort -> + catch @loops R2,B2,R4
+catch -> - stock @loops B1,B3,R4,R5
+stock -> + regen @loops R1
+regen -> + stock @loops R1,R6,B4,R7,B5,R8,R9,B6
+catch -> + profit @loops R2,B4,B5,R9
+profit -> + boats @loops R2,B2,B4,R7,B5,R8,R9,B6
+boats -> + effort @loops R2,B2,B4,R7,B5,R8,R9,B6
+catch -> - price @loops B2,R7,R8,B6
+price -> + profit @loops B2,R7,R8,B6
+stock -> + quota @loops B3,R5,B5,R8,R9,B6
+quota -> + catch @loops B3,B5,R8
+monitor -> - illegal
+illegal -> + catch @loops R5,R9,B6
+quota -> - illegal @loops R5,R9,B6
+coop -> + trust @loops R3
+trust -> + coop @loops R3
+coop -> + monitor
+coop -> - effort
+habitat -> + regen @loops R6,B4,R7,B5,R8,R9,B6
+effort -> - habitat @loops R6,B4,R7,B5,R8,R9,B6
+stock -> + tourism @loops R4,R6
+tourism -> + altinc @loops R4,R6
+altinc -> - effort @loops R4,R6
+subsidy -> + effort
+
+loop B1 "捕捞耗竭" "B" [stock, catch]
+loop R1 "自然再生" "R" [stock, regen]
+loop R2 "竞相造船" "R" [catch, profit, boats, effort]
+loop B2 "丰产跌价" "B" [catch, price, profit, boats, effort]
+loop B3 "配额调节" "B" [stock, quota, catch]
+loop R3 "合作互信" "R" [coop, trust]
+loop R4 "转产减压" "R" [stock, tourism, altinc, effort, catch]
+loop R5 "补充回路1(illegal/catch/stock)" "R" [illegal, catch, stock, quota]
+loop R6 "补充回路2(effort/habitat/regen)" "R" [effort, habitat, regen, stock, tourism, altinc]
+loop B4 "补充回路3(effort/habitat/regen)" "B" [effort, habitat, regen, stock, catch, profit, boats]
+loop R7 "补充回路4(effort/habitat/regen)" "R" [effort, habitat, regen, stock, catch, price, profit, boats]
+loop B5 "补充回路5(effort/habitat/regen)" "B" [effort, habitat, regen, stock, quota, catch, profit, boats]
+loop R8 "补充回路6(effort/habitat/regen)" "R" [effort, habitat, regen, stock, quota, catch, price, profit, boats]
+loop R9 "补充回路7(effort/habitat/regen)" "R" [effort, habitat, regen, stock, quota, illegal, catch, profit, boats]
+loop B6 "补充回路8(effort/habitat/regen)" "B" [effort, habitat, regen, stock, quota, illegal, catch, price, profit, boats]

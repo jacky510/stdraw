@@ -1,0 +1,45 @@
+# 真实结构 CLD 语料（stdraw20 W2）：创业增长引擎 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=14 m=19 E/N=1.36 tier=typical
+graph "创业增长引擎"
+
+var users "用户数"
+var rev "收入"
+var mkt "营销投入"
+var valuation "估值"
+var fund "融资"
+var runway "资金跑道"
+var hire "团队扩张"
+var product "产品完善度"
+var churn "用户流失"
+var burn "烧钱速度"
+var support "客服压力"
+var focus "战略聚焦"
+var brand "品牌"
+var cac "获客成本"
+
+users -> + rev @loops R1,R2,R3,B3
+rev -> + mkt @loops R1,R3,B3
+mkt -> + users @loops R1
+rev -> + valuation @loops R2
+valuation -> + fund @loops R2
+fund -> + runway @loops R2
+runway -> + hire @loops R2,B1,B3
+hire -> + product @loops R2,B3
+product -> - churn @loops R2,B2,B3
+churn -> - users @loops R2,B2,B3
+hire -> + burn @loops B1
+burn -> - runway @loops B1,B3
+mkt -> + burn @loops B3
+users -> + support @loops B2
+support -> - focus @loops B2
+focus -> + product @loops B2
+mkt -> + brand @loops R3
+brand -> - cac @loops R3
+cac -> - users @loops R3
+
+loop R1 "营销增长" "R" [users, rev, mkt]
+loop R2 "融资扩张" "R" [users, rev, valuation, fund, runway, hire, product, churn]
+loop B1 "烧钱约束" "B" [runway, hire, burn]
+loop B2 "规模失焦" "B" [users, support, focus, product, churn]
+loop R3 "品牌降本" "R" [users, rev, mkt, brand, cac]
+loop B3 "补充回路1(mkt/burn/runway)" "B" [mkt, burn, runway, hire, product, churn, users, rev]

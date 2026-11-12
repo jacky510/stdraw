@@ -1,0 +1,33 @@
+# 真实结构 CLD 语料（stdraw20 W2）：灭火悖论 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=11 m=13 E/N=1.18 tier=sparse
+graph "灭火悖论"
+
+var fuel "林下可燃物"
+var bigfire "特大火险"
+var loss "灾害损失"
+var pressure "舆论压力"
+var budget "消防预算"
+var suppress "灭火投入"
+var burned "过火面积"
+var thin "可燃物清理"
+var fires "小火发生"
+var housing "林缘建房"
+var exposure "暴露资产"
+
+fuel -> + bigfire @loops R1,B1
+bigfire -> + loss @loops R1,B1
+loss -> + pressure @loops R1,B1
+pressure -> + budget @loops R1,B1
+budget -> + suppress @loops R1
+suppress -> - burned @loops R1
+burned -> - fuel @loops R1
+budget -> + thin @loops B1
+thin -> - fuel @loops B1
+fires -> + burned
+housing -> + exposure @loops B2
+exposure -> + loss @loops B2
+loss -> - housing @loops B2
+
+loop R1 "灭火悖论" "R" [fuel, bigfire, loss, pressure, budget, suppress, burned]
+loop B1 "清理治本" "B" [fuel, bigfire, loss, pressure, budget, thin]
+loop B2 "损失抑建" "B" [housing, exposure, loss]

@@ -1,0 +1,66 @@
+# 真实结构 CLD 语料（stdraw20 W2）：信贷周期 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=15 m=25 E/N=1.67 tier=dense
+graph "信贷周期"
+
+var credit "信贷投放"
+var asset "资产价格"
+var collat "抵押品价值"
+var invest "投资"
+var gdp "产出"
+var profit "企业利润"
+var default "违约率"
+var npl "银行坏账"
+var capital "银行资本"
+var lever "杠杆率"
+var conf "市场信心"
+var risk "风险偏好"
+var saving "预防储蓄"
+var rate "利率"
+var regul "监管收紧"
+
+credit -> + asset @loops R1,R3,B8,R9,R10
+asset -> + collat @loops R1,B7,R11
+collat -> + credit @loops R1,B7,R11
+credit -> + invest @loops R2,B2,B7,R6,R7,B9
+invest -> + gdp @loops R2,B2,R4,B7,R6,R7,B9
+gdp -> + profit @loops R2,R4,R5,R6,R7,R9,R10
+profit -> - default @loops R2,R5,R6,R7,R9,R10
+default -> + npl @loops R2,B1,B6,R7,R9,R10
+npl -> - capital @loops R2,B1,R9
+capital -> + credit @loops R2,B1,R9
+credit -> + lever @loops B1,B3,B5,B6,R8,R11
+lever -> + default @loops B1,B5,B6,R8,R11
+asset -> + conf @loops R3,B4,B8,B9,R9,R10
+conf -> + risk @loops R3,B5,R6,B9
+risk -> + credit @loops R3,B5,R6,B9
+conf -> - saving @loops R5,B4,B8,R8,R9,R10,R11
+saving -> - gdp @loops R5,B4,B8,R8,R9,R10,R11
+gdp -> + rate @loops B2,B4,B7,B8,B9,R8,R11
+rate -> - credit @loops B2,B8,R8
+rate -> - asset @loops B4,B7,B9,R11
+lever -> + regul @loops B3
+regul -> - credit @loops B3,B6,R7,R10
+npl -> + regul @loops B6,R7,R10
+default -> - conf @loops R5,B5,R6,R8,R11
+profit -> + invest @loops R4
+
+loop R1 "金融加速器" "R" [credit, asset, collat]
+loop R2 "景气扩张" "R" [credit, invest, gdp, profit, default, npl, capital]
+loop B1 "杠杆风险" "B" [credit, lever, default, npl, capital]
+loop R3 "信心追涨" "R" [credit, asset, conf, risk]
+loop B2 "加息降温" "B" [credit, invest, gdp, rate]
+loop B3 "监管去杠杆" "B" [credit, lever, regul]
+loop R4 "补充回路1(gdp/profit/invest)" "R" [gdp, profit, invest]
+loop R5 "补充回路2(gdp/profit/default)" "R" [gdp, profit, default, conf, saving]
+loop B4 "补充回路3(gdp/rate/asset)" "B" [gdp, rate, asset, conf, saving]
+loop B5 "补充回路4(lever/default/conf)" "B" [lever, default, conf, risk, credit]
+loop B6 "补充回路5(lever/default/npl)" "B" [lever, default, npl, regul, credit]
+loop B7 "补充回路6(gdp/rate/asset)" "B" [gdp, rate, asset, collat, credit, invest]
+loop B8 "补充回路7(gdp/rate/credit)" "B" [gdp, rate, credit, asset, conf, saving]
+loop R6 "补充回路8(gdp/profit/default)" "R" [gdp, profit, default, conf, risk, credit, invest]
+loop R7 "补充回路9(gdp/profit/default)" "R" [gdp, profit, default, npl, regul, credit, invest]
+loop B9 "补充回路10(gdp/rate/asset)" "B" [gdp, rate, asset, conf, risk, credit, invest]
+loop R8 "补充回路11(lever/default/conf)" "R" [lever, default, conf, saving, gdp, rate, credit]
+loop R9 "补充回路12(gdp/profit/default)" "R" [gdp, profit, default, npl, capital, credit, asset, conf, saving]
+loop R10 "补充回路13(gdp/profit/default)" "R" [gdp, profit, default, npl, regul, credit, asset, conf, saving]
+loop R11 "补充回路14(lever/default/conf)" "R" [lever, default, conf, saving, gdp, rate, asset, collat, credit]

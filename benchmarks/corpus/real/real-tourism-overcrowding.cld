@@ -1,0 +1,37 @@
+# 真实结构 CLD 语料（stdraw20 W2）：旅游目的地过载 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=12 m=15 E/N=1.25 tier=sparse
+graph "旅游目的地过载"
+
+var fame "知名度"
+var visitors "游客量"
+var income "旅游收入"
+var invest "设施投资"
+var capacity "接待能力"
+var crowd "拥挤度"
+var exper "游客体验"
+var wom "口碑"
+var env "环境质量"
+var price "物价水平"
+var locals "居民满意度"
+var policy "限流政策"
+
+fame -> + visitors @loops R1,B1,B2
+visitors -> + income @loops R1
+income -> + invest @loops R1
+invest -> + capacity @loops R1
+capacity -> - crowd @loops R1
+visitors -> + crowd @loops B1
+crowd -> - exper @loops R1,B1
+exper -> + wom @loops R1,B1,B2
+wom -> + fame @loops R1,B1,B2
+visitors -> - env @loops B2
+env -> + exper @loops B2
+visitors -> + price @loops B3
+price -> - locals @loops B3
+locals -> - policy @loops B3
+policy -> - visitors @loops B3
+
+loop R1 "投资扩容" "R" [fame, visitors, income, invest, capacity, crowd, exper, wom]
+loop B1 "拥挤劣化" "B" [fame, visitors, crowd, exper, wom]
+loop B2 "环境退化" "B" [fame, visitors, env, exper, wom]
+loop B3 "居民反弹" "B" [visitors, price, locals, policy]

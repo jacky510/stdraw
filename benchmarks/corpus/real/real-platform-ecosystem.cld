@@ -1,0 +1,61 @@
+# 真实结构 CLD 语料（stdraw20 W2）：平台双边生态 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=16 m=26 E/N=1.62 tier=dense
+graph "平台双边生态"
+
+var buyers "买家数"
+var sellers "卖家数"
+var variety "商品丰富度"
+var price "价格竞争"
+var sellerprofit "卖家利润"
+var gmv "成交额"
+var platrev "平台收入"
+var subsidy "补贴"
+var logistics "物流投入"
+var exper "购物体验"
+var ads "广告竞价"
+var fake "假货投诉"
+var trust "平台信任"
+var quality "商品质量"
+var data "数据积累"
+var reco "推荐精准度"
+
+buyers -> + sellers @loops R1,B2,R5,R7,R8,B4,B5
+sellers -> + variety @loops R1
+variety -> + buyers @loops R1
+sellers -> + price @loops B1,R5,B5
+price -> + buyers @loops R5
+price -> - sellerprofit @loops B1,B5
+sellerprofit -> + sellers @loops B1,B3
+buyers -> + gmv @loops R2,R3,R6
+gmv -> + platrev @loops R2,R3
+platrev -> + subsidy @loops R2,R7
+subsidy -> + buyers @loops R2,R7
+platrev -> + logistics @loops R3,R8
+logistics -> + exper @loops R3,R8
+exper -> + buyers @loops R3,R6,R8
+sellers -> + ads @loops B3,R7,R8,B4
+ads -> - sellerprofit @loops B3,B4
+ads -> + platrev @loops R7,R8
+sellers -> + fake @loops B2
+fake -> - trust @loops B2
+trust -> + buyers @loops B2,B4,B5
+quality -> + trust @loops B4,B5
+sellerprofit -> + quality @loops B4,B5
+gmv -> + data @loops R4,R6
+data -> + reco @loops R4,R6
+reco -> + exper @loops R6
+reco -> + gmv @loops R4
+
+loop R1 "双边网络" "R" [buyers, sellers, variety]
+loop B1 "内卷压利" "B" [sellers, price, sellerprofit]
+loop R2 "补贴拉新" "R" [buyers, gmv, platrev, subsidy]
+loop R3 "体验投入" "R" [buyers, gmv, platrev, logistics, exper]
+loop B2 "假货失信" "B" [buyers, sellers, fake, trust]
+loop R4 "数据飞轮" "R" [gmv, data, reco]
+loop B3 "补充回路1(sellerprofit/sellers/ads)" "B" [sellerprofit, sellers, ads]
+loop R5 "补充回路2(sellers/price/buyers)" "R" [sellers, price, buyers]
+loop R6 "补充回路3(reco/exper/buyers)" "R" [reco, exper, buyers, gmv, data]
+loop R7 "补充回路4(subsidy/buyers/sellers)" "R" [subsidy, buyers, sellers, ads, platrev]
+loop R8 "补充回路5(platrev/logistics/exper)" "R" [platrev, logistics, exper, buyers, sellers, ads]
+loop B4 "补充回路6(sellerprofit/quality/trust)" "B" [sellerprofit, quality, trust, buyers, sellers, ads]
+loop B5 "补充回路7(sellerprofit/quality/trust)" "B" [sellerprofit, quality, trust, buyers, sellers, price]

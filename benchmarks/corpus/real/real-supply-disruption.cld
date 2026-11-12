@@ -1,0 +1,53 @@
+# 真实结构 CLD 语料（stdraw20 W2）：供应链中断传导 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=19 m=23 E/N=1.21 tier=sparse
+graph "供应链中断传导"
+
+var shock "港口停摆"
+var ship "海运运力"
+var freight "运价"
+var cost "进口成本"
+var price "终端售价"
+var demand "消费需求"
+var orders "加急订单"
+var backlog "港口积压"
+var delay "到货延迟"
+var stockout "缺货"
+var hoard "囤货"
+var overtime "码头加班"
+var labor "码头人力"
+var margin "零售毛利"
+var invent "安全库存"
+var capital "占用资金"
+var reshor "回流投资"
+var domestic "本土产能"
+var depend "进口依赖"
+
+shock -> - ship
+ship -> - freight
+freight -> + cost @loops B3
+cost -> + price @loops B3
+price -> - demand @loops B3
+demand -> + orders @loops B3
+orders -> + backlog @loops R1,B2,B3,B4
+backlog -> + delay @loops R1,B4
+delay -> + stockout @loops R1
+stockout -> + hoard @loops R1,B4
+hoard -> + orders @loops R1,B4
+backlog -> + overtime @loops B1
+overtime -> - backlog @loops B1
+labor -> - backlog
+cost -> - margin
+delay -> + invent @loops B4
+invent -> + capital
+invent -> - stockout @loops B4
+freight -> + reshor @loops B2
+reshor -> + domestic @loops B2
+domestic -> - depend @loops B2
+depend -> + orders @loops B2
+backlog -> + freight @loops B2,B3
+
+loop R1 "囤货放大" "R" [orders, backlog, delay, stockout, hoard]
+loop B1 "加班消化" "B" [backlog, overtime]
+loop B2 "回流对冲" "B" [freight, reshor, domestic, depend, orders, backlog]
+loop B3 "补充回路1(cost/price/demand)" "B" [cost, price, demand, orders, backlog, freight]
+loop B4 "补充回路2(hoard/orders/backlog)" "B" [hoard, orders, backlog, delay, invent, stockout]

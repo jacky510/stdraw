@@ -1,0 +1,45 @@
+# 真实结构 CLD 语料（stdraw20 W2）：产品扩散 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=13 m=19 E/N=1.46 tier=typical
+graph "产品扩散"
+
+var potential "潜在用户"
+var adopt "新增采用"
+var adopters "现有用户"
+var wom "口碑传播"
+var ads "广告投入"
+var revenue "收入"
+var rnd "研发投入"
+var quality "产品质量"
+var scale "规模效应"
+var cost "单位成本"
+var price "价格"
+var compet "竞争者进入"
+var share "市场份额"
+
+adopters -> + wom @loops R1
+wom -> + adopt @loops R1,R3
+adopt -> + adopters @loops R1,R2,R3,R4,B2,R5
+potential -> + adopt @loops B1
+adopt -> - potential @loops B1
+ads -> + adopt @loops R2
+adopters -> + revenue @loops R2,R3,B2,R5
+revenue -> + ads @loops R2
+revenue -> + rnd @loops R3
+rnd -> + quality @loops R3
+quality -> + wom @loops R3
+adopters -> + scale @loops R4
+scale -> - cost @loops R4
+cost -> + price @loops R4
+price -> - adopt @loops R4,R5
+revenue -> + compet @loops B2,R5
+compet -> - share @loops B2
+share -> + adopt @loops B2
+compet -> - price @loops R5
+
+loop R1 "口碑扩散" "R" [adopters, wom, adopt]
+loop B1 "市场饱和" "B" [potential, adopt]
+loop R2 "广告再投" "R" [adopters, revenue, ads, adopt]
+loop R3 "质量口碑" "R" [adopters, revenue, rnd, quality, wom, adopt]
+loop R4 "规模降价" "R" [adopters, scale, cost, price, adopt]
+loop B2 "竞争分流" "B" [adopters, revenue, compet, share, adopt]
+loop R5 "补充回路1(revenue/compet/price)" "R" [revenue, compet, price, adopt, adopters]

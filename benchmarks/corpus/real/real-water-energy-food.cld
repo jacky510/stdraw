@@ -1,0 +1,83 @@
+# 真实结构 CLD 语料（stdraw20 W2）：水-能源-粮食纽带 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=20 m=33 E/N=1.65 tier=dense
+graph "水-能源-粮食纽带"
+
+var pop "人口"
+var fooddem "粮食需求"
+var enerdem "能源需求"
+var irrig "灌溉用水"
+var crop "粮食产量"
+var price "粮价"
+var water "可用水资源"
+var hydro "水电"
+var thermal "火电"
+var coolwater "冷却用水"
+var emission "排放"
+var climate "气候异常"
+var runoff "径流量"
+var gw "地下水开采"
+var pumpenergy "抽水能耗"
+var fert "化肥投入"
+var biofuel "生物燃料"
+var land "耕地"
+var desal "海水淡化"
+var soil "土壤质量"
+
+pop -> + fooddem
+pop -> + enerdem
+fooddem -> + irrig @loops R5,B7,B9,B10,B11
+irrig -> + crop @loops B1,R5,B8
+crop -> - price @loops B1,R4,R5,B4,B5,R8,B6,R9,B7,R11,B8,B9,R12,B10,B11,R13
+price -> + irrig @loops B1,R8,R9,R11,R12,R13
+irrig -> - water @loops B2,R8,R9,B7,R11,B9,R12,B10,B11,R13
+water -> + irrig @loops B2,B8
+water -> + hydro @loops R1,R2,R9,B9
+hydro -> - thermal @loops R1,R2,R9,B9
+thermal -> + coolwater @loops R1,R3,R6,B8
+coolwater -> - water @loops R1,R3,R6,B8
+enerdem -> + thermal @loops R3,R6,R7,B6,R10,B8,R12,B11,R13
+thermal -> + emission @loops R2,R7,B6,R9,R10,B9,R12,B11,R13
+emission -> + climate @loops R2,R7,B6,R9,R10,B9,R12,B11,R13
+climate -> - runoff @loops R2,R7,R10
+runoff -> + water @loops R2,R7,R10
+water -> - gw @loops R3,R10,R11,B10,R13
+gw -> + pumpenergy @loops R3,R10,R11,B10,R13
+pumpenergy -> + enerdem @loops R3,R10,R11,B10,R13
+fert -> + crop @loops R4
+fert -> + enerdem @loops B5,B6,B8
+fooddem -> + fert @loops R4,B4,B5,B6,B8
+enerdem -> + biofuel @loops B5,R8,B7,R11,B10
+biofuel -> - land @loops B5,R8,B7,R11,B10
+land -> + crop @loops B5,R8,B7,R11,B10
+water -> - desal @loops B3,R6,R7,R8,B7,R12,B11
+desal -> + enerdem @loops R6,R7,R8,B7,R12,B11
+desal -> + water @loops B3
+fert -> - soil @loops B4
+soil -> + crop @loops B4
+climate -> - crop @loops B6,R9,B9,R12,B11,R13
+price -> - fooddem @loops R4,R5,B4,B5,B6,B7,B8,B9,B10,B11
+
+loop B1 "粮价调节" "B" [irrig, crop, price]
+loop B2 "水量约束" "B" [irrig, water]
+loop R1 "水电火电" "R" [water, hydro, thermal, coolwater]
+loop R2 "气候径流" "R" [water, hydro, thermal, emission, climate, runoff]
+loop R3 "抽水耗能" "R" [water, gw, pumpenergy, enerdem, thermal, coolwater]
+loop B3 "淡化补水" "B" [water, desal]
+loop R4 "补充回路1(crop/price/fooddem)" "R" [crop, price, fooddem, fert]
+loop R5 "补充回路2(crop/price/fooddem)" "R" [crop, price, fooddem, irrig]
+loop B4 "补充回路3(crop/price/fooddem)" "B" [crop, price, fooddem, fert, soil]
+loop R6 "补充回路4(enerdem/thermal/coolwater)" "R" [enerdem, thermal, coolwater, water, desal]
+loop B5 "补充回路5(biofuel/land/crop)" "B" [biofuel, land, crop, price, fooddem, fert, enerdem]
+loop R7 "补充回路6(enerdem/thermal/emission)" "R" [enerdem, thermal, emission, climate, runoff, water, desal]
+loop R8 "补充回路7(biofuel/land/crop)" "R" [biofuel, land, crop, price, irrig, water, desal, enerdem]
+loop B6 "补充回路8(crop/price/fooddem)" "B" [crop, price, fooddem, fert, enerdem, thermal, emission, climate]
+loop R9 "补充回路9(crop/price/irrig)" "R" [crop, price, irrig, water, hydro, thermal, emission, climate]
+loop R10 "补充回路10(gw/pumpenergy/enerdem)" "R" [gw, pumpenergy, enerdem, thermal, emission, climate, runoff, water]
+loop B7 "补充回路11(biofuel/land/crop)" "B" [biofuel, land, crop, price, fooddem, irrig, water, desal, enerdem]
+loop R11 "补充回路12(biofuel/land/crop)" "R" [biofuel, land, crop, price, irrig, water, gw, pumpenergy, enerdem]
+loop B8 "补充回路13(crop/price/fooddem)" "B" [crop, price, fooddem, fert, enerdem, thermal, coolwater, water, irrig]
+loop B9 "补充回路14(crop/price/fooddem)" "B" [crop, price, fooddem, irrig, water, hydro, thermal, emission, climate]
+loop R12 "补充回路15(crop/price/irrig)" "R" [crop, price, irrig, water, desal, enerdem, thermal, emission, climate]
+loop B10 "补充回路16(biofuel/land/crop)" "B" [biofuel, land, crop, price, fooddem, irrig, water, gw, pumpenergy, enerdem]
+loop B11 "补充回路17(crop/price/fooddem)" "B" [crop, price, fooddem, irrig, water, desal, enerdem, thermal, emission, climate]
+loop R13 "补充回路18(gw/pumpenergy/enerdem)" "R" [gw, pumpenergy, enerdem, thermal, emission, climate, crop, price, irrig, water]

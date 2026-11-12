@@ -1,0 +1,40 @@
+# 真实结构 CLD 语料（stdraw20 W2）：河流污染治理 —— 依据广为讲授的系统动力学反馈结构为本语料编写，
+# 非特定出版图的转录。n=13 m=16 E/N=1.23 tier=sparse
+graph "河流污染治理"
+
+var industry "工业产值"
+var discharge "排污量"
+var quality "河流水质"
+var health "居民健康"
+var complaints "公众投诉"
+var enforce "执法力度"
+var fines "罚款成本"
+var treat "治污投入"
+var taxes "地方税收"
+var growth "增长目标"
+var fish "渔业资源"
+var fishers "渔民收入"
+var tourism "滨河旅游"
+
+industry -> + discharge @loops B2,B3
+discharge -> - quality @loops B1,B2,B3,B4
+quality -> + health @loops B1,B2
+health -> - complaints @loops B1,B2
+complaints -> + enforce @loops B1,B2
+enforce -> + fines @loops B1,B2,R1,B3,B4
+fines -> + treat @loops B1,B4
+treat -> - discharge @loops B1,B4
+industry -> + taxes @loops R1
+growth -> + industry
+taxes -> - enforce @loops R1,B3,B4
+quality -> + fish
+fish -> + fishers
+quality -> + tourism @loops B3,B4
+tourism -> + taxes @loops B3,B4
+fines -> - industry @loops B2,R1,B3
+
+loop B1 "投诉治污" "B" [discharge, quality, health, complaints, enforce, fines, treat]
+loop B2 "罚款抑产" "B" [industry, discharge, quality, health, complaints, enforce, fines]
+loop R1 "税收依赖" "R" [industry, taxes, enforce, fines]
+loop B3 "补充回路1(enforce/fines/industry)" "B" [enforce, fines, industry, discharge, quality, tourism, taxes]
+loop B4 "补充回路2(enforce/fines/treat)" "B" [enforce, fines, treat, discharge, quality, tourism, taxes]
