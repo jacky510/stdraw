@@ -1806,6 +1806,261 @@ def _repair_chain(router, routes, er_presets, engine, cfg: AutoConfig,
     return routes, snap_deferred
 
 
+def _assemble_v4(graph, nodes, edges, routes, pos, y, widths, card_h,
+                  deg0, rows, engine, pos_meta, from_meta, manual,
+                  mode_rules, router_pairs, snap_deferred, er_report,
+                  cfg: AutoConfig, linestyle):
+    """⑦ delivery assembly: R/B loop coloring from theme tokens,
+    edges_out construction, the 24px/8px-aligned viewBox shift (with
+    the axis-metadata translation), vg path_d / waypoint via finalize,
+    rowY/pitch caliber, the mode decision trace and the v4 metadata
+    block.  Returns the unstamped v4 layout dict.
+    """
+    # ref-scrubbed R/B loop coloring: edge -> the set of declared-loop kinds it belongs to (deterministic rules in docs/layout-modes.md):
+    # a single loop in a single color (R=amber/B=sky blue); multiple loops of the same color take that color; multiple loops of different
+    # colors or no loop -> neutral (rendering layer slate); polarity (+/-) data unchanged.
+    _eset_dir = {(e.a, e.b) for e in graph.edges}
+    _edge_loops = defaultdict(set)
+    for lp in getattr(graph, "loops", []):
+        seq = list(lp.nodes)
+        kind = getattr(lp, "kind", None)
+        if not kind:
+            continue
+        for i in range(len(seq)):
+            a, b = seq[i], seq[(i + 1) % len(seq)]
+            if (a, b) in _eset_dir:
+                _edge_loops[(a, b)].add(kind)
+            elif (b, a) in _eset_dir:
+                _edge_loops[(b, a)].add(kind)
+    # R/B semantic colors now read from the theme tokens (UI-A re-wiring,
+    # card ② of the token landing: rendered strokes and layout.json metadata
+    # share one source again; light tier = vermilion / drafting blue).
+    from .themes import LIGHT as _THEME_LIGHT
+    _LOOP_COLORS = {"R": _THEME_LIGHT["loop_r"], "B": _THEME_LIGHT["loop_b"]}
+
+    edges_out = []
+    for i, (a, b) in enumerate(edges):
+        info = routes[i]
+        kinds = sorted(_edge_loops.get((a, b), ()))
+        loop_color = (_LOOP_COLORS[kinds[0]] if len(set(kinds)) == 1
+                      else None)
+        e = {"a": a, "b": b, "polarity": getattr(graph.edges[i], "polarity", "+"),
+             "loop_kinds": kinds,
+             "loop_color": loop_color,
+             "route": {"kind": info["kind"],
+                       "points": [[round(px, 1), round(py, 1)]
+                                  for px, py in info["points"]]},
+             "anchors": {"a": list(info["points"][0]), "b": list(info["points"][-1])},
+             "arrow": [round(info["points"][-1][0], 1), round(info["points"][-1][1], 1)],
+             "route_cross_edges": int(info.get("cross_edges", 0))}  # diagnostic value from the evaluation period
+        if info["kind"] == "arc":
+            e["route"]["arc"] = True
+            e["route"]["ctrl"] = [round(c, 1) for c in info.get("ctrl", info["points"][len(info["points"]) // 2])]
+        if info["kind"] == "vg":
+            # stash raw corner/arc parameters; the SVG path is generated after the dx shift (see finalize below)
+            e["_vg"] = ([list(p) for p in info["vg_corners"]],
+                        [dict(f) for f in info["vg_fillets"]])
+        if info["kind"] == "waypoints":
+            # ref-scrubbed: user-anchored bends (the via is generated on delivered coordinates after the dx/dy shift, see finalize below
+            # - isomorphic to vg's _vg handling)
+            e["_wp"] = [[float(px), float(py)] for px, py in info["points"]]
+        edges_out.append(e)
+
+    xs_all = [pos[v] - widths[v] / 2 for v in nodes] + [pos[v] + widths[v] / 2 for v in nodes]
+    ys_all = [y[v] - card_h / 2 for v in nodes] + [y[v] + card_h / 2 for v in nodes]
+
+    # F3 rework (ref-scrubbed, bullwhip check7 fail): an arc bulge can cross the node-box outer envelope (measured: inventory->forecast
+    # bulged 7.5px left past the viewBox left edge, while since v0.2 the viewBox is computed from node boxes only). Edge geometry (sampled
+    # points plus arc ctrl - a quadratic-Bezier convex-hull upper bound, conservative) must enter the shift amounts and the W/H
+    # computation together with the node boxes; routing-layer decisions are untouched, the viewBox is only widened at the delivery layer,
+    # constructively consistent with check7's "all content inside the viewBox" validation caliber (which reads the delivered route.points
+    # directly).
+    def _edge_geom_bounds():
+        exs, eys = [], []
+        for e in edges_out:
+            for px, py in e["route"]["points"]:
+                exs.append(px)
+                eys.append(py)
+            c = e["route"].get("ctrl")
+            if c:
+                exs.append(c[0])
+                eys.append(c[1])
+        return exs, eys
+
+    exs0, eys0 = _edge_geom_bounds()
+    min_x = min(xs_all + exs0) - cfg.margin / 2
+    dx = max(0, int(math.ceil(cfg.margin / 2 - min_x)))
+    dx = ((dx + 23) // 24) * 24          # shift aligned to 24px, keeping the column snap/grid unchanged
+    min_y = min(ys_all + eys0) - cfg.margin / 2
+    dy = max(0, int(math.ceil(cfg.margin / 2 - min_y)))
+    dy = ((dy + 7) // 8) * 8             # 8px alignment: keeps the 2px grid and the H rounding caliber
+    if dx or dy:
+        for e in edges_out:
+            e["route"]["points"] = [[px + dx, py + dy] for px, py in e["route"]["points"]]
+            e["anchors"] = {"a": [e["anchors"]["a"][0] + dx, e["anchors"]["a"][1] + dy],
+                            "b": [e["anchors"]["b"][0] + dx, e["anchors"]["b"][1] + dy]}
+            e["arrow"][0] += dx
+            e["arrow"][1] += dy
+            if "ctrl" in e["route"]:      # bugfix: arc control points must shift with dx/dy
+                e["route"]["ctrl"][0] += dx
+                e["route"]["ctrl"][1] += dy
+        for v in nodes:
+            pos[v] += dx
+            y[v] += dy
+        # ref-scrubbed: absolute axis coordinates in the placement metadata shift in sync (symmetry axis / column axis)
+        if isinstance(pos_meta, dict):
+            if isinstance(pos_meta.get("symmetry"), dict):
+                pos_meta["symmetry"]["axis_x"] = \
+                    pos_meta["symmetry"].get("axis_x", 0) + dx
+                pos_meta["symmetry"]["axis_y"] = \
+                    pos_meta["symmetry"].get("axis_y", 0) + dy
+            if isinstance(pos_meta.get("column"), dict):
+                pos_meta["column"]["axis_x"] = \
+                    pos_meta["column"].get("axis_x", 0) + dx
+            # ref-scrubbed spine-wing: the vertical axis / midline axis shift in sync with the translation
+            if isinstance(pos_meta.get("spine_wing"), dict):
+                pos_meta["spine_wing"]["axis_x"] = \
+                    pos_meta["spine_wing"].get("axis_x", 0) + dx
+                pos_meta["spine_wing"]["axis_y"] = \
+                    pos_meta["spine_wing"].get("axis_y", 0) + dy
+            # v0.7.7 comb-bilateral: the column axis / hub row shift in sync
+            if isinstance(pos_meta.get("comb"), dict):
+                pos_meta["comb"]["axis_x"] = \
+                    pos_meta["comb"].get("axis_x", 0) + dx
+                pos_meta["comb"]["hub_y"] = \
+                    pos_meta["comb"].get("hub_y", 0) + dy
+
+    # W/H must be taken on the final post-shift coordinates. bugfix (a v0.2.0 leftover exposed by CI): the original implementation computed
+    # W from the pre-shift xs_all; with dx>0 the content overflowed the viewBox after the right shift (analytic box widths are narrower
+    # without fonts -> the min left edge violates and triggers a large dx -> the right edge spills). F3 rework addendum: max also includes
+    # edge geometry, so arc/vg bulges must not cross the right/bottom edges.
+    xs_all = [pos[v] - widths[v] / 2 for v in nodes] + [pos[v] + widths[v] / 2 for v in nodes]
+    ys_all = [y[v] - card_h / 2 for v in nodes] + [y[v] + card_h / 2 for v in nodes]
+    exs1, eys1 = _edge_geom_bounds()
+    W = int(math.ceil(max(xs_all + exs1))) + cfg.margin
+    H = int(math.ceil(max(ys_all + eys1))) + cfg.margin
+    W = ((W + 7) // 8) * 8
+    H = ((H + 7) // 8) * 8
+
+    # WS3 finalize: vg routes generate the exact SVG path (L+A commands) on the delivered post-shift coordinates
+    from .visibility import route_svg_d as _route_svg_d
+    for e in edges_out:
+        vg = e.pop("_vg", None)
+        if vg:
+            corners, fillets = vg
+            corners = [[p[0] + dx, p[1] + dy] for p in corners]
+            fillets = [dict(f, ta=[f["ta"][0] + dx, f["ta"][1] + dy],
+                            tb=[f["tb"][0] + dx, f["tb"][1] + dy],
+                            center=[f["center"][0] + dx, f["center"][1] + dy])
+                       for f in fillets]
+            e["route"]["path_d"] = _route_svg_d(corners, fillets)
+            e["route"]["via"] = [[round(px, 1), round(py, 1)] for px, py in corners]
+        wp = e.pop("_wp", None)
+        if wp:
+            # ref-scrubbed: user-anchored bends enter delivery (post-shift coordinates; rendering draws a polyline)
+            e["route"]["via"] = [[round(p[0] + dx, 1), round(p[1] + dy, 1)]
+                                 for p in wp[1:-1]]
+
+    if manual is not None:
+        row_y_out = [yy + dy for yy in sorted({y[v] for v in nodes})]
+        pitch_out = None
+    elif engine in ("ring-construct", "comb-construct"):
+        # ring/comb placement have no uniform-row semantics: rowY records the
+        # deduplicated order of actual y values; pitch does not apply
+        row_y_out = [yy + dy for yy in sorted({y[v] for v in nodes})]
+        pitch_out = None
+    else:
+        row_y_out = [dy + cfg.top + r * cfg.pitch for r in range(len(rows))]
+        pitch_out = cfg.pitch
+    # ref-scrubbed: assemble the mode decision trace (certificate mode_decision_trace).
+    # The anchor-band legacy exemption (v0.7.3 registered baselines): the
+    # enhanced mid-band re-anchor + mutual-straight reroute channels run only
+    # for spine-wing; every other engine keeps its registered v0.7.2 baseline
+    # in-band ratio (CI BASELINE_BAND lock) instead of the enhanced fix — that
+    # registered exemption is disclosed here rather than silently applied.
+    _engine_placement = {"sym-construct": "symmetric",
+                         "bowtie-construct": "bowtie-vertex",
+                         "spine-construct": "spine-wing",
+                         "comb-construct": "comb-bilateral",
+                         "column-construct": "column-chain",
+                         "ring-construct": "ring-cycle",
+                         "manual": "manual"}
+    _final_placement = ((pos_meta.get("placement")
+                         if isinstance(pos_meta, dict) else None)
+                        or _engine_placement.get(engine, "layered"))
+    if engine == "manual":
+        _mode_trace = {"engine": "manual", "placement": None, "manual": True,
+                       "rules": [],
+                       "fallback": {"used": False, "reason": None},
+                       "legacy_band_exemption": {
+                           "triggered": False,
+                           "detail": ("manual layout: the auto mode chain did "
+                                      "not run; routing hard gates still "
+                                      "apply, graded honestly")}}
+    else:
+        _legacy = engine != "spine-construct"
+        _mode_trace = {
+            "engine": engine, "placement": _final_placement, "manual": False,
+            "rules": mode_rules,
+            "fallback": {"used": engine not in _engine_placement,
+                         "reason": ("no structural mode triggered — layered "
+                                    "path" if engine not in _engine_placement
+                                    else None)},
+            "legacy_band_exemption": {
+                "triggered": _legacy,
+                "detail": (f"{_final_placement}: keeps the registered v0.7.2 "
+                           "anchor-band baseline ratios (CI BASELINE_BAND "
+                           "lock); the enhanced mid-band re-anchor + "
+                           "mutual-straight reroute channels are spine-wing "
+                           "only"
+                           if _legacy else
+                           "spine-wing: 100% in-band enforced (enhanced "
+                           "re-anchor channel active, no legacy exemption)")},
+        }
+    v4 = {
+        "viewBox": [0, 0, W, H],
+        "nodes": {v: {"x": pos[v], "y": y[v], "w": widths[v]} for v in nodes},
+        "edges": edges_out,
+        "bars": {},
+        "meta": {
+            "rows": len(row_y_out),
+            "rowY": row_y_out,
+            "pitch": pitch_out,
+            "deg0": deg0,
+            "cardH": card_h,
+            "fs": [cfg.fs_title, cfg.fs_value],
+            "recipe": "auto-v2",
+            "line_style": linestyle,
+            "position_engine": engine,
+            # ref-scrubbed: deterministic mode-decision audit trail (which rule
+            # hit, why, trial gate, legacy band exemption) — see the certificate
+            # field of the same name.
+            "mode_decision_trace": _mode_trace,
+            # --from-layout metadata (written only on the manual path; the auto path is byte-for-byte unchanged)
+            **({} if from_meta is None else {"from_layout": from_meta}),
+            "clearance": CLEARANCE,
+            "router_cross_pairs": router_pairs,
+            # ref-scrubbed finalize: honest dense-snap deferral record (None
+            # when snap applied) -- certificate annotates the gate with it.
+            "anchor_snap_deferred": snap_deferred,
+            # edge placement rules v1 certificate block (spec §6): rule
+            # violations recorded honestly; v1 does NOT enter the grading.
+            "edge_rules": er_report,
+            "solver_available": _has_solver(),
+            **pos_meta,
+            "routing_math": ("visibility-graph Dijkstra shortest path (clearance-"
+                             "inflated obstacles) + tangent-arc fillet smoothing "
+                             "(G1, clearance-verified); crossing dual-caliber: "
+                             "router theory vs Liang-Barsky delivered geometry"),
+            "method": ("layered + crossing-minimization (CP-SAT if available) "
+                       "with straight/arc first-class routing and visibility-graph "
+                       "detour; hard gates: box-over-line=0, edge-box clearance>=16px"),
+        },
+    }
+    from .delivery import stamp_coordinates_only
+    return v4
+
+
 def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
            manual: dict = None):
     """auto recipe entry point: graph -> a v4-compatible layout dict (with polyline/arc routing + metadata).
@@ -2079,247 +2334,12 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
         constructed, manual_wps, manual_styles, manual_anchors)
     router_pairs = router.final_crossing_pairs(routes)
 
-    # ref-scrubbed R/B loop coloring: edge -> the set of declared-loop kinds it belongs to (deterministic rules in docs/layout-modes.md):
-    # a single loop in a single color (R=amber/B=sky blue); multiple loops of the same color take that color; multiple loops of different
-    # colors or no loop -> neutral (rendering layer slate); polarity (+/-) data unchanged.
-    _eset_dir = {(e.a, e.b) for e in graph.edges}
-    _edge_loops = defaultdict(set)
-    for lp in getattr(graph, "loops", []):
-        seq = list(lp.nodes)
-        kind = getattr(lp, "kind", None)
-        if not kind:
-            continue
-        for i in range(len(seq)):
-            a, b = seq[i], seq[(i + 1) % len(seq)]
-            if (a, b) in _eset_dir:
-                _edge_loops[(a, b)].add(kind)
-            elif (b, a) in _eset_dir:
-                _edge_loops[(b, a)].add(kind)
-    # R/B semantic colors now read from the theme tokens (UI-A re-wiring,
-    # card ② of the token landing: rendered strokes and layout.json metadata
-    # share one source again; light tier = vermilion / drafting blue).
-    from .themes import LIGHT as _THEME_LIGHT
-    _LOOP_COLORS = {"R": _THEME_LIGHT["loop_r"], "B": _THEME_LIGHT["loop_b"]}
-
-    edges_out = []
-    for i, (a, b) in enumerate(edges):
-        info = routes[i]
-        kinds = sorted(_edge_loops.get((a, b), ()))
-        loop_color = (_LOOP_COLORS[kinds[0]] if len(set(kinds)) == 1
-                      else None)
-        e = {"a": a, "b": b, "polarity": getattr(graph.edges[i], "polarity", "+"),
-             "loop_kinds": kinds,
-             "loop_color": loop_color,
-             "route": {"kind": info["kind"],
-                       "points": [[round(px, 1), round(py, 1)]
-                                  for px, py in info["points"]]},
-             "anchors": {"a": list(info["points"][0]), "b": list(info["points"][-1])},
-             "arrow": [round(info["points"][-1][0], 1), round(info["points"][-1][1], 1)],
-             "route_cross_edges": int(info.get("cross_edges", 0))}  # diagnostic value from the evaluation period
-        if info["kind"] == "arc":
-            e["route"]["arc"] = True
-            e["route"]["ctrl"] = [round(c, 1) for c in info.get("ctrl", info["points"][len(info["points"]) // 2])]
-        if info["kind"] == "vg":
-            # stash raw corner/arc parameters; the SVG path is generated after the dx shift (see finalize below)
-            e["_vg"] = ([list(p) for p in info["vg_corners"]],
-                        [dict(f) for f in info["vg_fillets"]])
-        if info["kind"] == "waypoints":
-            # ref-scrubbed: user-anchored bends (the via is generated on delivered coordinates after the dx/dy shift, see finalize below
-            # - isomorphic to vg's _vg handling)
-            e["_wp"] = [[float(px), float(py)] for px, py in info["points"]]
-        edges_out.append(e)
-
-    xs_all = [pos[v] - widths[v] / 2 for v in nodes] + [pos[v] + widths[v] / 2 for v in nodes]
-    ys_all = [y[v] - card_h / 2 for v in nodes] + [y[v] + card_h / 2 for v in nodes]
-
-    # F3 rework (ref-scrubbed, bullwhip check7 fail): an arc bulge can cross the node-box outer envelope (measured: inventory->forecast
-    # bulged 7.5px left past the viewBox left edge, while since v0.2 the viewBox is computed from node boxes only). Edge geometry (sampled
-    # points plus arc ctrl - a quadratic-Bezier convex-hull upper bound, conservative) must enter the shift amounts and the W/H
-    # computation together with the node boxes; routing-layer decisions are untouched, the viewBox is only widened at the delivery layer,
-    # constructively consistent with check7's "all content inside the viewBox" validation caliber (which reads the delivered route.points
-    # directly).
-    def _edge_geom_bounds():
-        exs, eys = [], []
-        for e in edges_out:
-            for px, py in e["route"]["points"]:
-                exs.append(px)
-                eys.append(py)
-            c = e["route"].get("ctrl")
-            if c:
-                exs.append(c[0])
-                eys.append(c[1])
-        return exs, eys
-
-    exs0, eys0 = _edge_geom_bounds()
-    min_x = min(xs_all + exs0) - cfg.margin / 2
-    dx = max(0, int(math.ceil(cfg.margin / 2 - min_x)))
-    dx = ((dx + 23) // 24) * 24          # shift aligned to 24px, keeping the column snap/grid unchanged
-    min_y = min(ys_all + eys0) - cfg.margin / 2
-    dy = max(0, int(math.ceil(cfg.margin / 2 - min_y)))
-    dy = ((dy + 7) // 8) * 8             # 8px alignment: keeps the 2px grid and the H rounding caliber
-    if dx or dy:
-        for e in edges_out:
-            e["route"]["points"] = [[px + dx, py + dy] for px, py in e["route"]["points"]]
-            e["anchors"] = {"a": [e["anchors"]["a"][0] + dx, e["anchors"]["a"][1] + dy],
-                            "b": [e["anchors"]["b"][0] + dx, e["anchors"]["b"][1] + dy]}
-            e["arrow"][0] += dx
-            e["arrow"][1] += dy
-            if "ctrl" in e["route"]:      # bugfix: arc control points must shift with dx/dy
-                e["route"]["ctrl"][0] += dx
-                e["route"]["ctrl"][1] += dy
-        for v in nodes:
-            pos[v] += dx
-            y[v] += dy
-        # ref-scrubbed: absolute axis coordinates in the placement metadata shift in sync (symmetry axis / column axis)
-        if isinstance(pos_meta, dict):
-            if isinstance(pos_meta.get("symmetry"), dict):
-                pos_meta["symmetry"]["axis_x"] = \
-                    pos_meta["symmetry"].get("axis_x", 0) + dx
-                pos_meta["symmetry"]["axis_y"] = \
-                    pos_meta["symmetry"].get("axis_y", 0) + dy
-            if isinstance(pos_meta.get("column"), dict):
-                pos_meta["column"]["axis_x"] = \
-                    pos_meta["column"].get("axis_x", 0) + dx
-            # ref-scrubbed spine-wing: the vertical axis / midline axis shift in sync with the translation
-            if isinstance(pos_meta.get("spine_wing"), dict):
-                pos_meta["spine_wing"]["axis_x"] = \
-                    pos_meta["spine_wing"].get("axis_x", 0) + dx
-                pos_meta["spine_wing"]["axis_y"] = \
-                    pos_meta["spine_wing"].get("axis_y", 0) + dy
-            # v0.7.7 comb-bilateral: the column axis / hub row shift in sync
-            if isinstance(pos_meta.get("comb"), dict):
-                pos_meta["comb"]["axis_x"] = \
-                    pos_meta["comb"].get("axis_x", 0) + dx
-                pos_meta["comb"]["hub_y"] = \
-                    pos_meta["comb"].get("hub_y", 0) + dy
-
-    # W/H must be taken on the final post-shift coordinates. bugfix (a v0.2.0 leftover exposed by CI): the original implementation computed
-    # W from the pre-shift xs_all; with dx>0 the content overflowed the viewBox after the right shift (analytic box widths are narrower
-    # without fonts -> the min left edge violates and triggers a large dx -> the right edge spills). F3 rework addendum: max also includes
-    # edge geometry, so arc/vg bulges must not cross the right/bottom edges.
-    xs_all = [pos[v] - widths[v] / 2 for v in nodes] + [pos[v] + widths[v] / 2 for v in nodes]
-    ys_all = [y[v] - card_h / 2 for v in nodes] + [y[v] + card_h / 2 for v in nodes]
-    exs1, eys1 = _edge_geom_bounds()
-    W = int(math.ceil(max(xs_all + exs1))) + cfg.margin
-    H = int(math.ceil(max(ys_all + eys1))) + cfg.margin
-    W = ((W + 7) // 8) * 8
-    H = ((H + 7) // 8) * 8
-
-    # WS3 finalize: vg routes generate the exact SVG path (L+A commands) on the delivered post-shift coordinates
-    from .visibility import route_svg_d as _route_svg_d
-    for e in edges_out:
-        vg = e.pop("_vg", None)
-        if vg:
-            corners, fillets = vg
-            corners = [[p[0] + dx, p[1] + dy] for p in corners]
-            fillets = [dict(f, ta=[f["ta"][0] + dx, f["ta"][1] + dy],
-                            tb=[f["tb"][0] + dx, f["tb"][1] + dy],
-                            center=[f["center"][0] + dx, f["center"][1] + dy])
-                       for f in fillets]
-            e["route"]["path_d"] = _route_svg_d(corners, fillets)
-            e["route"]["via"] = [[round(px, 1), round(py, 1)] for px, py in corners]
-        wp = e.pop("_wp", None)
-        if wp:
-            # ref-scrubbed: user-anchored bends enter delivery (post-shift coordinates; rendering draws a polyline)
-            e["route"]["via"] = [[round(p[0] + dx, 1), round(p[1] + dy, 1)]
-                                 for p in wp[1:-1]]
-
-    if manual is not None:
-        row_y_out = [yy + dy for yy in sorted({y[v] for v in nodes})]
-        pitch_out = None
-    elif engine in ("ring-construct", "comb-construct"):
-        # ring/comb placement have no uniform-row semantics: rowY records the
-        # deduplicated order of actual y values; pitch does not apply
-        row_y_out = [yy + dy for yy in sorted({y[v] for v in nodes})]
-        pitch_out = None
-    else:
-        row_y_out = [dy + cfg.top + r * cfg.pitch for r in range(len(rows))]
-        pitch_out = cfg.pitch
-    # ref-scrubbed: assemble the mode decision trace (certificate mode_decision_trace).
-    # The anchor-band legacy exemption (v0.7.3 registered baselines): the
-    # enhanced mid-band re-anchor + mutual-straight reroute channels run only
-    # for spine-wing; every other engine keeps its registered v0.7.2 baseline
-    # in-band ratio (CI BASELINE_BAND lock) instead of the enhanced fix — that
-    # registered exemption is disclosed here rather than silently applied.
-    _engine_placement = {"sym-construct": "symmetric",
-                         "bowtie-construct": "bowtie-vertex",
-                         "spine-construct": "spine-wing",
-                         "comb-construct": "comb-bilateral",
-                         "column-construct": "column-chain",
-                         "ring-construct": "ring-cycle",
-                         "manual": "manual"}
-    _final_placement = ((pos_meta.get("placement")
-                         if isinstance(pos_meta, dict) else None)
-                        or _engine_placement.get(engine, "layered"))
-    if engine == "manual":
-        _mode_trace = {"engine": "manual", "placement": None, "manual": True,
-                       "rules": [],
-                       "fallback": {"used": False, "reason": None},
-                       "legacy_band_exemption": {
-                           "triggered": False,
-                           "detail": ("manual layout: the auto mode chain did "
-                                      "not run; routing hard gates still "
-                                      "apply, graded honestly")}}
-    else:
-        _legacy = engine != "spine-construct"
-        _mode_trace = {
-            "engine": engine, "placement": _final_placement, "manual": False,
-            "rules": _mode_rules,
-            "fallback": {"used": engine not in _engine_placement,
-                         "reason": ("no structural mode triggered — layered "
-                                    "path" if engine not in _engine_placement
-                                    else None)},
-            "legacy_band_exemption": {
-                "triggered": _legacy,
-                "detail": (f"{_final_placement}: keeps the registered v0.7.2 "
-                           "anchor-band baseline ratios (CI BASELINE_BAND "
-                           "lock); the enhanced mid-band re-anchor + "
-                           "mutual-straight reroute channels are spine-wing "
-                           "only"
-                           if _legacy else
-                           "spine-wing: 100% in-band enforced (enhanced "
-                           "re-anchor channel active, no legacy exemption)")},
-        }
-    v4 = {
-        "viewBox": [0, 0, W, H],
-        "nodes": {v: {"x": pos[v], "y": y[v], "w": widths[v]} for v in nodes},
-        "edges": edges_out,
-        "bars": {},
-        "meta": {
-            "rows": len(row_y_out),
-            "rowY": row_y_out,
-            "pitch": pitch_out,
-            "deg0": deg0,
-            "cardH": card_h,
-            "fs": [cfg.fs_title, cfg.fs_value],
-            "recipe": "auto-v2",
-            "line_style": linestyle,
-            "position_engine": engine,
-            # ref-scrubbed: deterministic mode-decision audit trail (which rule
-            # hit, why, trial gate, legacy band exemption) — see the certificate
-            # field of the same name.
-            "mode_decision_trace": _mode_trace,
-            # --from-layout metadata (written only on the manual path; the auto path is byte-for-byte unchanged)
-            **({} if from_meta is None else {"from_layout": from_meta}),
-            "clearance": CLEARANCE,
-            "router_cross_pairs": router_pairs,
-            # ref-scrubbed finalize: honest dense-snap deferral record (None
-            # when snap applied) -- certificate annotates the gate with it.
-            "anchor_snap_deferred": _snap_deferred,
-            # edge placement rules v1 certificate block (spec §6): rule
-            # violations recorded honestly; v1 does NOT enter the grading.
-            "edge_rules": er_report,
-            "solver_available": _has_solver(),
-            **pos_meta,
-            "routing_math": ("visibility-graph Dijkstra shortest path (clearance-"
-                             "inflated obstacles) + tangent-arc fillet smoothing "
-                             "(G1, clearance-verified); crossing dual-caliber: "
-                             "router theory vs Liang-Barsky delivered geometry"),
-            "method": ("layered + crossing-minimization (CP-SAT if available) "
-                       "with straight/arc first-class routing and visibility-graph "
-                       "detour; hard gates: box-over-line=0, edge-box clearance>=16px"),
-        },
-    }
+    # ⑦ delivery assembly: R/B coloring, edges_out, viewBox shift,
+    # vg/waypoint finalize, mode trace, v4 metadata
+    v4 = _assemble_v4(graph, nodes, edges, routes, pos, y, widths, card_h,
+                      deg0, rows, engine, pos_meta, from_meta, manual,
+                      _mode_rules, router_pairs, _snap_deferred, er_report,
+                      cfg, linestyle)
     from .delivery import stamp_coordinates_only
     _timing.mark("delivery")
     _timing.finish()
