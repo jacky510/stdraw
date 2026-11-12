@@ -2099,6 +2099,7 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
 
     # ②③ placement: --from-layout manual coordinates, or automatic layering + placement
     _routes_final = None
+    _mode_rules = []      # manual path keeps []; the auto path overwrites via _detect_mode
     constructed = {}
     from_meta = None
     # ref-scrubbed mode decision trace: every rule evaluation in the deterministic
