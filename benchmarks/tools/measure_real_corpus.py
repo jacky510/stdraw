@@ -2,7 +2,7 @@
 #
 # Protocol (stdraw20 W2): one deterministic render per graph, default recipe,
 # no tuning.  Denominator = all graphs in the tier; numerator = grade in
-# {best, certified_b} ("certified_b 及以上", v2.4 §5.2 caliber).  Density
+# {best, certified_b} ("certified_b or better", v2.4 s5.2 caliber).  Density
 # tiers by E/N: sparse <= 1.25 < typical < 1.60 <= dense (the 1.6 boundary
 # is the engine's own ANCHOR_SNAP_DENSE_E_OVER_N caliber).
 #
