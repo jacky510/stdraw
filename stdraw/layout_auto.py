@@ -1628,6 +1628,184 @@ def _route_edges(graph, nodes, edges, pos, y, widths, card_h, engine,
     return nodes_px, router, routes, er_kinds, er_presets, er_report
 
 
+def _repair_chain(router, routes, er_presets, engine, cfg: AutoConfig,
+                    nodes, edges, constructed, manual_wps, manual_styles,
+                    manual_anchors):
+    """⑤⑥ router repair chain + anchor_snap: frozen-set assembly,
+    coincide_reroute, the legacy midband/fan_spread passes (er_presets
+    is None), arrival flips, the three-way anchor_snap (v1 by-
+    construction skip / dense probe with deferral / low-density probe
+    with revert) and the post-snap lens channel.  Returns (routes,
+    snap_deferred).
+    """
+    # ref-scrubbed: directed rerouting for line-line visual coincidence - a backstop fix for fan-out edges hugging the same corridor (stair/lane
+    # shared lanes). Constructed routes and user-anchored waypoint edges are untouched; only edges involved in coincident pairs are rerouted,
+    # on the condition that the hard gates do not regress (press/clearance/anchor/crossing count).
+    frozen = set()
+    for i, (a, b) in enumerate(edges):
+        if constructed.get((a, b)) is not None or manual_wps.get((a, b)) \
+                or manual_styles.get((a, b)) or manual_anchors.get((a, b)):
+            frozen.add(i)
+    routes = router.coincide_reroute(routes, frozen=frozen)
+    _timing.mark("repair:coincide")
+    if er_presets is None:
+        # ref-scrubbed connection-point caliber: delivery-layer anchors are clamped to the edge-midpoint +/-1/4 band (corners excluded, per-edge
+        # hard-gate recheck); multiple anchors on the same side of the same node are then evenly spread by incidence angle (no stacking).
+        # ref-scrubbed: the enhanced channel (ctrl-following stair + in-band local rerouting of mutual pairs) is enabled only for spine-wing
+        # placement - the ring/bowtie baselines have registered out-of-band anchors (mutual-pair baseline fallback), and the fix would change
+        # their delivered bytes (including the viewBox dx shift knock-on), conflicting with this card's "the other 18 graphs byte-for-byte zero
+        # drift" hard gate -> this card fixes only spine-wing (classic-cld); the other engines get their CI anchor gate locked to the v0.7.2
+        # baseline ratio against regression, and out-of-band fixes go to a later card.
+        routes = router.midband_reanchor(routes, frozen=frozen,
+                                         enhanced=(engine == "spine-construct"))
+        _timing.mark("repair:midband")
+        routes = router.fan_spread(routes, frozen=frozen)
+        _timing.mark("repair:fan_spread")
+    else:
+        # edge placement rules v1: on-side multi-line distribution is
+        # decided by rules 2/5/6 BEFORE routing (spec §8 retirement).
+        _timing.mark("repair:edgerules_retired_midband_fan")
+    # ref-scrubbed rework (1): mutual-pair "straight-feasible" candidates join the cost allocation (§WS3 polyline = last resort - when a
+    # straight line is feasible the polyline does not steal the score). The poly side lanes produced by the in-band backstop
+    # (_reroute_pair_band) are rechecked here: if a straight candidate among the 4 edge-midpoint anchors of the two boxes is feasible and
+    # scores better overall, replace it (quickfix->crowding measured: a 298px polyline -> a 101px natural straight line).
+    # Enabled only in the spine-construct domain (classic-cld the only hit): the other engines never enter the new code path, output
+    # byte-for-byte unchanged (structural zero drift).
+    if engine == "spine-construct" and er_presets is None:
+        routes = router.mutual_straight_reroute(routes, frozen=frozen)
+        _timing.mark("repair:mutual_straight")
+    # ref-scrubbed: mutual-pair lens arrival channel -- flip the pair's shared
+    # arc bulge when that turns both arrows into near-normal arrivals
+    # (gate-guarded; untouched routes returned byte-for-byte otherwise).
+    routes = router.mutual_arrival_flip(routes, frozen=frozen)
+    _timing.mark("repair:arrival_flip_pre")
+    # ref-scrubbed: default endpoint snapping to the 16 standard per-box anchor
+    # set (anchors.py caliber) -- jacky 2026-11-09: the standard connection
+    # points are the DEFAULT attachment caliber of every rendered endpoint,
+    # not only the interactive layer.  Gate-checked nearest-anchor assignment
+    # with per-(node, anchor) occupancy + fixpoint sweeps (see
+    # Router.anchor_snap for the algorithm path); runs across every auto
+    # engine -- a static render may not show any off-grid endpoint.
+    # Waypoint-kind edges (bend-handle exports) deliver their endpoints ON
+    # the 16-anchor set by construction (snap-to-nearest-anchor caliber
+    # shared with the JS preview layer), so anchor_snap has nothing to move
+    # on them: they are neither re-anchored nor counted as snap failures
+    # (their anchored state is the documented waypoints caliber).
+    density = len(edges) / max(len(nodes), 1)
+    snap_deferred = None
+    snap_reverted = False
+    if er_presets is not None:
+        # edge placement rules v1: endpoints are already on the standard
+        # 16-anchor set BY CONSTRUCTION (rules 1-9 assigned them before
+        # routing) -- anchor_snap has nothing left to move (spec §8:
+        # "delete the snap pass, keep at most the check"; the
+        # anchors_standard gate still
+        # verifies membership honestly on delivered coordinates).
+        snap_report = {"moved": 0, "failures": [], "lens_pairs": []}
+        _timing.mark("anchor_snap.edgerules_by_construction")
+    elif density >= ANCHOR_SNAP_DENSE_E_OVER_N:
+        # ref-scrubbed finalize (approved 2026-11-09): density-gated
+        # snap probe.  A static scalar density threshold cannot separate the
+        # classic corpus (classic-cld E/N = 13/8 = 1.62, snaps clean -- 21/21
+        # green) from the random dense n10 corpus (E/N = 16/10 = 1.60, snap
+        # conflicts with the detour-poly routing: measured on n10-i05
+        # visual_crossings 4 / 1 endpoint unanchored / line-line coincidence),
+        # and the failing case's max degree (4) is LOWER than classic-cld's
+        # (7).  So the density threshold switches snap into PROBE mode: apply
+        # the snap on a working copy, re-evaluate the hard gates (visual
+        # crossings + line-line coincidence + full anchor membership); keep
+        # the snapped routes only at zero regressions, otherwise revert to
+        # the pre-snap routes and record an honest deferral (the certificate
+        # reports the deferral with its measured reason and the gate stays
+        # measured -- no gate fudging; dense-snap specialization is a
+        # follow-up card).  Low-density graphs run the same probe with a
+        # lighter accounting: crossings / coincidence worsening still reverts,
+        # but endpoint failures neither revert nor defer (see the else branch
+        # below -- the deferral semantics stay dense-only).
+        _pre_pairs = router.final_crossing_pairs(routes)
+        _pre_coincide = len(router._route_coincide_pairs(routes))
+        _pre_routes = {i: _clone_route(routes[i]) for i in routes}
+        _timing.mark("anchor_snap.gate_eval_pre")
+        snap_report = router.anchor_snap(routes)
+        _timing.mark("anchor_snap.snap")
+        _regress = []
+        _post_pairs = router.final_crossing_pairs(routes)
+        if _post_pairs > _pre_pairs:
+            _regress.append(f"crossings {_pre_pairs}->{_post_pairs}")
+        _post_coincide = len(router._route_coincide_pairs(routes))
+        if _post_coincide > _pre_coincide:
+            _regress.append(f"line_coincidence {_pre_coincide}->{_post_coincide}")
+        if snap_report["failures"]:
+            _regress.append(f"{len(snap_report['failures'])} endpoint(s) unanchored")
+        _timing.mark("anchor_snap.gate_eval_post")
+        if _regress:
+            routes = _pre_routes
+            snap_deferred = {"density_en": round(density, 2),
+                              "reason": _regress,
+                              "moved_before_revert": snap_report["moved"]}
+            print(f"[stdraw] anchor_snap DEFERRED (dense, E/N={density:.2f}): "
+                  f"{'; '.join(_regress)} -- pre-snap routes kept", file=sys.stderr)
+        else:
+            print(f"[stdraw] anchor_snap: {snap_report['moved']} endpoints snapped "
+                  f"(dense probe, E/N={density:.2f}, zero gate regressions)",
+                  file=sys.stderr)
+    else:
+        # T5 (ref-scrubbed card): the degradation-revert probe now covers
+        # EVERY density, not only E/N >= 1.6.  The low-density snap keeps its
+        # unconditional character (same candidate ladder, same gates), but it
+        # is no longer blind: crossings / line-line coincidence are recounted
+        # on the snapped routes and any worsening reverts to the pre-snap
+        # routes (measured reason on stderr).  Endpoint snap failures alone
+        # do NOT trigger a revert or a deferral here: "unplaceable endpoints
+        # defer the whole snap" stays a dense-only behavior (an honest
+        # unanchored endpoint keeps being reported by the certificate's
+        # anchors_standard gate instead).
+        _pre_pairs = router.final_crossing_pairs(routes)
+        _pre_coincide = len(router._route_coincide_pairs(routes))
+        _pre_routes = {i: _clone_route(routes[i]) for i in routes}
+        _timing.mark("anchor_snap.gate_eval_pre")
+        snap_report = router.anchor_snap(routes)
+        _timing.mark("anchor_snap.snap")
+        _regress = []
+        _post_pairs = router.final_crossing_pairs(routes)
+        if _post_pairs > _pre_pairs:
+            _regress.append(f"crossings {_pre_pairs}->{_post_pairs}")
+        _post_coincide = len(router._route_coincide_pairs(routes))
+        if _post_coincide > _pre_coincide:
+            _regress.append(f"line_coincidence {_pre_coincide}->{_post_coincide}")
+        _timing.mark("anchor_snap.gate_eval_post")
+        if _regress:
+            routes = _pre_routes
+            snap_reverted = True
+            print(f"[stdraw] anchor_snap REVERTED (E/N={density:.2f}): "
+                  f"{'; '.join(_regress)} -- pre-snap routes kept", file=sys.stderr)
+        else:
+            if snap_report["failures"]:
+                print(f"[stdraw] anchor_snap: {snap_report['moved']} endpoints snapped, "
+                      f"{len(snap_report['failures'])} endpoint(s) could not be placed "
+                      f"on a standard anchor: {snap_report['failures'][:5]}",
+                      file=sys.stderr)
+    # ref-scrubbed: re-run the lens arrival channel AFTER snapping -- snap moves
+    # lens arc endpoints/ctrl, so the arrival-normal caliber (<=10 deg) and the
+    # pair separation may degrade.  The flip re-derives ctrl only (endpoints
+    # stay on their anchors -> anchors_standard membership preserved) and is
+    # strict-improvement + hard-gate guarded; enhanced_gates switches to the
+    # anchor-snap gate accounting (see Router.mutual_arrival_flip).  Skipped
+    # on deferral (dense) or revert (any density): the restored routes already
+    # passed the pre-snap flip above, and re-flipping unsnapped routes under
+    # the enhanced accounting would perturb the honest pre-snap state.
+    if er_presets is None and snap_deferred is None and not snap_reverted:
+        # ref-scrubbed: joint anchor re-assignment for lens pairs whose
+        # post-snap flip still exceeds the arrival target (non-mirrored
+        # joint assignments; strict improvement only, else untouched).
+        routes = router.lens_joint_reassign(
+            routes, snap_report.get("lens_pairs", []))
+        _timing.mark("repair:lens_joint_reassign")
+        routes = router.mutual_arrival_flip(routes, enhanced_gates=True)
+        _timing.mark("repair:arrival_flip_post")
+    return routes, snap_deferred
+
+
 def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
            manual: dict = None):
     """auto recipe entry point: graph -> a v4-compatible layout dict (with polyline/arc routing + metadata).
@@ -1894,171 +2072,11 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
         from_meta["user_anchors"] = {f"{a}->{b}": dict(sel)
                                      for (a, b), sel in sorted(manual_anchors.items())}
     _timing.mark("manual_injection")
-    # ref-scrubbed: directed rerouting for line-line visual coincidence - a backstop fix for fan-out edges hugging the same corridor (stair/lane
-    # shared lanes). Constructed routes and user-anchored waypoint edges are untouched; only edges involved in coincident pairs are rerouted,
-    # on the condition that the hard gates do not regress (press/clearance/anchor/crossing count).
-    _frozen = set()
-    for i, (a, b) in enumerate(edges):
-        if constructed.get((a, b)) is not None or manual_wps.get((a, b)) \
-                or manual_styles.get((a, b)) or manual_anchors.get((a, b)):
-            _frozen.add(i)
-    routes = router.coincide_reroute(routes, frozen=_frozen)
-    _timing.mark("repair:coincide")
-    if er_presets is None:
-        # ref-scrubbed connection-point caliber: delivery-layer anchors are clamped to the edge-midpoint +/-1/4 band (corners excluded, per-edge
-        # hard-gate recheck); multiple anchors on the same side of the same node are then evenly spread by incidence angle (no stacking).
-        # ref-scrubbed: the enhanced channel (ctrl-following stair + in-band local rerouting of mutual pairs) is enabled only for spine-wing
-        # placement - the ring/bowtie baselines have registered out-of-band anchors (mutual-pair baseline fallback), and the fix would change
-        # their delivered bytes (including the viewBox dx shift knock-on), conflicting with this card's "the other 18 graphs byte-for-byte zero
-        # drift" hard gate -> this card fixes only spine-wing (classic-cld); the other engines get their CI anchor gate locked to the v0.7.2
-        # baseline ratio against regression, and out-of-band fixes go to a later card.
-        routes = router.midband_reanchor(routes, frozen=_frozen,
-                                         enhanced=(engine == "spine-construct"))
-        _timing.mark("repair:midband")
-        routes = router.fan_spread(routes, frozen=_frozen)
-        _timing.mark("repair:fan_spread")
-    else:
-        # edge placement rules v1: on-side multi-line distribution is
-        # decided by rules 2/5/6 BEFORE routing (spec §8 retirement).
-        _timing.mark("repair:edgerules_retired_midband_fan")
-    # ref-scrubbed rework (1): mutual-pair "straight-feasible" candidates join the cost allocation (§WS3 polyline = last resort - when a
-    # straight line is feasible the polyline does not steal the score). The poly side lanes produced by the in-band backstop
-    # (_reroute_pair_band) are rechecked here: if a straight candidate among the 4 edge-midpoint anchors of the two boxes is feasible and
-    # scores better overall, replace it (quickfix->crowding measured: a 298px polyline -> a 101px natural straight line).
-    # Enabled only in the spine-construct domain (classic-cld the only hit): the other engines never enter the new code path, output
-    # byte-for-byte unchanged (structural zero drift).
-    if engine == "spine-construct" and er_presets is None:
-        routes = router.mutual_straight_reroute(routes, frozen=_frozen)
-        _timing.mark("repair:mutual_straight")
-    # ref-scrubbed: mutual-pair lens arrival channel -- flip the pair's shared
-    # arc bulge when that turns both arrows into near-normal arrivals
-    # (gate-guarded; untouched routes returned byte-for-byte otherwise).
-    routes = router.mutual_arrival_flip(routes, frozen=_frozen)
-    _timing.mark("repair:arrival_flip_pre")
-    # ref-scrubbed: default endpoint snapping to the 16 standard per-box anchor
-    # set (anchors.py caliber) -- jacky 2026-11-09: the standard connection
-    # points are the DEFAULT attachment caliber of every rendered endpoint,
-    # not only the interactive layer.  Gate-checked nearest-anchor assignment
-    # with per-(node, anchor) occupancy + fixpoint sweeps (see
-    # Router.anchor_snap for the algorithm path); runs across every auto
-    # engine -- a static render may not show any off-grid endpoint.
-    # Waypoint-kind edges (bend-handle exports) deliver their endpoints ON
-    # the 16-anchor set by construction (snap-to-nearest-anchor caliber
-    # shared with the JS preview layer), so anchor_snap has nothing to move
-    # on them: they are neither re-anchored nor counted as snap failures
-    # (their anchored state is the documented waypoints caliber).
-    _density = len(edges) / max(len(nodes), 1)
-    _snap_deferred = None
-    _snap_reverted = False
-    if er_presets is not None:
-        # edge placement rules v1: endpoints are already on the standard
-        # 16-anchor set BY CONSTRUCTION (rules 1-9 assigned them before
-        # routing) -- anchor_snap has nothing left to move (spec §8:
-        # "delete the snap pass, keep at most the check"; the
-        # anchors_standard gate still
-        # verifies membership honestly on delivered coordinates).
-        _snap_report = {"moved": 0, "failures": [], "lens_pairs": []}
-        _timing.mark("anchor_snap.edgerules_by_construction")
-    elif _density >= ANCHOR_SNAP_DENSE_E_OVER_N:
-        # ref-scrubbed finalize (approved 2026-11-09): density-gated
-        # snap probe.  A static scalar density threshold cannot separate the
-        # classic corpus (classic-cld E/N = 13/8 = 1.62, snaps clean -- 21/21
-        # green) from the random dense n10 corpus (E/N = 16/10 = 1.60, snap
-        # conflicts with the detour-poly routing: measured on n10-i05
-        # visual_crossings 4 / 1 endpoint unanchored / line-line coincidence),
-        # and the failing case's max degree (4) is LOWER than classic-cld's
-        # (7).  So the density threshold switches snap into PROBE mode: apply
-        # the snap on a working copy, re-evaluate the hard gates (visual
-        # crossings + line-line coincidence + full anchor membership); keep
-        # the snapped routes only at zero regressions, otherwise revert to
-        # the pre-snap routes and record an honest deferral (the certificate
-        # reports the deferral with its measured reason and the gate stays
-        # measured -- no gate fudging; dense-snap specialization is a
-        # follow-up card).  Low-density graphs run the same probe with a
-        # lighter accounting: crossings / coincidence worsening still reverts,
-        # but endpoint failures neither revert nor defer (see the else branch
-        # below -- the deferral semantics stay dense-only).
-        _pre_pairs = router.final_crossing_pairs(routes)
-        _pre_coincide = len(router._route_coincide_pairs(routes))
-        _pre_routes = {i: _clone_route(routes[i]) for i in routes}
-        _timing.mark("anchor_snap.gate_eval_pre")
-        _snap_report = router.anchor_snap(routes)
-        _timing.mark("anchor_snap.snap")
-        _regress = []
-        _post_pairs = router.final_crossing_pairs(routes)
-        if _post_pairs > _pre_pairs:
-            _regress.append(f"crossings {_pre_pairs}->{_post_pairs}")
-        _post_coincide = len(router._route_coincide_pairs(routes))
-        if _post_coincide > _pre_coincide:
-            _regress.append(f"line_coincidence {_pre_coincide}->{_post_coincide}")
-        if _snap_report["failures"]:
-            _regress.append(f"{len(_snap_report['failures'])} endpoint(s) unanchored")
-        _timing.mark("anchor_snap.gate_eval_post")
-        if _regress:
-            routes = _pre_routes
-            _snap_deferred = {"density_en": round(_density, 2),
-                              "reason": _regress,
-                              "moved_before_revert": _snap_report["moved"]}
-            print(f"[stdraw] anchor_snap DEFERRED (dense, E/N={_density:.2f}): "
-                  f"{'; '.join(_regress)} -- pre-snap routes kept", file=sys.stderr)
-        else:
-            print(f"[stdraw] anchor_snap: {_snap_report['moved']} endpoints snapped "
-                  f"(dense probe, E/N={_density:.2f}, zero gate regressions)",
-                  file=sys.stderr)
-    else:
-        # T5 (ref-scrubbed card): the degradation-revert probe now covers
-        # EVERY density, not only E/N >= 1.6.  The low-density snap keeps its
-        # unconditional character (same candidate ladder, same gates), but it
-        # is no longer blind: crossings / line-line coincidence are recounted
-        # on the snapped routes and any worsening reverts to the pre-snap
-        # routes (measured reason on stderr).  Endpoint snap failures alone
-        # do NOT trigger a revert or a deferral here: "unplaceable endpoints
-        # defer the whole snap" stays a dense-only behavior (an honest
-        # unanchored endpoint keeps being reported by the certificate's
-        # anchors_standard gate instead).
-        _pre_pairs = router.final_crossing_pairs(routes)
-        _pre_coincide = len(router._route_coincide_pairs(routes))
-        _pre_routes = {i: _clone_route(routes[i]) for i in routes}
-        _timing.mark("anchor_snap.gate_eval_pre")
-        _snap_report = router.anchor_snap(routes)
-        _timing.mark("anchor_snap.snap")
-        _regress = []
-        _post_pairs = router.final_crossing_pairs(routes)
-        if _post_pairs > _pre_pairs:
-            _regress.append(f"crossings {_pre_pairs}->{_post_pairs}")
-        _post_coincide = len(router._route_coincide_pairs(routes))
-        if _post_coincide > _pre_coincide:
-            _regress.append(f"line_coincidence {_pre_coincide}->{_post_coincide}")
-        _timing.mark("anchor_snap.gate_eval_post")
-        if _regress:
-            routes = _pre_routes
-            _snap_reverted = True
-            print(f"[stdraw] anchor_snap REVERTED (E/N={_density:.2f}): "
-                  f"{'; '.join(_regress)} -- pre-snap routes kept", file=sys.stderr)
-        else:
-            if _snap_report["failures"]:
-                print(f"[stdraw] anchor_snap: {_snap_report['moved']} endpoints snapped, "
-                      f"{len(_snap_report['failures'])} endpoint(s) could not be placed "
-                      f"on a standard anchor: {_snap_report['failures'][:5]}",
-                      file=sys.stderr)
-    # ref-scrubbed: re-run the lens arrival channel AFTER snapping -- snap moves
-    # lens arc endpoints/ctrl, so the arrival-normal caliber (<=10 deg) and the
-    # pair separation may degrade.  The flip re-derives ctrl only (endpoints
-    # stay on their anchors -> anchors_standard membership preserved) and is
-    # strict-improvement + hard-gate guarded; enhanced_gates switches to the
-    # anchor-snap gate accounting (see Router.mutual_arrival_flip).  Skipped
-    # on deferral (dense) or revert (any density): the restored routes already
-    # passed the pre-snap flip above, and re-flipping unsnapped routes under
-    # the enhanced accounting would perturb the honest pre-snap state.
-    if er_presets is None and _snap_deferred is None and not _snap_reverted:
-        # ref-scrubbed: joint anchor re-assignment for lens pairs whose
-        # post-snap flip still exceeds the arrival target (non-mirrored
-        # joint assignments; strict improvement only, else untouched).
-        routes = router.lens_joint_reassign(
-            routes, _snap_report.get("lens_pairs", []))
-        _timing.mark("repair:lens_joint_reassign")
-        routes = router.mutual_arrival_flip(routes, enhanced_gates=True)
-        _timing.mark("repair:arrival_flip_post")
+    # ⑤ repair chain: coincidence -> (legacy: midband + fan) -> arrival
+    # -> anchor_snap (v1 skip / dense probe / low-density probe) -> lens post
+    routes, _snap_deferred = _repair_chain(
+        router, routes, er_presets, engine, cfg, nodes, edges,
+        constructed, manual_wps, manual_styles, manual_anchors)
     router_pairs = router.final_crossing_pairs(routes)
 
     # ref-scrubbed R/B loop coloring: edge -> the set of declared-loop kinds it belongs to (deterministic rules in docs/layout-modes.md):
