@@ -1,4 +1,5 @@
 {
+ "schema_version": 2,
  "tool": "stdraw",
  "version": "0.8.0",
  "layer": "2D",
@@ -126,6 +127,7 @@
  },
  "grade": "best",
  "grade_note": "all hard gates passed (box press 0 / clearance >=16 / anchors smooth / regularity) + 0 line crossings",
+ "joint_threshold": 10,
  "proven_optimal": null,
  "gap": null,
  "exactness": {

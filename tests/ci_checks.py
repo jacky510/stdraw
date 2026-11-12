@@ -7,7 +7,7 @@ Two assertion layers:
   B. auto-v2 default recipe (product main path) new hard gates:
      - box press=0, edge-box clearance >=16px, smooth anchors, card
        clearance >=16, CV<=0.35, simple-graph regularity all pass;
-     - crossings <= 2 and grade in {best, second} (honest grading, never
+     - crossings <= 2 and grade == best (honest grading, never
        masquerading as 0 crossings);
      - loops problems==0; two runs byte-identical (determinism).
   C. DOM-measured box bounds (CI-side second layer, optional):
@@ -253,7 +253,7 @@ def main():
                                         f"(metrics={json.dumps(m, ensure_ascii=False)[:300]})")
                 if m["crossings"] > 2:
                     failures.append(f"auto {ex}: crossings={m['crossings']} > 2")
-                if cert["grade"] not in ("best", "second"):
+                if cert["grade"] != "best":
                     failures.append(f"auto {ex}: grade={cert['grade']}")
                 audit = load(out1, "loops_audit.json")
                 if audit["summary"]["problems"] != 0:
