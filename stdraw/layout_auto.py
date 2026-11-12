@@ -1144,6 +1144,50 @@ def _column_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
     return {"placed": (pos, y, meta, constructed), "deg0": plan["deg0"]}
 
 
+def _card_metrics(graph, nodes, cfg: AutoConfig):
+    """① box-boundary ground truth (layout side): real font metrics +
+    conservative padding.  Returns (widths, card_h); card_h is the uniform
+    card height (max over nodes, cfg fallback on an empty graph)."""
+    widths, heights = {}, {}
+    for v in nodes:
+        nd = graph.id2node()[v]
+        w, h = textmetrics.card_size(nd.label, nd.value, cfg.fs_title, cfg.fs_value,
+                                     min_w=cfg.card_min_w,
+                                     value_pad=cfg.value_pad_extra)
+        widths[v], heights[v] = w, h
+    card_h = max(heights.values()) if heights else cfg.card_h
+    return widths, card_h
+
+
+def _layered_placement(core, nodes, edges, deg0, widths, cfg: AutoConfig,
+                       linestyle):
+    """② layering (cycle breaking + longest path + empty-layer compression)
+    + ③ placement (CP-SAT/construct x positions + even-row y + the isolated
+    node parking strip).  The default layered path of the mode chain."""
+    _, dag = _cycle_break(core, edges)
+    layer = _layers(core, dag)
+    nrow = max(layer.values()) + 1 if core else 1
+    rows = [[v for v in core if layer[v] == r] for r in range(nrow)]
+    rows = [r for r in rows if r]
+    _timing.mark("layering")
+
+    pos, engine, pos_meta = _solve_positions(core, rows, widths, cfg, linestyle, edges)
+
+    # y coordinates (even rows -> the foundation of the regularity gate)
+    y = {v: cfg.top + r * cfg.pitch for r, vs in enumerate(rows) for v in vs}
+    # parking strip for isolated nodes: evenly laid out at the top (24px column snap for small graphs, consistent with the regularity gate)
+    if deg0:
+        total = sum(widths[v] for v in deg0) + cfg.min_gap * (len(deg0) + 1)
+        cw = _content_w(rows, widths, cfg)
+        cur = max(cfg.margin, (cw - total) / 2)
+        snap = cfg.snap_regular if len(nodes) <= 10 else cfg.grid
+        for v in deg0:
+            pos[v] = int(round((cur + widths[v] / 2) / snap)) * snap
+            y[v] = cfg.park_y
+            cur += widths[v] + cfg.min_gap
+    return pos, y, rows, engine, pos_meta
+
+
 def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
            manual: dict = None):
     """auto recipe entry point: graph -> a v4-compatible layout dict (with polyline/arc routing + metadata).
@@ -1177,14 +1221,7 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
     deg0 = [v for v in nodes if not adj[v]]
 
     # ① box-boundary ground truth (layout side): real font metrics + conservative padding
-    widths, heights = {}, {}
-    for v in nodes:
-        nd = graph.id2node()[v]
-        w, h = textmetrics.card_size(nd.label, nd.value, cfg.fs_title, cfg.fs_value,
-                                     min_w=cfg.card_min_w,
-                                     value_pad=cfg.value_pad_extra)
-        widths[v], heights[v] = w, h
-    card_h = max(heights.values()) if heights else cfg.card_h
+    widths, card_h = _card_metrics(graph, nodes, cfg)
     _timing.mark("card_metrics")
 
     # ②③ placement: --from-layout manual coordinates, or automatic layering + placement
@@ -1405,29 +1442,9 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
             engine = "ring-construct"
             pos_meta = rmeta
         else:
-            # ② layering (cycle breaking + longest path + empty-layer compression)
-            _, dag = _cycle_break(core, edges)
-            layer = _layers(core, dag)
-            nrow = max(layer.values()) + 1 if core else 1
-            rows = [[v for v in core if layer[v] == r] for r in range(nrow)]
-            rows = [r for r in rows if r]
-            _timing.mark("layering")
-
-            # ③ placement
-            pos, engine, pos_meta = _solve_positions(core, rows, widths, cfg, linestyle, edges)
-
-            # y coordinates (even rows -> the foundation of the regularity gate)
-            y = {v: cfg.top + r * cfg.pitch for r, vs in enumerate(rows) for v in vs}
-            # parking strip for isolated nodes: evenly laid out at the top (24px column snap for small graphs, consistent with the regularity gate)
-            if deg0:
-                total = sum(widths[v] for v in deg0) + cfg.min_gap * (len(deg0) + 1)
-                cw = _content_w(rows, widths, cfg)
-                cur = max(cfg.margin, (cw - total) / 2)
-                snap = cfg.snap_regular if len(nodes) <= 10 else cfg.grid
-                for v in deg0:
-                    pos[v] = int(round((cur + widths[v] / 2) / snap)) * snap
-                    y[v] = cfg.park_y
-                    cur += widths[v] + cfg.min_gap
+            # ② layering + ③ placement (the layered default path)
+            pos, y, rows, engine, pos_meta = _layered_placement(
+                core, nodes, edges, deg0, widths, cfg, linestyle)
             _timing.mark("placement_cp_sat")
 
             # ③b local polish (small graphs <=10 nodes): hill-climbing horizontal shifts on routing ground-truth total cost, explicitly
