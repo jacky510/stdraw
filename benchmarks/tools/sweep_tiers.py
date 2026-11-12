@@ -142,7 +142,14 @@ def run_leg(tier, legdir, budget, log):
             rc = "TIMEOUT"
         rec = {"tier": tier, "family": fam, "src": cld, "rc": rc, "elapsed_s": round(time.time() - t0, 1),
                "files": {}}
-        if rc == 0 and os.path.isdir(outdir):
+        # stdraw20 W1 caliber fix: hash the produced files for EVERY exit code,
+        # not only rc == 0.  Honest-uncertified graphs exit rc=1 while still
+        # writing the full deterministic artifact set; skipping them left the
+        # byte gate vacuous for the whole random n20 family (measured: 22 of
+        # 59 graphs were outside every historical zero-drift claim).  Outputs
+        # are deterministic regardless of grade, so they all belong in the
+        # leg.  TIMEOUT keeps files={} (partial artifacts are not comparable).
+        if rc != "TIMEOUT" and os.path.isdir(outdir):
             lay_p = os.path.join(outdir, "layout.json")
             if os.path.isfile(lay_p):
                 try:

@@ -114,7 +114,7 @@ def main():
             "anchor_viol": sum(c["metrics"]["anchor_violations"] for c in sel),
             "cv_mean": sum(c["metrics"]["spacing_cv"] for c in sel) / n,
             "grade_best": sum(1 for c in sel if c["grade"] == "best"),
-            "grade_ok": sum(1 for c in sel if c["grade"] in ("best", "second")),
+            "grade_ok": sum(1 for c in sel if c["grade"] in ("best", "certified_b")),
         }
 
     s_cp, s_con = agg("cp-sat"), agg("construct")
@@ -130,7 +130,7 @@ def main():
           f"| total anchor violations | {s_cp['anchor_viol']} | {s_con['anchor_viol']} |",
           f"| mean CV | {s_cp['cv_mean']:.3f} | {s_con['cv_mean']:.3f} |",
           f"| best-grade graphs | {s_cp['grade_best']} | {s_con['grade_best']} |",
-          f"| best+second graphs | {s_cp['grade_ok']} | {s_con['grade_ok']} |", ""]
+          f"| best+certified_b graphs | {s_cp['grade_ok']} | {s_con['grade_ok']} |", ""]
     text = "\n".join(md)
     print(text)
     if a.out:

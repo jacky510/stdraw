@@ -87,9 +87,10 @@ class TestVisualCrossings(unittest.TestCase):
         self.assertTrue(d["fan_pair"])
         self.assertEqual(d["edges"], ["a->b", "a->c"])
         # ref-scrubbed hard gate: the fan X must veto the certificate -- gate
-        # False and the grade honest (was "best" before the gate existed)
+        # False and the grade honest (was "best" before the gate existed).
+        # This 3-node scene sits below the graded window -> uncertified only.
         self.assertFalse(cert["gates"]["visual_crossings_zero"])
-        self.assertNotIn(cert["grade"], ("best", "second"))
+        self.assertEqual(cert["grade"], "uncertified")
 
     def test_endpoint_touch_not_counted(self):
         # Two edges from the same source fanning out WITHOUT crossing (their

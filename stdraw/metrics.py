@@ -114,6 +114,20 @@ from .routing import (sample_polyline, dist_point_rect, seg_cross as _rc_seg_cro
                       span_one_way_segs, COINCIDE_THR, COINCIDE_SPAN)
 from .anchors import standard_anchors as _std_anchors
 
+# ── stdraw20 graded-certificate window (W1 / task-book K4) ──────────────────
+# best is byte-semantic unchanged (all hard gates incl. visual crossings
+# zero + 0 crossings + dual accounting).  Two honest intermediate grades open
+# ONLY inside the graded window (JOINT_THRESHOLD < n <= GRADED_N_MAX):
+#   certified_b = geometric hard gates (hard_ok_core) + dual accounting ok
+#                 + fan visual crossings == 0 + visual crossings <= budget
+#   c           = geometric hard gates + dual accounting ok (budget unmet)
+# Outside the window (n <= JOINT_THRESHOLD or n > GRADED_N_MAX) only
+# best / uncertified exist, exactly as before.
+JOINT_THRESHOLD = 10          # n <= JOINT_THRESHOLD: best / uncertified only
+GRADED_N_MAX = 20             # certified_b / c open for JOINT_THRESHOLD < n <= 20
+CERTIFIED_B_MAX_VISUAL = 2    # certified_b budget on visual crossings
+SCHEMA_VERSION = 2            # certificate JSON schema marker
+
 
 def scene_from_auto(v4: dict) -> dict:
     """Auto layout JSON -> v2 scene (polyline/arc discretized sampling + anchors)."""
@@ -690,7 +704,8 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
     # grading semantics (best = all hard gates + 0 crossings; the former
     # second tier was removed in v0.7.15+ as a logically unreachable dead
     # branch: every counted crossing also counts in visual_crossings, so
-    # hard_ok already forces 0).
+    # hard_ok_best already forces 0; its W1 successor certified_b is window-
+    # bound to 11..20 with an explicit fan-X = 0 requirement).
     if ring_mode:
         # Ring caliber gates: on-ring equal spacing CV + template fit error
         # (within 2px quantization tolerance ~= 0)
@@ -807,9 +822,9 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
     # the 3-figure fan-X sweep (population-logistic / renewable-resource /
     # shifting-the-burden) closed the last legacy nonzero counts, so the
     # "awaits a legacy-number decision" report item becomes an assertion.
-    # hard_ok below folds it in: a drawing with a fan X can no longer
-    # grade best (honest grading: the certificate must see what the eye
-    # sees).
+    # hard_ok_best below folds it in: a drawing with a fan X can no longer
+    # grade best, and (W1) a fan X also blocks certified_b inside the graded
+    # window (honest grading: the certificate must see what the eye sees).
     g["visual_crossings_zero"] = metrics["visual_crossings"] == 0
     if routing_consistent is not None:
         g["routing_consistent"] = routing_consistent
@@ -865,10 +880,17 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
     # regressions.  No gate fudging: grade reflects the deferral honestly.
     if scene.get("anchor_snap_deferred"):
         g["anchors_standard_deferred"] = scene["anchor_snap_deferred"]
-    hard_ok = (hard_ok and g["anchors_standard"]       # ref-scrubbed: 16-anchor membership
-               and g["visual_crossings_zero"])
+    # stdraw20 W1 (K4): the hard-gate conjunction splits in two layers --
+    #   hard_ok_core = placement-mode gates + 16-anchor membership (the
+    #                  geometric facts of the drawing);
+    #   hard_ok_best = core + visual_crossings_zero (the gold standard,
+    #                  semantics byte-identical to the pre-split hard_ok).
+    hard_ok_core = hard_ok and g["anchors_standard"]   # ref-scrubbed: 16-anchor membership
+    hard_ok_best = hard_ok_core and g["visual_crossings_zero"]
     dual_ok = routing_consistent is not False   # dual-accounting mismatch -> refuse the certificate
-    if metrics["crossings"] == 0 and hard_ok and dual_ok:
+    n_nodes = len(ids)
+    in_graded_window = JOINT_THRESHOLD < n_nodes <= GRADED_N_MAX
+    if metrics["crossings"] == 0 and hard_ok_best and dual_ok:
         grade = "best"
         grade_note = ("all hard gates passed (box press 0 / clearance >=16 / "
                       "anchors smooth / regularity) + 0 line crossings")
@@ -878,6 +900,25 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
                       f"{router_pairs} vs geometric recheck {len(crossings)}) "
                       f"— theory and geometry must agree before a certificate "
                       f"is issued")
+    elif in_graded_window and hard_ok_core \
+            and metrics["fan_visual_crossings"] == 0 \
+            and metrics["visual_crossings"] <= CERTIFIED_B_MAX_VISUAL:
+        grade = "certified_b"
+        grade_note = (f"geometric hard gates passed (box press 0 / clearance "
+                      f">=16 / anchors smooth + 16-anchor set / regularity); "
+                      f"{metrics['visual_crossings']} visual crossing(s), none "
+                      f"a fan X — within the certified-B budget "
+                      f"(<= {CERTIFIED_B_MAX_VISUAL}); crossing coordinates in "
+                      f"metrics.visual_crossing_details for human review; "
+                      f"placement and routing are heuristic results, not a "
+                      f"model-level optimality proof")
+    elif in_graded_window and hard_ok_core:
+        grade = "c"
+        grade_note = (f"geometric hard gates passed, but the certified-B "
+                      f"crossing budget is not met ({metrics['visual_crossings']} "
+                      f"visual crossing(s), {metrics['fan_visual_crossings']} "
+                      f"fan X) — honestly graded c: the drawing is "
+                      f"geometrically sound, the crossings are disclosed")
     else:
         grade = "uncertified"
         grade_note = ("hard gates not all passed or crossings > 2 — honestly "
@@ -885,6 +926,7 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
                       "never poses as a finished product")
 
     out = {
+        "schema_version": SCHEMA_VERSION,
         "tool": "stdraw", "version": _PKG_VERSION, "layer": layer,
         "graph": graph_name,
         "n": len(ids), "m": len(edges),
@@ -917,6 +959,10 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
         "reports": reports,
         "grade": grade,
         "grade_note": grade_note,
+        # the explicit window switch behind the grade (W9 will compare
+        # JOINT_THRESHOLD 8/10/12; recorded so a certificate is interpretable
+        # without reading the engine source)
+        "joint_threshold": JOINT_THRESHOLD,
         "proven_optimal": None,          # WS2 exact layer: see the exactness block
         "gap": None,
         "exactness": _exactness_block(exactness),
