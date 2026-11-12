@@ -1,0 +1,389 @@
+# -*- coding: utf-8 -*-
+"""Unified-pipeline stages ①②③ (stdraw20 W4, DORMANT BUILD).
+
+The v2.4 §4 large-graph stages, per the task-book caliber: exact
+CP-SAT decycling (Eades–Lin–Smyth heuristic fallback), height-capped
+layering (8 layers, relax to 9, then an honest report + longest-path
+fallback), and virtual-node + median-sweep ordering with an
+adjacent-layer CP-SAT crossing polish.
+
+NOT wired into the default auto path: the dormant-build caliber keeps
+the production bytes frozen until the W9 staged switchover (rulings
+doc).  Capability is proven by tests/test_pipeline_stages.py and by
+offline experiments; stage_123() is the stable entry W5's ④ will
+consume.
+
+Determinism: CP-SAT num_workers=1 + seed 42 + deterministic-time
+budgets (house style, see _cpsat_positions); every fallback is a
+deterministic heuristic with declaration-order tie-breaks.
+"""
+
+DET_BUDGET_DECYCLE = 5.0
+DET_BUDGET_LAYER = 5.0
+DET_BUDGET_ORDER = 5.0
+DEFAULT_MAX_LAYERS = 8          # v2.4 §4: <= 8 layers
+RELAXED_MAX_LAYERS = 9          # infeasible at 8 -> widen once, then report
+SWEEP_ROUNDS = 4                # down/up median sweeps
+
+
+def _solver():
+    try:
+        from ortools.sat.python import cp_model
+        return cp_model
+    except Exception:
+        return None
+
+
+# ── ① exact decycling ───────────────────────────────────────────────────────
+
+def decycle(nodes, edges):
+    """Minimum feedback arc set by CP-SAT over a topological-order model:
+    pos[v] distinct ints, each edge either respects the order or is
+    reversed (big-M reification); minimize reversed edges.  Falls back to
+    the Eades–Lin–Smyth heuristic when no solver / no solution.
+    Returns (reversed_index_set, dag_edge_list)."""
+    cp = _solver()
+    if cp is not None:
+        m = cp.CpModel()
+        n = len(nodes)
+        idx = {v: i for i, v in enumerate(nodes)}
+        pos = {v: m.NewIntVar(0, n - 1, "p_%s" % v) for v in nodes}
+        m.AddAllDifferent(list(pos.values()))
+        rev = {i: m.NewBoolVar("r_%d" % i) for i in range(len(edges))}
+        for i, (a, b) in enumerate(edges):
+            m.Add(pos[a] + 1 <= pos[b] + n * rev[i])
+        m.Minimize(sum(rev.values()))
+        solver = cp.CpSolver()
+        solver.parameters.num_workers = 1
+        solver.parameters.random_seed = 42
+        solver.parameters.max_deterministic_time = DET_BUDGET_DECYCLE
+        st = solver.Solve(m)
+        if st in (cp.OPTIMAL, cp.FEASIBLE):
+            reversed_idx = {i for i in rev if solver.Value(rev[i])}
+            return _dag_from(edges, reversed_idx)
+    return _decycle_els(nodes, edges)
+
+
+def _dag_from(edges, reversed_idx):
+    return set(reversed_idx), [(b, a) if i in reversed_idx else (a, b)
+                               for i, (a, b) in enumerate(edges)]
+
+
+def _decycle_els(nodes, edges):
+    """Eades–Lin–Smyth greedy: repeatedly take sinks (keep order), then
+    sources (keep order), else the node maximizing outdeg-indeg (its
+    remaining in-edges get reversed).  Deterministic (declaration-order
+    tie-breaks).  Returns (reversed_index_set, dag_edge_list)."""
+    rank = {v: i for i, v in enumerate(nodes)}
+    adj_out = {v: set() for v in nodes}
+    adj_in = {v: set() for v in nodes}
+    for i, (a, b) in enumerate(edges):
+        adj_out[a].add((b, i))
+        adj_in[b].add((a, i))
+    alive = set(nodes)
+    s1, s2 = [], []
+
+    def sinks():
+        return sorted((v for v in alive
+                       if not any(w in alive for w, _ in adj_out[v])),
+                      key=rank.get)
+
+    def sources():
+        return sorted((v for v in alive
+                       if not any(u in alive for u, _ in adj_in[v])),
+                      key=rank.get)
+
+    while alive:
+        for v in sinks():
+            s2.append(v)
+            alive.discard(v)
+        for v in sources():
+            s1.append(v)
+            alive.discard(v)
+        if alive:
+            best = max(sorted(alive, key=rank.get),
+                       key=lambda v: (sum(1 for w, _ in adj_out[v] if w in alive)
+                                      - sum(1 for u, _ in adj_in[v] if u in alive)))
+            s1.append(best)
+            alive.discard(best)
+    order = {v: k for k, v in enumerate(s1 + s2[::-1])}
+    reversed_idx = {i for i, (a, b) in enumerate(edges) if order[a] > order[b]}
+    return _dag_from(edges, reversed_idx)
+
+
+# ── ② height-capped layering ────────────────────────────────────────────────
+
+def layer_capped(nodes, dag, max_layers=DEFAULT_MAX_LAYERS):
+    """Layering with a hard cap on the layer count: every DAG edge points
+    down (layer[b] >= layer[a] + 1), minimize the total layer sum
+    (compactness).  Infeasible at max_layers -> one widening to
+    RELAXED_MAX_LAYERS; still infeasible (path longer than that) ->
+    longest-path layering + an honest report (the current engine's
+    behavior).  Returns (layer_dict, report)."""
+    cp = _solver()
+    for cap in ((max_layers, RELAXED_MAX_LAYERS)
+                if max_layers < RELAXED_MAX_LAYERS else (max_layers,)):
+        if cp is None:
+            break
+        m = cp.CpModel()
+        lay = {v: m.NewIntVar(0, cap - 1, "l_%s" % v) for v in nodes}
+        for a, b in dag:
+            m.Add(lay[b] >= lay[a] + 1)
+        m.Minimize(sum(lay.values()))
+        solver = cp.CpSolver()
+        solver.parameters.num_workers = 1
+        solver.parameters.random_seed = 42
+        solver.parameters.max_deterministic_time = DET_BUDGET_LAYER
+        st = solver.Solve(m)
+        if st in (cp.OPTIMAL, cp.FEASIBLE):
+            report = {"max_layers": cap,
+                      "relaxed": cap != max_layers,
+                      "method": ("optimal" if st == cp.OPTIMAL else "feasible")}
+            return {v: solver.Value(lay[v]) for v in nodes}, report
+    return _layers_longest(nodes, dag)
+
+
+def _layers_longest(nodes, dag):
+    """Longest-path layering (the current engine's fallback caliber)."""
+    preds = {}
+    for a, b in dag:
+        preds.setdefault(b, []).append(a)
+    layer = {}
+
+    def calc(v):
+        if v in layer:
+            return layer[v]
+        layer[v] = 0
+        lv = 0 if v not in preds else 1 + max(calc(u) for u in preds[v])
+        layer[v] = lv
+        return lv
+
+    for v in nodes:
+        calc(v)
+    return layer, {"max_layers": (max(layer.values()) + 1) if layer else 1,
+                   "relaxed": True,
+                   "method": "longest-path fallback (cap infeasible)"}
+
+
+# ── ③ virtual nodes + median sweep + adjacent-layer CP-SAT polish ──────────
+
+def _expand_virtual(dag, layer):
+    """Split edges spanning more than one layer into unit-step chains
+    through virtual nodes (routing channels, not anchor occupants --
+    v2.4 §3).  Returns (vnodes, varcs, real_of) where real_of maps each
+    arc to its real edge index."""
+    vnodes = []                       # (id, layer, is_virtual)
+    for v, l in layer.items():
+        vnodes.append((v, l, False))
+    varcs = []
+    nid = 0
+    real_of = []
+    for i, (a, b) in enumerate(dag):
+        la, lb = layer[a], layer[b]
+        prev = a
+        for l in range(la + 1, lb):
+            vid = "__v%d" % nid
+            nid += 1
+            vnodes.append((vid, l, True))
+            varcs.append((prev, vid))
+            real_of.append(i)
+            prev = vid
+        varcs.append((prev, b))
+        real_of.append(i)
+    return vnodes, varcs, real_of
+
+
+def _adj(varcs, layer_all):
+    down = {}
+    up = {}
+    for u, v in varcs:
+        down.setdefault(u, []).append(v)
+        up.setdefault(v, []).append(u)
+    return down, up
+
+
+def sweep_order(nodes, dag, layer, rounds=SWEEP_ROUNDS):
+    """Median sweeps (down, then up) over the virtual-expanded layered
+    graph; initial within-layer order = declaration order.  Returns
+    (rows_of_real_nodes, order_of_all) where order_of_all includes the
+    virtual nodes (W5's ④ consumes them for channel placement)."""
+    vnodes, varcs, _ = _expand_virtual(dag, layer)
+    lv = {v: l for v, l, _ in vnodes}
+    by_layer = {}
+    for v, l, virt in vnodes:
+        by_layer.setdefault(l, []).append(v)
+    # declaration order: reals by node order, virtuals by creation order
+    rank = {v: i for i, v in enumerate(nodes)}
+    for v, l, virt in vnodes:
+        if virt:
+            rank[v] = 10_000 + int(v[3:])
+    for l in by_layer:
+        by_layer[l].sort(key=lambda v: rank[v])
+    down, up = _adj(varcs, lv)
+
+    def median(vals):
+        s = sorted(vals)
+        n = len(s)
+        if n == 0:
+            return None
+        return s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2.0
+
+    def pos_map():
+        return {v: i for l in sorted(by_layer)
+                for i, v in enumerate(by_layer[l])}
+
+    for _ in range(rounds):
+        moved = False
+        for l in sorted(by_layer):                     # downward pass
+            pm = pos_map()
+            keyed = []
+            for v in by_layer[l]:
+                med = median([pm[u] for u in up.get(v, []) if u in pm])
+                keyed.append((med if med is not None else pm[v], rank[v], v))
+            new = [v for _, _, v in sorted(keyed, key=lambda t: (t[0], t[1]))]
+            if new != by_layer[l]:
+                by_layer[l] = new
+                moved = True
+        for l in sorted(by_layer, reverse=True):       # upward pass
+            pm = pos_map()
+            keyed = []
+            for v in by_layer[l]:
+                med = median([pm[w] for w in down.get(v, []) if w in pm])
+                keyed.append((med if med is not None else pm[v], rank[v], v))
+            new = [v for _, _, v in sorted(keyed, key=lambda t: (t[0], t[1]))]
+            if new != by_layer[l]:
+                by_layer[l] = new
+                moved = True
+        if not moved:
+            break
+    return ([vs for l in sorted(by_layer)
+             if (vs := [v for v in by_layer[l] if not str(v).startswith("__v")])],
+            by_layer)
+
+
+def polish_adjacent(by_layer, varcs, det_budget=DET_BUDGET_ORDER):
+    """CP-SAT crossing minimization per adjacent layer pair (small layer
+    widths make the pairwise model exact in practice).  Stable
+    tie-break: minimize displacement from the sweep order.  Deterministic;
+    no solver -> sweep order returned unchanged."""
+    cp = _solver()
+    if cp is None:
+        return by_layer
+    layers = sorted(by_layer)
+    pm_all = {v: i for l in layers for i, v in enumerate(by_layer[l])}
+    for l in layers[1:]:
+        upper, lower = by_layer[l - 1], by_layer[l]
+        if not upper or not lower:
+            continue
+        arcs_uv = [(u, v) for u, v in varcs
+                   if u in pm_all and v in pm_all
+                   and _layer_of(pm_all, by_layer, u) == l - 1
+                   and _layer_of(pm_all, by_layer, v) == l]
+        if len(arcs_uv) < 2:
+            continue
+        m = cp.CpModel()
+        pu = {u: m.NewIntVar(0, len(upper) - 1, "") for u in set(upper)}
+        pl = {v: m.NewIntVar(0, len(lower) - 1, "") for v in set(lower)}
+        m.AddAllDifferent(list(pu.values()))
+        m.AddAllDifferent(list(pl.values()))
+        pu_of = {u: pm_all[u] for u in pu}
+        pl_of = {v: pm_all[v] for v in pl}
+        crosses = []
+        for i in range(len(arcs_uv)):
+            u1, v1 = arcs_uv[i]
+            for j in range(i + 1, len(arcs_uv)):
+                u2, v2 = arcs_uv[j]
+                if u1 == u2 or v1 == v2:
+                    continue
+                a = m.NewBoolVar("")
+                b = m.NewBoolVar("")
+                c = m.NewBoolVar("")
+                d = m.NewBoolVar("")
+                m.Add(pu[u1] <= pu[u2] - 1).OnlyEnforceIf(a)
+                m.Add(pu[u1] >= pu[u2]).OnlyEnforceIf(a.Not())
+                m.Add(pl[v1] >= pl[v2] + 1).OnlyEnforceIf(b)
+                m.Add(pl[v1] <= pl[v2]).OnlyEnforceIf(b.Not())
+                m.Add(a + b >= 1).OnlyEnforceIf(c)      # u1<u2 & v1>v2
+                m.Add(a + b <= 1).OnlyEnforceIf(c.Not())
+                e = m.NewBoolVar("")
+                f = m.NewBoolVar("")
+                m.Add(pu[u2] <= pu[u1] - 1).OnlyEnforceIf(e)
+                m.Add(pu[u2] >= pu[u1]).OnlyEnforceIf(e.Not())
+                m.Add(pl[v2] >= pl[v1] + 1).OnlyEnforceIf(f)
+                m.Add(pl[v2] <= pl[v1]).OnlyEnforceIf(f.Not())
+                m.Add(e + f >= 1).OnlyEnforceIf(d)      # u2<u1 & v2>v1
+                m.Add(e + f <= 1).OnlyEnforceIf(d.Not())
+                crosses.append(c)
+                crosses.append(d)
+        disp = []
+        for u in pu:
+            dv = m.NewIntVar(0, len(upper), "")
+            m.AddAbsEquality(dv, pu[u] - pu_of[u])
+            disp.append(dv)
+        for v in pl:
+            dv = m.NewIntVar(0, len(lower), "")
+            m.AddAbsEquality(dv, pl[v] - pl_of[v])
+            disp.append(dv)
+        m.Minimize(10 * sum(crosses) + sum(disp))
+        solver = cp.CpSolver()
+        solver.parameters.num_workers = 1
+        solver.parameters.random_seed = 42
+        solver.parameters.max_deterministic_time = det_budget
+        st = solver.Solve(m)
+        if st in (cp.OPTIMAL, cp.FEASIBLE):
+            by_layer[l - 1] = sorted(upper, key=lambda u: solver.Value(pu[u]))
+            by_layer[l] = sorted(lower, key=lambda v: solver.Value(pl[v]))
+            pm_all = {v: i for ly in layers
+                      for i, v in enumerate(by_layer[ly])}
+    return by_layer
+
+
+def _layer_of(pm_all, by_layer, v):
+    for l in by_layer:
+        if v in by_layer[l]:
+            return l
+    return None
+
+
+def pair_crossings(by_layer, varcs):
+    """Adjacent-layer crossing count on the expanded graph (the ordering
+    quality metric; straight-line drawing crossings on unit-step chains)."""
+    total = 0
+    for l in sorted(by_layer):
+        lower = by_layer.get(l + 1, [])
+        arcs = [(u, v) for u, v in varcs if v in lower]
+        pu = {u: i for i, u in enumerate(by_layer[l])}
+        pl = {v: i for i, v in enumerate(lower)}
+        for i in range(len(arcs)):
+            u1, v1 = arcs[i]
+            for j in range(i + 1, len(arcs)):
+                u2, v2 = arcs[j]
+                if u1 == u2 or v1 == v2:
+                    continue
+                if (pu[u1] < pu[u2]) != (pl[v1] < pl[v2]):
+                    total += 1
+    return total
+
+
+def stage_123(nodes, edges, max_layers=DEFAULT_MAX_LAYERS):
+    """① + ② + ③ orchestrator.  Returns a dict with the reversed edge
+    set, the DAG, the capped layering (with its report), the swept +
+    polished orders (virtual nodes included) and the adjacent-pair
+    crossing count.  The stable entry point W5's ④ consumes."""
+    reversed_idx, dag = decycle(nodes, edges)
+    layer, report = layer_capped(nodes, dag, max_layers)
+    rows, by_layer = sweep_order(nodes, dag, layer)
+    _, varcs, _ = _expand_virtual(dag, layer)
+    by_layer = polish_adjacent(by_layer, varcs)
+    rows = [[v for v in by_layer[l] if not str(v).startswith("__v")]
+            for l in sorted(by_layer)]
+    rows = [r for r in rows if r]
+    return {
+        "reversed": reversed_idx,
+        "dag": dag,
+        "layer": layer,
+        "layer_report": report,
+        "rows": rows,
+        "by_layer": by_layer,
+        "crossings": pair_crossings(by_layer, varcs),
+    }
