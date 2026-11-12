@@ -1486,62 +1486,13 @@ def _layered_placement(core, nodes, edges, deg0, widths, cfg: AutoConfig,
     return pos, y, rows, engine, pos_meta
 
 
-def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
-           manual: dict = None):
-    """auto recipe entry point: graph -> a v4-compatible layout dict (with polyline/arc routing + metadata).
-
-    manual: a --from-layout manual layout ({nodes: {id: x,y}, viewBox, source}).
-    When given, layering/placement/polish are skipped and the manual
-    coordinates go through the same routing + delivery pipeline (hard-gate
-    caliber unchanged, scored honestly). With manual=None (default) the code
-    path is byte-for-byte identical to history.
-
-    ref-scrubbed loop-dominant ring placement: with manual=None the deterministic
-    trigger detection (ringlayout.detect_ring) runs first;
-    a hit whose routing trial passes the gate -> regular-polygon slots for the
-    main ring;
-    no hit / trial failure -> the existing layered path (byte-for-byte
-    unchanged).
+def _route_edges(graph, nodes, edges, pos, y, widths, card_h, engine,
+                  constructed, routes_final, manual, cfg: AutoConfig):
+    """④ routing: candidate-pool planning + the edge placement rules v1
+    wiring (assign/validate, bounded re-enumeration, the graph-level
+    legacy probe).  Returns (nodes_px, router, routes, er_kinds,
+    er_presets, er_report).
     """
-    cfg = config or AutoConfig()
-    edges = tuple((e.a, e.b) for e in graph.edges)
-    # Cache lifecycle: module-level route/corner caches must never carry
-    # state across layouts (rounded-key aliasing would make batch results
-    # order-dependent); Router caches are instance-scoped, fresh per call.
-    _reset_route_caches()
-    # T3: observational stage timing. No-op unless STDRAW_TIMING=1; the
-    # report at the end goes to stderr only and never touches layout.json
-    # (zero-behavior-change, ci_checks mark() style).
-    _timing.start()
-    nodes = graph.node_ids()
-    adj = graph.adj_undirected()
-    core = [v for v in nodes if adj[v]]
-    deg0 = [v for v in nodes if not adj[v]]
-
-    # ① box-boundary ground truth (layout side): real font metrics + conservative padding
-    widths, card_h = _card_metrics(graph, nodes, cfg)
-    _timing.mark("card_metrics")
-
-    # ②③ placement: --from-layout manual coordinates, or automatic layering + placement
-    _routes_final = None
-    constructed = {}
-    from_meta = None
-    # ref-scrubbed mode decision trace: every rule evaluation in the deterministic
-    # priority chain is recorded (rule, tier, triggered, reason, trial gate) so
-    # the certificate can show WHY a placement mode was picked (review report
-    # item 5: reduce the trigger-template black-box feel). Recording only — the
-    # decision logic below is untouched, so non-hit paths stay byte-identical.
-    if manual is not None:
-        pos, y, rows, from_meta = _manual_positions(nodes, widths, manual)
-        deg0 = []
-        engine, pos_meta = "manual", {}
-        _timing.mark("manual_positions")
-    else:
-        (pos, y, rows, deg0, engine, pos_meta, constructed,
-         _mode_rules, _routes_final) = _detect_mode(
-            graph, nodes, adj, core, edges, deg0, widths, card_h, linestyle, cfg)
-
-
     # ④ routing (straight/arc first-class, boxes do not press lines) + WS3 theoretical caliber (final-route crossing pairs)
     nodes_px = {v: (pos[v], y[v], widths[v], card_h) for v in nodes}
     # Edge placement rules v1 (docs/edge-placement-rules-v1.md): on the
@@ -1645,10 +1596,10 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
         # scratch (probe result discarded -> legacy bytes stay identical).
         _router_lg = Router(nodes_px, edges, cfg.clearance, cfg.pitch)
         _rt_lg = _router_lg.route_all()
-        if _routes_final is not None:
+        if routes_final is not None:
             # gated reorder won at placement time: the honest legacy baseline
             # is ITS delivery (deep-copied — the probe passes mutate routes)
-            _rt_lg = {_i: _clone_route(_r) for _i, _r in _routes_final.items()}
+            _rt_lg = {_i: _clone_route(_r) for _i, _r in routes_final.items()}
         _frz = set()
         for _i, (_ea, _eb) in enumerate(edges):
             if constructed.get((_ea, _eb)) is not None:
@@ -1670,10 +1621,74 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
             er_presets = None
             router = Router(nodes_px, edges, cfg.clearance, cfg.pitch)
             routes = router.route_all()
-            if _routes_final is not None:
-                routes = _routes_final
-    elif _routes_final is not None:
-        routes = _routes_final
+            if routes_final is not None:
+                routes = routes_final
+    elif routes_final is not None:
+        routes = routes_final
+    return nodes_px, router, routes, er_kinds, er_presets, er_report
+
+
+def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
+           manual: dict = None):
+    """auto recipe entry point: graph -> a v4-compatible layout dict (with polyline/arc routing + metadata).
+
+    manual: a --from-layout manual layout ({nodes: {id: x,y}, viewBox, source}).
+    When given, layering/placement/polish are skipped and the manual
+    coordinates go through the same routing + delivery pipeline (hard-gate
+    caliber unchanged, scored honestly). With manual=None (default) the code
+    path is byte-for-byte identical to history.
+
+    ref-scrubbed loop-dominant ring placement: with manual=None the deterministic
+    trigger detection (ringlayout.detect_ring) runs first;
+    a hit whose routing trial passes the gate -> regular-polygon slots for the
+    main ring;
+    no hit / trial failure -> the existing layered path (byte-for-byte
+    unchanged).
+    """
+    cfg = config or AutoConfig()
+    edges = tuple((e.a, e.b) for e in graph.edges)
+    # Cache lifecycle: module-level route/corner caches must never carry
+    # state across layouts (rounded-key aliasing would make batch results
+    # order-dependent); Router caches are instance-scoped, fresh per call.
+    _reset_route_caches()
+    # T3: observational stage timing. No-op unless STDRAW_TIMING=1; the
+    # report at the end goes to stderr only and never touches layout.json
+    # (zero-behavior-change, ci_checks mark() style).
+    _timing.start()
+    nodes = graph.node_ids()
+    adj = graph.adj_undirected()
+    core = [v for v in nodes if adj[v]]
+    deg0 = [v for v in nodes if not adj[v]]
+
+    # ① box-boundary ground truth (layout side): real font metrics + conservative padding
+    widths, card_h = _card_metrics(graph, nodes, cfg)
+    _timing.mark("card_metrics")
+
+    # ②③ placement: --from-layout manual coordinates, or automatic layering + placement
+    _routes_final = None
+    constructed = {}
+    from_meta = None
+    # ref-scrubbed mode decision trace: every rule evaluation in the deterministic
+    # priority chain is recorded (rule, tier, triggered, reason, trial gate) so
+    # the certificate can show WHY a placement mode was picked (review report
+    # item 5: reduce the trigger-template black-box feel). Recording only — the
+    # decision logic below is untouched, so non-hit paths stay byte-identical.
+    if manual is not None:
+        pos, y, rows, from_meta = _manual_positions(nodes, widths, manual)
+        deg0 = []
+        engine, pos_meta = "manual", {}
+        _timing.mark("manual_positions")
+    else:
+        (pos, y, rows, deg0, engine, pos_meta, constructed,
+         _mode_rules, _routes_final) = _detect_mode(
+            graph, nodes, adj, core, edges, deg0, widths, card_h, linestyle, cfg)
+
+
+    # ④ routing (straight/arc first-class, boxes do not press lines) + WS3 theoretical caliber (final-route crossing pairs)
+    (nodes_px, router, routes, er_kinds,
+     er_presets, er_report) = _route_edges(
+        graph, nodes, edges, pos, y, widths, card_h, engine,
+        constructed, _routes_final, manual, cfg)
     _timing.mark("route_final")
     # ref-scrubbed constructed-route injection (column closed arcs / bowtie mirror-symmetry arcs): these edges skip the candidate pool and are
     # delivered with the constructed geometry (the trial gate has already rechecked the hard gates); the injection must happen before
