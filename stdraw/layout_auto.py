@@ -1144,6 +1144,304 @@ def _column_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
     return {"placed": (pos, y, meta, constructed), "deg0": plan["deg0"]}
 
 
+def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
+                 linestyle, cfg: AutoConfig):
+    """②'' mode priority chain (layout aesthetics v2) + plan adoption.
+    Returns (pos, y, rows, deg0, engine, pos_meta, constructed, mode_rules,
+    routes_final); no structural plan hit -> the layered default path
+    (engine "layered", with the ③b polish + gated-reorder block)."""
+    mode_rules = []
+    routes_final = None
+    # ②'' layout aesthetics v2 (ref-scrubbed, jacky's 2026-11-05 direction for the whole graph): mode priority =
+    #  symmetric (shared-edge bowtie, the learning-flywheel family) -> bowtie-vertex (two loops sharing one node)
+    #  -> spine-wing (hub pair + wings) -> comb-bilateral (bilateral hubs, tier 2 via the salience rule)
+    #  -> column (long chains / few loops, main ring <=4) -> ring (loop-dominant small graphs, ref-scrubbed)
+    #  -> the existing layered path.
+    #  Every new mode carries a trial gate: silent fallback when the gate fails, and the fallback path is byte-for-byte unchanged.
+    def _rule_hit(name, tier, det_ok, plan, det_why, trial_why=None):
+        """Record one priority-chain rule evaluation (trace only)."""
+        entry = {"tier": tier, "rule": name,
+                 "triggered": plan is not None,
+                 "reason": (det_why or {}).get("reason")}
+        if det_ok and plan is None and trial_why is not None:
+            entry["trial_gate"] = "fail"
+            entry["reason"] = (entry["reason"] + " — " +
+                               (trial_why or {}).get("reason", ""))
+        elif plan is not None:
+            entry["trial_gate"] = "pass"
+        else:
+            entry["trial_gate"] = None
+        mode_rules.append(entry)
+        return plan
+
+    sym_plan = None
+    bw_plan = None
+    sw_plan = None
+    comb_plan = None
+    column_plan = None
+    ring_plan = None
+    _why_sym, _why_bw, _why_sw = {}, {}, {}
+    _why_comb, _why_col, _why_ring = {}, {}, {}
+    _tw_sym, _tw_bw, _tw_sw = {}, {}, {}
+    _tw_comb, _tw_col, _tw_ring = {}, {}, {}
+    _chain_cap = len(nodes) <= 12
+    if not _chain_cap:
+        _cap_reason = (f"n={len(nodes)} > 12 — structural modes cap at "
+                       "12 nodes")
+        for _nm in ("symmetric (shared-edge bowtie)", "bowtie-vertex",
+                    "spine-wing", "column-chain", "comb-bilateral",
+                    "ring-cycle"):
+            mode_rules.append({"tier": 0, "rule": _nm,
+                                "triggered": False,
+                                "reason": f"not evaluated: {_cap_reason}",
+                                "trial_gate": None})
+    if _chain_cap:
+        from . import symlayout as _symlayout
+        _sym = _symlayout.detect_bowtie(graph, why=_why_sym)
+        if _sym is not None:
+            sym_plan = _sym_trial(_sym, nodes, widths, card_h, cfg, edges,
+                                  why=_tw_sym)
+        _rule_hit("symmetric (shared-edge bowtie)", 1, _sym is not None,
+                  sym_plan, _why_sym, _tw_sym)
+    # ref-scrubbed (aesthetics v3) bowtie-vertex (two loops sharing a single node): topologically mutually exclusive with the shared-edge bowtie
+    # (symmetric) and tied with it at the top tier; detection enumerates simple loops (the declared table mixes in 2-node pseudo-loops
+    # and misses derived loops, so it is unusable).
+    if sym_plan is None and _chain_cap:
+        from . import bowtielayout as _bowtielayout
+        _bw = _bowtielayout.detect_bowtie_vertex(graph, why=_why_bw)
+        if _bw is not None:
+            bw_plan = _bowtie_trial(_bw, nodes, widths, card_h, cfg, edges,
+                                    why=_tw_bw)
+        _rule_hit("bowtie-vertex", 1, _bw is not None, bw_plan,
+                  _why_bw, _tw_bw)
+    if bw_plan is None and sym_plan is None and _chain_cap:
+        from . import spinewinglayout as _spinewinglayout
+        _sw = _spinewinglayout.detect_spine_wing(graph, why=_why_sw)
+        if _sw is not None:
+            sw_plan = _spine_trial(_sw, nodes, widths, card_h, cfg, edges,
+                                   why=_tw_sw)
+        _rule_hit("spine-wing", 2, _sw is not None, sw_plan,
+                  _why_sw, _tw_sw)
+    if (bw_plan is None and sym_plan is None and sw_plan is None
+            and _chain_cap):
+        from . import ringlayout as _ringlayout
+        from . import columnlayout as _columnlayout
+        from . import comblayout as _comblayout
+        _ring_detect = _ringlayout.detect_ring(graph, why=_why_ring)
+        # column is detected only when ring would not take the pure-cycle/ratio branch (cover-triggered graphs with a main ring <=4 go
+        # to column; large rings with k>=5 still go to ring)
+        if _ring_detect is None or _ring_detect["trigger"] == "cover":
+            _col = _columnlayout.detect_column(graph, why=_why_col)
+            if _col is not None:
+                column_plan = _column_trial(_col, nodes, widths, card_h,
+                                            cfg, edges, why=_tw_col)
+            _rule_hit("column-chain", 3, _col is not None, column_plan,
+                      _why_col, _tw_col)
+        else:
+            mode_rules.append({
+                "tier": 3, "rule": "column-chain", "triggered": False,
+                "reason": ("not evaluated: ring detection would take the "
+                           f"{_ring_detect['trigger']} branch "
+                           "(pure-cycle/ratio graphs go to ring-cycle)"),
+                "trial_gate": None})
+        # v0.7.7 comb-bilateral (K_{m,2} bilateral hubs) sits between
+        # column and ring (preempts ring: these graphs score a high
+        # non-bridge ratio with a 4-cycle "main ring" and historically
+        # misfired the ring ratio branch). Against column it applies a
+        # salience rule: the bilateral reading wins only when the source
+        # column is strictly longer than the best column spine (in the
+        # established column-chain families the spine weaves
+        # hub-source-hub-source and is at least as salient — zero drift).
+        _comb = _comblayout.detect_comb(graph, why=_why_comb)
+        if _comb is not None and _col is not None \
+                and len(_comb["column"]) <= len(_col.get("spine") or ()):
+            mode_rules.append({
+                "tier": 2, "rule": "comb-bilateral", "triggered": False,
+                "reason": ("detected, but not adopted: the comb source "
+                           "column is not strictly longer than the best "
+                           "column spine (salience rule — the column "
+                           "reading wins)"),
+                "trial_gate": None})
+            _comb = None
+        if _comb is not None:
+            comb_plan = _comb_trial(_comb, nodes, widths, card_h, cfg, edges,
+                                    why=_tw_comb)
+            _rule_hit("comb-bilateral", 2, True, comb_plan,
+                      _why_comb, _tw_comb)
+        if column_plan is None and comb_plan is None and _ring_detect is not None:
+            ring_plan = _ring_trial(_ring_detect, nodes, widths, card_h,
+                                    cfg, edges, why=_tw_ring)
+            _rule_hit("ring-cycle", 4, True, ring_plan,
+                      _why_ring, _tw_ring)
+        elif _ring_detect is None:
+            mode_rules.append({"tier": 4, "rule": "ring-cycle",
+                                "triggered": False,
+                                "reason": _why_ring.get("reason"),
+                                "trial_gate": None})
+        elif column_plan is not None or comb_plan is not None:
+            mode_rules.append({"tier": 4, "rule": "ring-cycle",
+                                "triggered": False,
+                                "reason": ("detected, but a higher-tier "
+                                           "plan was adopted — trial not "
+                                           "run"),
+                                "trial_gate": None})
+    if not any(p is not None for p in (sym_plan, bw_plan, sw_plan,
+                                       comb_plan, column_plan,
+                                       ring_plan)):
+        mode_rules.append({"tier": 5, "rule": "layered (existing path)",
+                            "triggered": True,
+                            "reason": ("fallback: no structural mode "
+                                       "triggered — layered layering + "
+                                       "placement (byte-stable default)"),
+                            "trial_gate": None})
+    _timing.mark("mode_detection_trials")
+    constructed = {}
+    if sym_plan is not None:
+        spos, sy, smeta, sconstructed = sym_plan["placed"]
+        pos, y = spos, sy
+        deg0 = list(sym_plan["deg0"])
+        rows = [[v for v in nodes if y[v] == yy]
+                for yy in sorted({y[v] for v in nodes})]
+        engine = "sym-construct"
+        pos_meta = smeta
+        constructed = sconstructed
+    elif bw_plan is not None:
+        bpos, by, bmeta, bconstructed = bw_plan["placed"]
+        pos, y = bpos, by
+        deg0 = list(bw_plan["deg0"])
+        rows = [[v for v in nodes if y[v] == yy]
+                for yy in sorted({y[v] for v in nodes})]
+        engine = "bowtie-construct"
+        pos_meta = bmeta
+        constructed = bconstructed
+    elif sw_plan is not None:
+        wpos, wy, wmeta, wconstructed = sw_plan["placed"]
+        pos, y = wpos, wy
+        deg0 = list(sw_plan["deg0"])
+        rows = [[v for v in nodes if y[v] == yy]
+                for yy in sorted({y[v] for v in nodes})]
+        engine = "spine-construct"
+        pos_meta = wmeta
+        constructed = wconstructed
+    elif comb_plan is not None:
+        cpos, cy, cmeta = comb_plan["placed"]
+        pos, y = cpos, cy
+        deg0 = list(comb_plan["deg0"]) if "deg0" in comb_plan else \
+            [v for v in nodes if not adj[v]]
+        rows = [[v for v in nodes if y[v] == yy]
+                for yy in sorted({y[v] for v in nodes})]
+        engine = "comb-construct"
+        pos_meta = cmeta
+        # v0.7.8: tier-1 fan lines ride the generic constructed-route
+        # injection channel (frozen out of coincide/midband/fan_spread,
+        # hard gates already rechecked by the trial)
+        constructed = comb_plan.get("constructed") or {}
+    elif column_plan is not None:
+        cpos, cy, cmeta, cconstructed = column_plan["placed"]
+        pos, y = cpos, cy
+        deg0 = list(column_plan["deg0"])
+        rows = [[v for v in nodes if y[v] == yy]
+                for yy in sorted({y[v] for v in nodes})]
+        engine = "column-construct"
+        pos_meta = cmeta
+        constructed = cconstructed
+    elif ring_plan is not None:
+        rpos, ry, rmeta = ring_plan["placed"]
+        pos, y = rpos, ry
+        deg0 = list(ring_plan["deg0"])
+        rows = [[v for v in nodes if y[v] == yy]
+                for yy in sorted({y[v] for v in nodes})]
+        engine = "ring-construct"
+        pos_meta = rmeta
+    else:
+        # ② layering + ③ placement (the layered default path)
+        pos, y, rows, engine, pos_meta = _layered_placement(
+            core, nodes, edges, deg0, widths, cfg, linestyle)
+        _timing.mark("placement_cp_sat")
+        # ③b local polish (small graphs <=10 nodes): hill-climbing horizontal shifts on routing ground-truth total cost, explicitly
+        # feeding routing feasibility (press/clearance/crossings) back into the placement layer
+        if len(core) <= 10:
+            pos, _sc, _rt = _polish(core, edges, rows, pos, y,
+                                    widths, card_h, cfg)
+            # -- WS3 routing-quality rework (random dense graphs: check1 crossings>2 / check3 clearance<16): when a routing hard gate fails, the
+            #    layout bottleneck is not the router (the graph is planar but the placement pushes topological interleaving pairs to 3+, and greedy
+            #    routing can only dodge some of them) but the "row assignment + in-row order". Trigger a deterministic (row, order) reorder -> 24px
+            #    repack -> hard-gate polish, and pick the better of it and the original placement under the same evaluation caliber (never worse
+            #    than the baseline). Gated trigger: layouts whose hard gates already pass (the entire classic domain, existing passing cases) get
+            #    zero perturbation, output byte-for-byte unchanged.
+            _r0 = Router({v: (pos[v], y[v], widths[v], card_h) for v in nodes},
+                         edges, cfg.clearance, cfg.pitch)
+            _routes0 = _r0.route_all()
+            _pairs0 = _r0.final_crossing_pairs(_routes0)
+            _clrbad0 = sum(1 for _i in _routes0.values()
+                           if _i.get("min_clear") is not None
+                           and _i["min_clear"] < cfg.clearance - 1e-6)
+            _angbad0 = sum(1 for _i in _routes0.values()
+                           if min(_i.get("ang_a", ANCHOR_MIN_DEG),
+                                  _i.get("ang_b", ANCHOR_MIN_DEG)) < ANCHOR_MIN_DEG - 1e-9)
+            _pressbad0 = sum(1 for _i in _routes0.values() if _i.get("press", 0))
+            if _pairs0 > 2 or _clrbad0 or _angbad0 or _pressbad0:
+                # The router layer's second move: joint rerouting of crossing pairs (breaks the mutual-local-optimum deadlock). quality=True is what
+                # expands the stair candidate pool - gated path only; the normal path (including polish's _route_total) keeps the historical
+                # candidate pool, zero perturbation for passing cases.
+                _rq = Router({v: (pos[v], y[v], widths[v], card_h) for v in nodes},
+                             edges, cfg.clearance, cfg.pitch, quality=True)
+                _routesA = _rq.joint_reroute(dict(_routes0))
+                _pairsA = _rq.final_crossing_pairs(_routesA)
+                _clrbadA = sum(1 for _i in _routesA.values()
+                               if _i.get("min_clear") is not None
+                               and _i["min_clear"] < cfg.clearance - 1e-6)
+                _angbadA = sum(1 for _i in _routesA.values()
+                               if min(_i.get("ang_a", ANCHOR_MIN_DEG),
+                                      _i.get("ang_b", ANCHOR_MIN_DEG)) < ANCHOR_MIN_DEG - 1e-9)
+                _pressbadA = sum(1 for _i in _routesA.values() if _i.get("press", 0))
+                _gate0 = (_pairs0, _clrbad0, _angbad0, _pressbad0)
+                _best = (_gate0, None, None, None, _routes0)
+                if (_pairsA, _clrbadA, _angbadA, _pressbadA) < _best[0]:
+                    _best = ((_pairsA, _clrbadA, _angbadA, _pressbadA), pos, y, rows, _routesA)
+                # The layout layer's second move: deterministic (row, order) reorder -> 24px repack -> hard-gate polish
+                # -> routing -> joint reroute
+                _order2 = _reorder_rows(edges, rows)
+                _pos2 = _repack_x(_order2, widths, cfg)
+                _y2 = dict(y)
+                for _r, _vs in enumerate(_order2):
+                    for _v in _vs:
+                        _y2[_v] = cfg.top + _r * cfg.pitch
+                _pos2, _sc2, _rt2 = _polish(core, edges, _order2, _pos2,
+                                            _y2, widths, card_h, cfg,
+                                            hard_gates=True)
+                # ref-scrubbed: isolated nodes are not in rows (delivered on the top parking strip); the gated reorder reorders only core -
+                # parking-strip coordinates are carried back as-is, so the Router's all-node keys stay complete (legacy gap: on graphs
+                # with isolated nodes the gated path raised KeyError on first trigger)
+                for _v in deg0:
+                    _pos2.setdefault(_v, pos[_v])
+                _r2 = Router({v: (_pos2[v], _y2[v], widths[v], card_h)
+                              for v in nodes}, edges, cfg.clearance, cfg.pitch,
+                             quality=True)
+                _rt2 = _r2.route_all()
+                _rt2 = _r2.joint_reroute(dict(_rt2))
+                _pairs2 = _r2.final_crossing_pairs(_rt2)
+                _clrbad2 = sum(1 for _i in _rt2.values()
+                               if _i.get("min_clear") is not None
+                               and _i["min_clear"] < cfg.clearance - 1e-6)
+                _angbad2 = sum(1 for _i in _rt2.values()
+                               if min(_i.get("ang_a", ANCHOR_MIN_DEG),
+                                      _i.get("ang_b", ANCHOR_MIN_DEG)) < ANCHOR_MIN_DEG - 1e-9)
+                _pressbad2 = sum(1 for _i in _rt2.values() if _i.get("press", 0))
+                if (_pairs2, _clrbad2, _angbad2, _pressbad2) < _best[0]:
+                    _best = ((_pairs2, _clrbad2, _angbad2, _pressbad2),
+                             _pos2, _y2, _order2, _rt2)
+                if _best[1] is None:
+                    routes_final = _best[4]      # placement unchanged but the routes were swapped for better ones
+                elif _best[0] < _gate0:
+                    pos, y, rows = _best[1], _best[2], _best[3]
+                    routes_final = _best[4]
+        _timing.mark("polish_gated_reorder")
+
+    return (pos, y, rows, deg0, engine, pos_meta, constructed, mode_rules,
+            routes_final)
+
+
 def _card_metrics(graph, nodes, cfg: AutoConfig):
     """① box-boundary ground truth (layout side): real font metrics +
     conservative padding.  Returns (widths, card_h); card_h is the uniform
@@ -1233,299 +1531,16 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
     # the certificate can show WHY a placement mode was picked (review report
     # item 5: reduce the trigger-template black-box feel). Recording only — the
     # decision logic below is untouched, so non-hit paths stay byte-identical.
-    _mode_rules = []
     if manual is not None:
         pos, y, rows, from_meta = _manual_positions(nodes, widths, manual)
         deg0 = []
         engine, pos_meta = "manual", {}
         _timing.mark("manual_positions")
     else:
-        # ②'' layout aesthetics v2 (ref-scrubbed, jacky's 2026-11-05 direction for the whole graph): mode priority =
-        #  symmetric (shared-edge bowtie, the learning-flywheel family) -> bowtie-vertex (two loops sharing one node)
-        #  -> spine-wing (hub pair + wings) -> comb-bilateral (bilateral hubs, tier 2 via the salience rule)
-        #  -> column (long chains / few loops, main ring <=4) -> ring (loop-dominant small graphs, ref-scrubbed)
-        #  -> the existing layered path.
-        #  Every new mode carries a trial gate: silent fallback when the gate fails, and the fallback path is byte-for-byte unchanged.
-        def _rule_hit(name, tier, det_ok, plan, det_why, trial_why=None):
-            """Record one priority-chain rule evaluation (trace only)."""
-            entry = {"tier": tier, "rule": name,
-                     "triggered": plan is not None,
-                     "reason": (det_why or {}).get("reason")}
-            if det_ok and plan is None and trial_why is not None:
-                entry["trial_gate"] = "fail"
-                entry["reason"] = (entry["reason"] + " — " +
-                                   (trial_why or {}).get("reason", ""))
-            elif plan is not None:
-                entry["trial_gate"] = "pass"
-            else:
-                entry["trial_gate"] = None
-            _mode_rules.append(entry)
-            return plan
+        (pos, y, rows, deg0, engine, pos_meta, constructed,
+         _mode_rules, _routes_final) = _detect_mode(
+            graph, nodes, adj, core, edges, deg0, widths, card_h, linestyle, cfg)
 
-        sym_plan = None
-        bw_plan = None
-        sw_plan = None
-        comb_plan = None
-        column_plan = None
-        ring_plan = None
-        _why_sym, _why_bw, _why_sw = {}, {}, {}
-        _why_comb, _why_col, _why_ring = {}, {}, {}
-        _tw_sym, _tw_bw, _tw_sw = {}, {}, {}
-        _tw_comb, _tw_col, _tw_ring = {}, {}, {}
-        _chain_cap = len(nodes) <= 12
-        if not _chain_cap:
-            _cap_reason = (f"n={len(nodes)} > 12 — structural modes cap at "
-                           "12 nodes")
-            for _nm in ("symmetric (shared-edge bowtie)", "bowtie-vertex",
-                        "spine-wing", "column-chain", "comb-bilateral",
-                        "ring-cycle"):
-                _mode_rules.append({"tier": 0, "rule": _nm,
-                                    "triggered": False,
-                                    "reason": f"not evaluated: {_cap_reason}",
-                                    "trial_gate": None})
-        if _chain_cap:
-            from . import symlayout as _symlayout
-            _sym = _symlayout.detect_bowtie(graph, why=_why_sym)
-            if _sym is not None:
-                sym_plan = _sym_trial(_sym, nodes, widths, card_h, cfg, edges,
-                                      why=_tw_sym)
-            _rule_hit("symmetric (shared-edge bowtie)", 1, _sym is not None,
-                      sym_plan, _why_sym, _tw_sym)
-        # ref-scrubbed (aesthetics v3) bowtie-vertex (two loops sharing a single node): topologically mutually exclusive with the shared-edge bowtie
-        # (symmetric) and tied with it at the top tier; detection enumerates simple loops (the declared table mixes in 2-node pseudo-loops
-        # and misses derived loops, so it is unusable).
-        if sym_plan is None and _chain_cap:
-            from . import bowtielayout as _bowtielayout
-            _bw = _bowtielayout.detect_bowtie_vertex(graph, why=_why_bw)
-            if _bw is not None:
-                bw_plan = _bowtie_trial(_bw, nodes, widths, card_h, cfg, edges,
-                                        why=_tw_bw)
-            _rule_hit("bowtie-vertex", 1, _bw is not None, bw_plan,
-                      _why_bw, _tw_bw)
-        if bw_plan is None and sym_plan is None and _chain_cap:
-            from . import spinewinglayout as _spinewinglayout
-            _sw = _spinewinglayout.detect_spine_wing(graph, why=_why_sw)
-            if _sw is not None:
-                sw_plan = _spine_trial(_sw, nodes, widths, card_h, cfg, edges,
-                                       why=_tw_sw)
-            _rule_hit("spine-wing", 2, _sw is not None, sw_plan,
-                      _why_sw, _tw_sw)
-        if (bw_plan is None and sym_plan is None and sw_plan is None
-                and _chain_cap):
-            from . import ringlayout as _ringlayout
-            from . import columnlayout as _columnlayout
-            from . import comblayout as _comblayout
-            _ring_detect = _ringlayout.detect_ring(graph, why=_why_ring)
-            # column is detected only when ring would not take the pure-cycle/ratio branch (cover-triggered graphs with a main ring <=4 go
-            # to column; large rings with k>=5 still go to ring)
-            if _ring_detect is None or _ring_detect["trigger"] == "cover":
-                _col = _columnlayout.detect_column(graph, why=_why_col)
-                if _col is not None:
-                    column_plan = _column_trial(_col, nodes, widths, card_h,
-                                                cfg, edges, why=_tw_col)
-                _rule_hit("column-chain", 3, _col is not None, column_plan,
-                          _why_col, _tw_col)
-            else:
-                _mode_rules.append({
-                    "tier": 3, "rule": "column-chain", "triggered": False,
-                    "reason": ("not evaluated: ring detection would take the "
-                               f"{_ring_detect['trigger']} branch "
-                               "(pure-cycle/ratio graphs go to ring-cycle)"),
-                    "trial_gate": None})
-            # v0.7.7 comb-bilateral (K_{m,2} bilateral hubs) sits between
-            # column and ring (preempts ring: these graphs score a high
-            # non-bridge ratio with a 4-cycle "main ring" and historically
-            # misfired the ring ratio branch). Against column it applies a
-            # salience rule: the bilateral reading wins only when the source
-            # column is strictly longer than the best column spine (in the
-            # established column-chain families the spine weaves
-            # hub-source-hub-source and is at least as salient — zero drift).
-            _comb = _comblayout.detect_comb(graph, why=_why_comb)
-            if _comb is not None and _col is not None \
-                    and len(_comb["column"]) <= len(_col.get("spine") or ()):
-                _mode_rules.append({
-                    "tier": 2, "rule": "comb-bilateral", "triggered": False,
-                    "reason": ("detected, but not adopted: the comb source "
-                               "column is not strictly longer than the best "
-                               "column spine (salience rule — the column "
-                               "reading wins)"),
-                    "trial_gate": None})
-                _comb = None
-            if _comb is not None:
-                comb_plan = _comb_trial(_comb, nodes, widths, card_h, cfg, edges,
-                                        why=_tw_comb)
-                _rule_hit("comb-bilateral", 2, True, comb_plan,
-                          _why_comb, _tw_comb)
-            if column_plan is None and comb_plan is None and _ring_detect is not None:
-                ring_plan = _ring_trial(_ring_detect, nodes, widths, card_h,
-                                        cfg, edges, why=_tw_ring)
-                _rule_hit("ring-cycle", 4, True, ring_plan,
-                          _why_ring, _tw_ring)
-            elif _ring_detect is None:
-                _mode_rules.append({"tier": 4, "rule": "ring-cycle",
-                                    "triggered": False,
-                                    "reason": _why_ring.get("reason"),
-                                    "trial_gate": None})
-            elif column_plan is not None or comb_plan is not None:
-                _mode_rules.append({"tier": 4, "rule": "ring-cycle",
-                                    "triggered": False,
-                                    "reason": ("detected, but a higher-tier "
-                                               "plan was adopted — trial not "
-                                               "run"),
-                                    "trial_gate": None})
-        if not any(p is not None for p in (sym_plan, bw_plan, sw_plan,
-                                           comb_plan, column_plan,
-                                           ring_plan)):
-            _mode_rules.append({"tier": 5, "rule": "layered (existing path)",
-                                "triggered": True,
-                                "reason": ("fallback: no structural mode "
-                                           "triggered — layered layering + "
-                                           "placement (byte-stable default)"),
-                                "trial_gate": None})
-        _timing.mark("mode_detection_trials")
-        constructed = {}
-        if sym_plan is not None:
-            spos, sy, smeta, sconstructed = sym_plan["placed"]
-            pos, y = spos, sy
-            deg0 = list(sym_plan["deg0"])
-            rows = [[v for v in nodes if y[v] == yy]
-                    for yy in sorted({y[v] for v in nodes})]
-            engine = "sym-construct"
-            pos_meta = smeta
-            constructed = sconstructed
-        elif bw_plan is not None:
-            bpos, by, bmeta, bconstructed = bw_plan["placed"]
-            pos, y = bpos, by
-            deg0 = list(bw_plan["deg0"])
-            rows = [[v for v in nodes if y[v] == yy]
-                    for yy in sorted({y[v] for v in nodes})]
-            engine = "bowtie-construct"
-            pos_meta = bmeta
-            constructed = bconstructed
-        elif sw_plan is not None:
-            wpos, wy, wmeta, wconstructed = sw_plan["placed"]
-            pos, y = wpos, wy
-            deg0 = list(sw_plan["deg0"])
-            rows = [[v for v in nodes if y[v] == yy]
-                    for yy in sorted({y[v] for v in nodes})]
-            engine = "spine-construct"
-            pos_meta = wmeta
-            constructed = wconstructed
-        elif comb_plan is not None:
-            cpos, cy, cmeta = comb_plan["placed"]
-            pos, y = cpos, cy
-            deg0 = list(comb_plan["deg0"]) if "deg0" in comb_plan else \
-                [v for v in nodes if not adj[v]]
-            rows = [[v for v in nodes if y[v] == yy]
-                    for yy in sorted({y[v] for v in nodes})]
-            engine = "comb-construct"
-            pos_meta = cmeta
-            # v0.7.8: tier-1 fan lines ride the generic constructed-route
-            # injection channel (frozen out of coincide/midband/fan_spread,
-            # hard gates already rechecked by the trial)
-            constructed = comb_plan.get("constructed") or {}
-        elif column_plan is not None:
-            cpos, cy, cmeta, cconstructed = column_plan["placed"]
-            pos, y = cpos, cy
-            deg0 = list(column_plan["deg0"])
-            rows = [[v for v in nodes if y[v] == yy]
-                    for yy in sorted({y[v] for v in nodes})]
-            engine = "column-construct"
-            pos_meta = cmeta
-            constructed = cconstructed
-        elif ring_plan is not None:
-            rpos, ry, rmeta = ring_plan["placed"]
-            pos, y = rpos, ry
-            deg0 = list(ring_plan["deg0"])
-            rows = [[v for v in nodes if y[v] == yy]
-                    for yy in sorted({y[v] for v in nodes})]
-            engine = "ring-construct"
-            pos_meta = rmeta
-        else:
-            # ② layering + ③ placement (the layered default path)
-            pos, y, rows, engine, pos_meta = _layered_placement(
-                core, nodes, edges, deg0, widths, cfg, linestyle)
-            _timing.mark("placement_cp_sat")
-
-            # ③b local polish (small graphs <=10 nodes): hill-climbing horizontal shifts on routing ground-truth total cost, explicitly
-            # feeding routing feasibility (press/clearance/crossings) back into the placement layer
-            if len(core) <= 10:
-                pos, _sc, _rt = _polish(core, edges, rows, pos, y,
-                                        widths, card_h, cfg)
-                # -- WS3 routing-quality rework (random dense graphs: check1 crossings>2 / check3 clearance<16): when a routing hard gate fails, the
-                #    layout bottleneck is not the router (the graph is planar but the placement pushes topological interleaving pairs to 3+, and greedy
-                #    routing can only dodge some of them) but the "row assignment + in-row order". Trigger a deterministic (row, order) reorder -> 24px
-                #    repack -> hard-gate polish, and pick the better of it and the original placement under the same evaluation caliber (never worse
-                #    than the baseline). Gated trigger: layouts whose hard gates already pass (the entire classic domain, existing passing cases) get
-                #    zero perturbation, output byte-for-byte unchanged.
-                _r0 = Router({v: (pos[v], y[v], widths[v], card_h) for v in nodes},
-                             edges, cfg.clearance, cfg.pitch)
-                _routes0 = _r0.route_all()
-                _pairs0 = _r0.final_crossing_pairs(_routes0)
-                _clrbad0 = sum(1 for _i in _routes0.values()
-                               if _i.get("min_clear") is not None
-                               and _i["min_clear"] < cfg.clearance - 1e-6)
-                _angbad0 = sum(1 for _i in _routes0.values()
-                               if min(_i.get("ang_a", ANCHOR_MIN_DEG),
-                                      _i.get("ang_b", ANCHOR_MIN_DEG)) < ANCHOR_MIN_DEG - 1e-9)
-                _pressbad0 = sum(1 for _i in _routes0.values() if _i.get("press", 0))
-                if _pairs0 > 2 or _clrbad0 or _angbad0 or _pressbad0:
-                    # The router layer's second move: joint rerouting of crossing pairs (breaks the mutual-local-optimum deadlock). quality=True is what
-                    # expands the stair candidate pool - gated path only; the normal path (including polish's _route_total) keeps the historical
-                    # candidate pool, zero perturbation for passing cases.
-                    _rq = Router({v: (pos[v], y[v], widths[v], card_h) for v in nodes},
-                                 edges, cfg.clearance, cfg.pitch, quality=True)
-                    _routesA = _rq.joint_reroute(dict(_routes0))
-                    _pairsA = _rq.final_crossing_pairs(_routesA)
-                    _clrbadA = sum(1 for _i in _routesA.values()
-                                   if _i.get("min_clear") is not None
-                                   and _i["min_clear"] < cfg.clearance - 1e-6)
-                    _angbadA = sum(1 for _i in _routesA.values()
-                                   if min(_i.get("ang_a", ANCHOR_MIN_DEG),
-                                          _i.get("ang_b", ANCHOR_MIN_DEG)) < ANCHOR_MIN_DEG - 1e-9)
-                    _pressbadA = sum(1 for _i in _routesA.values() if _i.get("press", 0))
-                    _gate0 = (_pairs0, _clrbad0, _angbad0, _pressbad0)
-                    _best = (_gate0, None, None, None, _routes0)
-                    if (_pairsA, _clrbadA, _angbadA, _pressbadA) < _best[0]:
-                        _best = ((_pairsA, _clrbadA, _angbadA, _pressbadA), pos, y, rows, _routesA)
-                    # The layout layer's second move: deterministic (row, order) reorder -> 24px repack -> hard-gate polish
-                    # -> routing -> joint reroute
-                    _order2 = _reorder_rows(edges, rows)
-                    _pos2 = _repack_x(_order2, widths, cfg)
-                    _y2 = dict(y)
-                    for _r, _vs in enumerate(_order2):
-                        for _v in _vs:
-                            _y2[_v] = cfg.top + _r * cfg.pitch
-                    _pos2, _sc2, _rt2 = _polish(core, edges, _order2, _pos2,
-                                                _y2, widths, card_h, cfg,
-                                                hard_gates=True)
-                    # ref-scrubbed: isolated nodes are not in rows (delivered on the top parking strip); the gated reorder reorders only core -
-                    # parking-strip coordinates are carried back as-is, so the Router's all-node keys stay complete (legacy gap: on graphs
-                    # with isolated nodes the gated path raised KeyError on first trigger)
-                    for _v in deg0:
-                        _pos2.setdefault(_v, pos[_v])
-                    _r2 = Router({v: (_pos2[v], _y2[v], widths[v], card_h)
-                                  for v in nodes}, edges, cfg.clearance, cfg.pitch,
-                                 quality=True)
-                    _rt2 = _r2.route_all()
-                    _rt2 = _r2.joint_reroute(dict(_rt2))
-                    _pairs2 = _r2.final_crossing_pairs(_rt2)
-                    _clrbad2 = sum(1 for _i in _rt2.values()
-                                   if _i.get("min_clear") is not None
-                                   and _i["min_clear"] < cfg.clearance - 1e-6)
-                    _angbad2 = sum(1 for _i in _rt2.values()
-                                   if min(_i.get("ang_a", ANCHOR_MIN_DEG),
-                                          _i.get("ang_b", ANCHOR_MIN_DEG)) < ANCHOR_MIN_DEG - 1e-9)
-                    _pressbad2 = sum(1 for _i in _rt2.values() if _i.get("press", 0))
-                    if (_pairs2, _clrbad2, _angbad2, _pressbad2) < _best[0]:
-                        _best = ((_pairs2, _clrbad2, _angbad2, _pressbad2),
-                                 _pos2, _y2, _order2, _rt2)
-                    if _best[1] is None:
-                        _routes_final = _best[4]      # placement unchanged but the routes were swapped for better ones
-                    elif _best[0] < _gate0:
-                        pos, y, rows = _best[1], _best[2], _best[3]
-                        _routes_final = _best[4]
-            _timing.mark("polish_gated_reorder")
 
     # ④ routing (straight/arc first-class, boxes do not press lines) + WS3 theoretical caliber (final-route crossing pairs)
     nodes_px = {v: (pos[v], y[v], widths[v], card_h) for v in nodes}
