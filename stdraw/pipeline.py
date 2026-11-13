@@ -1,17 +1,18 @@
 # -*- coding: utf-8 -*-
-"""Unified-pipeline stages ①②③ (stdraw20 W4, DORMANT BUILD).
+"""Unified-pipeline stages ①②③④ (stdraw20 W4/W5, DORMANT BUILD).
 
 The v2.4 §4 large-graph stages, per the task-book caliber: exact
 CP-SAT decycling (Eades–Lin–Smyth heuristic fallback), height-capped
 layering (8 layers, relax to 9, then an honest report + longest-path
-fallback), and virtual-node + median-sweep ordering with an
-adjacent-layer CP-SAT crossing polish.
+fallback), virtual-node + median-sweep ordering with an adjacent-layer
+CP-SAT crossing polish, and the ④ x-assignment (Brandes–Köpf
+priority-method starting positions, 8px snap grid, CP-SAT refinement
+with a long-edge pressure term).
 
 NOT wired into the default auto path: the dormant-build caliber keeps
 the production bytes frozen until the W9 staged switchover (rulings
 doc).  Capability is proven by tests/test_pipeline_stages.py and by
-offline experiments; stage_123() is the stable entry W5's ④ will
-consume.
+offline experiments; stage_1234() is the full dormant placement stack.
 
 Determinism: CP-SAT num_workers=1 + seed 42 + deterministic-time
 budgets (house style, see _cpsat_positions); every fallback is a
@@ -21,9 +22,15 @@ deterministic heuristic with declaration-order tie-breaks.
 DET_BUDGET_DECYCLE = 5.0
 DET_BUDGET_LAYER = 5.0
 DET_BUDGET_ORDER = 5.0
+DET_BUDGET_X = 5.0
 DEFAULT_MAX_LAYERS = 8          # v2.4 §4: <= 8 layers
 RELAXED_MAX_LAYERS = 9          # infeasible at 8 -> widen once, then report
 SWEEP_ROUNDS = 4                # down/up median sweeps
+X_GRID = 8                      # house placement grid (layout_auto caliber)
+X_GAP = 16                      # house min card gap (clearance caliber)
+X_MARGIN = 60                   # left/right margin band
+LONG_EDGE_PRESSURE = True       # v2.4 ④: soft penalty pulling long-edge ends together
+ANCHOR_W = 0.1                   # weight keeping the solution near the BK start
 
 
 def _solver():
@@ -387,3 +394,152 @@ def stage_123(nodes, edges, max_layers=DEFAULT_MAX_LAYERS):
         "by_layer": by_layer,
         "crossings": pair_crossings(by_layer, varcs),
     }
+
+
+# ── ④ x-assignment: BK priority start + snap grid + CP-SAT refinement ──────
+
+def _sep_x(u, w, widths):
+    return int(round((widths.get(u, 0) + widths.get(w, 0)) / 2.0)) + X_GAP
+
+
+def _median_x(vals):
+    s = sorted(vals)
+    n = len(s)
+    return s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2.0
+
+
+def bk_start(by_layer, varcs, widths):
+    """Brandes–Köpf priority-method starting positions on the expanded
+    layered graph.  Two directional passes (down, then up): within a
+    layer, nodes with an already-placed alignment neighbor come first,
+    ordered by their median neighbor x (the BK priority rule); the rest
+    keep sweep order.  Greedy leftmost-feasible packing with exact
+    separations (virtual nodes are zero-width channels).  Deterministic;
+    returns {node_or_virtual: x}.
+
+    Caliber note (v1 dormant): the priority-method start plus the CP-SAT
+    refinement stands in for the full four-type BK alignment -- the
+    refinement re-derives the alignment-optimal x under the real
+    separation/grid constraints."""
+    down, up = _adj(varcs, {})
+    x = {}
+    for direction in ("down", "up"):
+        layers = sorted(by_layer) if direction == "down" else sorted(by_layer,
+                                                                     reverse=True)
+        for l in layers:
+            layer = list(by_layer[l])
+            nbr = up if direction == "down" else down
+            keyed = []
+            for v in layer:
+                ns = [u for u in nbr.get(v, []) if u in x]
+                if ns:
+                    keyed.append((0, _median_x([x[u] for u in ns]),
+                                  layer.index(v), v))
+                else:
+                    keyed.append((1, 0, layer.index(v), v))
+            keyed.sort()
+            prev_end = None
+            for _, med, _, v in keyed:
+                want = int(med) if med else X_MARGIN
+                lo = want if prev_end is None else max(want, prev_end)
+                x[v] = lo
+                nxt = layer[layer.index(v) + 1] if layer.index(v) + 1 < len(layer) else None
+                # separation against the physically-previous placed node
+                placed = [w for w in layer if w in x and w != v]
+                if placed:
+                    w = placed[-1]
+                    need = x[w] + _sep_x(w, v, widths)
+                    if x[v] < need:
+                        x[v] = need
+                prev_end = x[v]
+    return x
+
+
+def refine_x(by_layer, widths, start, real_spans, grid=X_GRID,
+             det_budget=DET_BUDGET_X):
+    """CP-SAT x-refinement on the snap grid: per-layer order fixed
+    (separation constraints), objective = span-weighted edge |dx| (the
+    v2.4 long-edge pressure: edges spanning k layers pull k times as
+    hard) + a small anchor term keeping the solution near the BK start.
+    Deterministic (workers=1/seed42/det budget).  Returns (x, status)."""
+    cp = _solver()
+    if cp is None:
+        return dict(start), "no-solver (BK start kept)"
+    max_x = int(max(list(start.values()) + [0])) + int(max(widths.values(), default=0)) \
+        + 2 * X_MARGIN
+    max_x = ((max_x + grid - 1) // grid) * grid
+    m = cp.CpModel()
+    xv = {v: m.NewIntVar(X_MARGIN, max_x - X_MARGIN, "x_%s" % v)
+          for l in by_layer for v in by_layer[l]}
+    for v in xv:
+        m.AddModuloEquality(0, xv[v], grid)
+    for l in sorted(by_layer):
+        layer = by_layer[l]
+        for i in range(len(layer) - 1):
+            u, w = layer[i], layer[i + 1]
+            m.Add(xv[w] - xv[u] >= _sep_x(u, w, widths))
+    terms = []
+    for (a, b, span) in real_spans:
+        d = m.NewIntVar(0, max_x, "")
+        m.AddAbsEquality(d, xv[a] - xv[b])
+        weight = span if LONG_EDGE_PRESSURE else 1
+        terms.append(weight * d)
+    for v, s0 in start.items():
+        if v in xv:
+            d = m.NewIntVar(0, max_x, "")
+            m.AddAbsEquality(d, xv[v] - int(round(s0)))
+            terms.append(ANCHOR_W * d)
+    m.Minimize(sum(terms))
+    solver = cp.CpSolver()
+    solver.parameters.num_workers = 1
+    solver.parameters.random_seed = 42
+    solver.parameters.max_deterministic_time = det_budget
+    st = solver.Solve(m)
+    if st in (cp.OPTIMAL, cp.FEASIBLE):
+        return {v: int(solver.Value(xv[v])) for v in xv}, \
+            ("optimal" if st == cp.OPTIMAL else "feasible")
+    return dict(start), "no-solution (BK start kept)"
+
+
+def _snap_positions(by_layer, widths, start, grid=X_GRID):
+    """Grid-snap the BK start layer by layer; repair overlaps by pushing
+    right in grid steps (order preserved)."""
+    x = {}
+    for l in sorted(by_layer):
+        prev = None
+        for v in by_layer[l]:
+            want = int(start.get(v, X_MARGIN))
+            want = (want // grid) * grid
+            if prev is not None:
+                need = x[prev] + _sep_x(prev, v, widths)
+                need = ((need + grid - 1) // grid) * grid
+                if want < need:
+                    want = need
+            x[v] = want
+            prev = v
+    return x
+
+
+def assign_x(nodes, edges, widths, max_layers=DEFAULT_MAX_LAYERS):
+    """④ on top of stage_123: BK priority start (on the virtual-expanded
+    orders) -> grid snap -> CP-SAT refinement with the long-edge
+    pressure.  Returns the stage_123 dict extended with x (real nodes
+    only in 'x'; the expanded channel positions ride on by_layer),
+    x_report, and diagnostic totals."""
+    res = stage_123(nodes, edges, max_layers)
+    _, varcs, real_of = _expand_virtual(res["dag"], res["layer"])
+    start = bk_start(res["by_layer"], varcs, widths)
+    start = _snap_positions(res["by_layer"], widths, start)
+    real_spans = []
+    for i, (a, b) in enumerate(edges):
+        la, lb = res["layer"].get(a), res["layer"].get(b)
+        if la is None or lb is None:
+            continue
+        real_spans.append((a, b, max(1, abs(lb - la))))
+    x, status = refine_x(res["by_layer"], widths, start, real_spans)
+    res["x"] = {v: x[v] for v in nodes}
+    res["x_report"] = {"method": "BK priority start + %dpx grid + CP-SAT (%s)"
+                       % (X_GRID, status),
+                       "virtual_x": {v: x[v] for v in x
+                                     if str(v).startswith("__v")}}
+    return res
