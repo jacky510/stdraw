@@ -30,7 +30,9 @@ from stdraw.dsl import parse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORPUS = os.path.join(ROOT, "benchmarks", "corpus", "real")
-W2 = "C:/Users/jacky/Projects/stdraw20/w0/w2-measure"
+# W2 measurement fixtures live OUTSIDE the repo tree (the stdraw20
+# workspace scratch); skip the parity probe when they are absent.
+W2 = os.path.abspath(os.path.join(ROOT, "..", "..", "w0", "w2-measure"))
 
 
 def _graph(rel):
