@@ -1652,14 +1652,6 @@ def _route_edges(graph, nodes, edges, pos, y, widths, card_h, engine,
 
     router = Router(nodes_px, edges, cfg.clearance, cfg.pitch, presets=er_presets)
     routes = router.route_all()
-    # manual mode: snapshot the engine's own delivery BEFORE the user-style /
-    # user-anchor injection below replaces routes.  Injected routes that breach
-    # a hard gate (box press / clearance / mutual-pair separation) fall back to
-    # this snapshot deterministically (see _manual_gate_fallback); gate-clean
-    # user styles are honored untouched, so benign manual layouts stay
-    # byte-for-byte identical.
-    _manual_base = ({i: _clone_route(r) for i, r in routes.items()}
-                    if manual is not None else None)
     if er_presets is not None:
         # spec §5 step 7: bounded deterministic local re-enumeration for
         # edges still involved in crossings (<= 3 rounds; each round's
@@ -2217,6 +2209,17 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
         graph, nodes, edges, pos, y, widths, card_h, engine,
         constructed, _routes_final, manual, cfg)
     _timing.mark("route_final")
+    # manual mode: snapshot the engine's own delivery BEFORE the user-style /
+    # user-anchor injections below replace routes.  Injected routes that
+    # breach a hard gate (box press / clearance / mutual-pair separation)
+    # fall back to this snapshot deterministically (see
+    # _manual_gate_fallback); gate-clean user styles are honored untouched,
+    # so benign manual layouts stay byte-for-byte identical.  (Placement
+    # note: upstream snapshots right after route_all; on the manual path no
+    # re-enumeration/probe rewrite happens in between, so this position is
+    # semantically identical.)
+    _manual_base = ({i: _clone_route(r) for i, r in routes.items()}
+                    if manual is not None else None)
     # ref-scrubbed constructed-route injection (column closed arcs / bowtie mirror-symmetry arcs): these edges skip the candidate pool and are
     # delivered with the constructed geometry (the trial gate has already rechecked the hard gates); the injection must happen before
     # final_crossing_pairs so the dual crossing accounting (check11) includes the constructed routes.
