@@ -641,3 +641,93 @@ def assign_anchors_45(nodes, edges, x, y, widths, card_h, graph,
         return xx, None, er_report
     er_report.setdefault("feedback", None)
     return xx, None, er_report
+
+
+# ── ⑥ polish localization (W7, dormant) ────────────────────────────────────
+
+def polish_local(nodes, edges, rows, x, y, widths, card_h,
+                 clearance=16.0, pitch=80, rounds=2):
+    """⑥ polish localization (dormant, W7): hill-climb ONLY the endpoint
+    nodes of edges whose delivered route breaches a hard gate, scored on
+    the AFFECTED edge subset with the incumbent _route_total caliber;
+    then ONE final full-graph recompute -- a worsened full score rolls
+    the whole polish back (the v2.3 rollback rule; only deterministic
+    steps participate).
+
+    Returns (x, before_full, after_full, moved_nodes) -- x is the
+    post-polish dict or the rolled-back original.
+    """
+    from .layout_auto import AutoConfig, _route_total
+    from .routing import Router
+
+    cfg = AutoConfig()
+    row_of = {v: r for r, vs in enumerate(rows) for v in vs}
+
+    def npx(xx):
+        return {v: (xx[v], y[v], widths[v], card_h) for v in nodes}
+
+    def affected_edges():
+        router = Router(npx(x), edges, clearance, pitch)
+        routes = router.route_all()
+        from .routing import ANCHOR_MIN_DEG
+        bad = set()
+        for i, r in routes.items():
+            if r.get("press", 0) or \
+               (r.get("min_clear") is not None
+                    and r["min_clear"] < clearance - 1e-6) or \
+               min(r.get("ang_a", ANCHOR_MIN_DEG),
+                   r.get("ang_b", ANCHOR_MIN_DEG)) < ANCHOR_MIN_DEG - 1e-9:
+                bad.add(i)
+        if router.final_crossing_pairs(routes) > 2:
+            # crossing budget blown: the pairs' member edges are affected
+            items = sorted(routes.items())
+            for a in range(len(items)):
+                ia, info_a = items[a]
+                for b in range(a + 1, len(items)):
+                    ib, info_b = items[b]
+                    ea, eb = edges[ia], edges[ib]
+                    if ea[0] in eb or ea[1] in eb:
+                        continue
+                    if router._poly_cross(info_a["points"],
+                                          info_b["points"]):
+                        bad.add(ia)
+                        bad.add(ib)
+        return sorted(bad)
+
+    bad = affected_edges()
+    before_full, _rt, _info = _route_total(npx(x), edges, cfg)
+    if not bad:
+        return dict(x), before_full, before_full, []
+
+    subset = [edges[i] for i in bad]
+    moved_ok = {v for i in bad for v in edges[i]}
+
+    def local_score(xx):
+        sc, _r, _i = _route_total(npx(xx), subset, cfg)
+        return sc
+
+    best = dict(x)
+    best_sc = local_score(best)
+    for _ in range(rounds):
+        improved = False
+        for v in sorted(moved_ok):
+            row = [u for u in rows[row_of[v]] if u != v]
+            for dx in (24, -24, 48, -48, 72, -72):
+                nx = best[v] + dx
+                if any(abs(nx - best[u]) <
+                       (widths[v] + widths[u]) / 2 + cfg.min_gap
+                       for u in row):
+                    continue
+                cand = dict(best)
+                cand[v] = nx
+                sc = local_score(cand)
+                if sc < best_sc - 1e-6:
+                    best, best_sc = cand, sc
+                    improved = True
+        if not improved:
+            break
+    # terminal full-graph recompute + rollback rule
+    after_full, _rt2, _info2 = _route_total(npx(best), edges, cfg)
+    if after_full > before_full - 1e-6:
+        return dict(x), before_full, before_full, []
+    return best, before_full, after_full, sorted(moved_ok)
