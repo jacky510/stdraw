@@ -543,3 +543,101 @@ def assign_x(nodes, edges, widths, max_layers=DEFAULT_MAX_LAYERS):
                        "virtual_x": {v: x[v] for v in x
                                      if str(v).startswith("__v")}}
     return res
+
+
+# ── ④.5 anchor decision on the preset layer + one feedback round (W6) ──────
+
+DENSITY_SNAP_THRESHOLD = None   # v2.4 §3.2 parametrized successor; None = the
+#                                 T5 caliber (snap with degradation-revert at
+#                                 every density) -- a numeric value would gate
+#                                 the snap by E/N, which T5 superseded
+
+
+def _breach_tuple(router, routes, clearance):
+    """Hard-gate breach tuple for a delivered route set (the _er_gate_tuple
+    caliber, Dormant W6): (any press, any clearance miss, any angle miss,
+    crossings over budget, then raw counts -- lexicographic)."""
+    from .routing import ANCHOR_MIN_DEG
+    prs = router.final_crossing_pairs(routes)
+    clrbad = sum(1 for r in routes.values()
+                 if r.get("min_clear") is not None
+                 and r["min_clear"] < clearance - 1e-6)
+    angbad = sum(1 for r in routes.values()
+                 if min(r.get("ang_a", ANCHOR_MIN_DEG),
+                        r.get("ang_b", ANCHOR_MIN_DEG)) < ANCHOR_MIN_DEG - 1e-9)
+    pressbad = sum(1 for r in routes.values() if r.get("press", 0))
+    return (pressbad > 0, clrbad > 0, angbad > 0, prs > 2,
+            pressbad, clrbad, angbad, prs)
+
+
+def assign_anchors_45(nodes, edges, x, y, widths, card_h, graph,
+                      clearance=16.0, pitch=80, feedback_rounds=1):
+    """④.5 (dormant, W6/K2): after ④ fixes the coordinates, the anchor
+    decision goes through the edgerules preset layer -- judged by the SAME
+    delivery machinery as the incumbent auto path (_plan_routes: candidate
+    pool on preset endpoints, bounded re-enumeration, graph-level legacy
+    probe), so the dormant verdict is flip-in-ready for W9.
+
+    A lost preset decision (rule-0 drops / graph-level exemption) feeds
+    ONE feedback round back into ④ (extra separation pressure between the
+    endpoint boxes of breaching edges, re-solve, re-verdict); still lost
+    -> the honest legacy pool (presets None, exempt recorded).
+
+    Returns (x, presets, report) -- x may be the feedback-refined dict.
+    """
+    from .layout_auto import AutoConfig, _plan_routes
+
+    cfg = AutoConfig()
+
+    def _verdict(xx):
+        _npx, _router, _routes, _kinds, er_presets, er_report = _plan_routes(
+            graph, nodes, edges, xx, y, widths, card_h, "cp-sat",
+            {}, None, None, cfg)
+        return er_presets, er_report
+
+    def _lost_by_geometry(report):
+        return bool(report.get("exempt")) or any(
+            v.get("rule") == 0 for v in report.get("violations", ()))
+
+    xx = dict(x)
+    er_presets, er_report = _verdict(xx)
+    if er_presets is not None:
+        er_report["feedback"] = None
+        return xx, er_presets, er_report
+    if _lost_by_geometry(er_report):
+        for _ in range(max(0, feedback_rounds)):
+            er_report["feedback_round"] = 1
+            # feedback into ④: widen the endpoint boxes of edges that
+            # dropped or breached, re-solve x on the same rows, re-verdict
+            involved = set()
+            for v in er_report.get("violations", ()):
+                e = v.get("edge", "")
+                if "->" in e:
+                    a, b = e.split("->", 1)
+                    involved.add(a)
+                    involved.add(b)
+            if not involved:
+                break
+            rows = {}
+            for v in nodes:
+                rows.setdefault(y[v], []).append(v)
+            by_row = {l: sorted(vs, key=lambda v: xx[v])
+                      for l, vs in sorted(rows.items())}
+            widened = dict(widths)
+            for v in involved:
+                if v in widened:
+                    widened[v] = widths[v] + 2 * int(clearance)
+            spans = [(a, b, max(1, abs(y[b] - y[a]))) for a, b in edges]
+            ref, _st = refine_x(by_row, widened, xx, spans)
+            xx = {v: ref.get(v, xx[v]) for v in nodes}
+            er_presets, er_report2 = _verdict(xx)
+            er_report2["feedback_round"] = 1
+            if er_presets is not None:
+                er_report2["feedback"] = "resolved"
+                return xx, er_presets, er_report2
+            er_report = er_report2
+        er_report.setdefault("feedback", "unresolved -> legacy pool")
+        er_report["exempt"] = True
+        return xx, None, er_report
+    er_report.setdefault("feedback", None)
+    return xx, None, er_report

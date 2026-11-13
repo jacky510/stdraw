@@ -1572,6 +1572,16 @@ def _layered_placement(core, nodes, edges, deg0, widths, cfg: AutoConfig,
 
 
 def _route_edges(graph, nodes, edges, pos, y, widths, card_h, engine,
+                 constructed, routes_final, manual, cfg: AutoConfig):
+    """Thin delegator (W6): the ④ routing stage body lives in _plan_routes
+    so the dormant pipeline layer can reuse the SAME delivery machinery
+    (candidate pool on preset endpoints + bounded re-enumeration + the
+    graph-level legacy probe) without duplication."""
+    return _plan_routes(graph, nodes, edges, pos, y, widths, card_h, engine,
+                        constructed, routes_final, manual, cfg)
+
+
+def _plan_routes(graph, nodes, edges, pos, y, widths, card_h, engine,
                   constructed, routes_final, manual, cfg: AutoConfig):
     """④ routing: candidate-pool planning + the edge placement rules v1
     wiring (assign/validate, bounded re-enumeration, the graph-level
