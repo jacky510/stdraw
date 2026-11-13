@@ -844,22 +844,20 @@ def main():
             ortho_out = os.path.join(tmp, "L-ortho-d0-scan")
             r_o = run_cli("examples/limits-to-growth.cld", ortho_out,
                           ("--recipe", "ortho", "--skip-3d"))
-            if r_o.returncode != 0:
+            # stdraw20 caliber: the ortho recipe is RETIRED outright (a
+            # stronger guarantee than the upstream D0 delivery ban -- the
+            # banned artifact cannot even be produced), so the control
+            # render must be REFUSED at the argument layer.
+            if r_o.returncode == 0:
+                failures.append("D0 gate: --recipe ortho unexpectedly "
+                                "succeeded (retirement broken)")
+            elif "invalid choice" not in (r_o.stderr or ""):
                 failures.append(f"D0 gate: ortho control render exit "
-                                f"{r_o.returncode}\n{r_o.stderr[-300:]}")
+                                f"{r_o.returncode} without the retirement "
+                                f"refusal\n{r_o.stderr[-300:]}")
             else:
-                r_s = subprocess.run(
-                    [sys.executable, scan, "--dir", ortho_out],
-                    capture_output=True, text=True, encoding="utf-8",
-                    errors="replace")
-                if r_s.returncode != 1:
-                    failures.append(
-                        "D0 gate: scanner must FLAG a fresh ortho output "
-                        f"dir (exit {r_s.returncode}, expected 1)\n"
-                        + r_s.stdout + r_s.stderr)
-                else:
-                    print("OK  D0 gate: fresh ortho output dir correctly "
-                          "flagged as non-deliverable (exit 1)")
+                print("OK  D0 gate: --recipe ortho refused at the CLI "
+                      "(retired; the banned artifact cannot be produced)")
 
         mark("L: D0 no-ortho-delivery gate (2 scans + 1 ortho render)")
         mark("END")
