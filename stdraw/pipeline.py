@@ -731,3 +731,105 @@ def polish_local(nodes, edges, rows, x, y, widths, card_h,
     if after_full > before_full - 1e-6:
         return dict(x), before_full, before_full, []
     return best, before_full, after_full, sorted(moved_ok)
+
+
+# ── ⑥.5 per-edge gate repair: inflation ladder + preset pool (W8) ──────────
+
+GATE_REPAIR_LADDER = (16.0, 20.0, 24.0)   # v2.4 §4.3 / K3: per-edge retry rungs
+
+
+def _std_anchor_xy(cx, cy, hw, hh, px, py):
+    from .anchors import nearest_anchor
+    _aid, ax, ay = nearest_anchor(cx, cy, hw, hh, px, py)
+    return [ax, ay]
+
+
+def gate_repair(nodes_px, edges, routes, graph, clearance=16.0,
+                ladder=GATE_REPAIR_LADDER):
+    """⑥.5 (dormant, W8/K3): per-edge repair for residual hard-gate
+    breaches after the repair chain.  For each breaching edge, retry its
+    route over the inflation ladder (clearance rungs 16 -> 20 -> 24px)
+    with candidates from the preset pool geometry (rule anchors + a
+    visibility detour at the rung clearance).  An accepted repair is
+    frozen as a waypoints-kind route whose ENDPOINTS sit on the standard
+    16-anchor set with only the MIDDLE fold points frozen (the waypoints
+    pin-the-channel idea is dead: waypoint endpoints outside the anchor
+    set would fail anchors_standard).  Two rungs without success give
+    the edge up honestly (repair ledger records the reason).  The
+    terminal full recompute compares against the pre-repair score and
+    rolls the whole repair back (including unfreezing) when worse.
+
+    Returns (routes, ledger) -- routes is the repaired (or rolled-back)
+    dict; ledger: {"repaired": [...], "given_up": [...], "rolled_back":
+    bool}.
+    """
+    import math as _m
+    from . import visibility as _vis
+
+    def boxes_except(a, b):
+        return [(cx, cy, hw, hh) for v, (cx, cy, w, h)
+                in nodes_px.items() if v not in (a, b)
+                for hw, hh in ((w / 2.0, h / 2.0),)]
+
+    def breaching():
+        out = []
+        for i, r in routes.items():
+            if r.get("press", 0) or (r.get("min_clear") is not None
+                                     and r["min_clear"] < clearance - 1e-6):
+                out.append(i)
+        return out
+
+    ledger = {"repaired": [], "given_up": [], "rolled_back": False}
+    pre = {i: dict(r) for i, r in routes.items()}
+    bad = breaching()
+    if not bad:
+        return routes, ledger
+    for i in bad:
+        a, b = edges[i]
+        A, B = nodes_px[a], nodes_px[b]
+        pts = routes[i]["points"]
+        pa = _std_anchor_xy(A[0], A[1], A[2] / 2.0, A[3] / 2.0,
+                            pts[0][0], pts[0][1])
+        pb = _std_anchor_xy(B[0], B[1], B[2] / 2.0, B[3] / 2.0,
+                            pts[-1][0], pts[-1][1])
+        rects = boxes_except(a, b)
+        fixed = None
+        for rung in ladder:
+            detour = _vis.plan_route(pa, pb, rects, rung + 2.0)
+            if detour and detour.get("corner_pts"):
+                mid = detour["corner_pts"][1:-1]
+                cand = [list(pa)] + [[float(px), float(py)]
+                                     for px, py in mid] + [list(pb)]
+                # endpoints on the standard anchor set by construction;
+                # the middle fold points are the frozen part (K3)
+                routes[i] = {"kind": "waypoints", "points": cand,
+                             "press": 0, "min_clear": None, "cross": 0,
+                             "cross_edges": 0, "ang_a": 0.0, "ang_b": 0.0,
+                             "gate_repair": {"rung": rung,
+                                             "via": len(cand) - 2}}
+                fixed = rung
+                break
+        if fixed is not None:
+            ledger["repaired"].append({"edge": "%s->%s" % (a, b),
+                                       "rung": fixed})
+        else:
+            routes[i] = pre[i]
+            ledger["given_up"].append({"edge": "%s->%s" % (a, b),
+                                       "reason": "no detour on any ladder "
+                                                 "rung"})
+    # terminal full recompute + rollback (incl. unfreeze): the v2.3/v2.4
+    # rule verbatim -- recompute the certificate-grade picture once on the
+    # delivered geometry and roll the whole repair back when it worsened
+    # (more crossings or any gate pass -> fail).
+    from .routing import Router
+    router = Router(nodes_px, edges, clearance, 80)
+    def _picture(rts):
+        return (_breach_tuple(router, rts, clearance), )
+    worse = _picture(routes)[0] > _picture(pre)[0]
+    if worse and ledger["repaired"]:
+        ledger["rolled_back"] = True
+        ledger["repaired"], ledger["given_up"] = [], [
+            {"edge": e["edge"], "reason": "terminal recompute worse -- "
+             "rolled back"} for e in ledger["repaired"]]
+        return pre, ledger
+    return routes, ledger
