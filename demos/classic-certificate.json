@@ -335,8 +335,8 @@
  },
  "interactive": "yes",
  "drag_layer": "yes",
- "caliber": "v2-hardgates",
- "grade_semantics": "v2-hardgates caliber: best = 0 line crossings AND all placement-specific hard gates AND anchors_standard AND visual_crossings_zero AND dual crossing accounting; else uncertified (honest no-grade). Soft targets (crossings <= 2, row alignment) are layout objective-function report items, NOT certificate gates. Tokens: best | uncertified (2D certificate field); the 3d tier in the docs describes the 3D delivery path. second was removed in v0.7.15+ (logically unreachable). Single source: docs/grading-contract.md",
+ "caliber": "v2-hardgates+graded",
+ "grade_semantics": "v2-hardgates+graded caliber (schema_version 2): best = 0 line crossings AND all placement-specific hard gates AND anchors_standard AND visual_crossings_zero AND dual crossing accounting. Inside the graded window (joint_threshold < n <= 20, threshold recorded on the certificate) two honest intermediate grades open on hard_ok_core (the geometric gates without the visual-crossing veto): certified_b = core + dual accounting + fan visual X == 0 + visual crossings <= 2 (coordinates recorded for review, heuristic result); c = core + dual accounting. Outside the window only best | uncertified. Soft targets (crossings <= 2 below the window, row alignment) are layout objective report items, NOT certificate gates. second was removed in v0.7.15+ and its v1 branch retired with the ortho recipe. Single source: docs/grading-contract.md",
  "blocking_gates": [],
  "deliverable": true
 }
