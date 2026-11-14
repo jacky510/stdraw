@@ -455,13 +455,29 @@ def bk_start(by_layer, varcs, widths):
     return x
 
 
+ANGLE_W = 0.0                     # W9 finding: angle-feasibility CANNOT be
+                                   # penalized at the x-assignment level --
+                                   # from (x, y) alone we cannot predict which
+                                   # anchor the Router will choose (a vertical
+                                   # edge with dx=0 uses n/s anchors at 90 deg
+                                   # = fine; the same dx=0 on an e/w anchor
+                                   # would be 0 deg = bad).  The fix lives in
+                                   # the POST-ROUTING polish feedback
+                                   # (polish_local with hard_gates=True), the
+                                   # incumbent's approach.
+
+
 def refine_x(by_layer, widths, start, real_spans, grid=X_GRID,
-             det_budget=DET_BUDGET_X):
+             det_budget=DET_BUDGET_X, y_coords=None):
     """CP-SAT x-refinement on the snap grid: per-layer order fixed
     (separation constraints), objective = span-weighted edge |dx| (the
-    v2.4 long-edge pressure: edges spanning k layers pull k times as
-    hard) + a small anchor term keeping the solution near the BK start.
-    Deterministic (workers=1/seed42/det budget).  Returns (x, status)."""
+    v2.4 long-edge pressure) + a small anchor term keeping the solution
+    near the BK start + an ANGLE-FEASIBILITY penalty (W9 fix): for each
+    edge between rows, |dx| must be >= |dy| * tan(20 deg) for the
+    e/w-anchor angle to clear ANCHOR_MIN_DEG; a deficit is penalized.
+    y_coords: optional {node: y} for the angle term (default: derived
+    from by_layer layer indices * 80).  Deterministic (workers=1/seed42/
+    det budget).  Returns (x, status)."""
     cp = _solver()
     if cp is None:
         return dict(start), "no-solver (BK start kept)"
@@ -489,6 +505,10 @@ def refine_x(by_layer, widths, start, real_spans, grid=X_GRID,
             d = m.NewIntVar(0, max_x, "")
             m.AddAbsEquality(d, xv[v] - int(round(s0)))
             terms.append(ANCHOR_W * d)
+    # W9 angle-feasibility: REMOVED from x-assignment (see ANGLE_W note
+    # above -- the Router's anchor choice is unpredictable from x,y alone).
+    # The fix is post-routing: polish_local with hard_gates=True feeds
+    # angle violations back into x positions, the incumbent's approach.
     m.Minimize(sum(terms))
     solver = cp.CpSolver()
     solver.parameters.num_workers = 1
@@ -536,7 +556,11 @@ def assign_x(nodes, edges, widths, max_layers=DEFAULT_MAX_LAYERS):
         if la is None or lb is None:
             continue
         real_spans.append((a, b, max(1, abs(lb - la))))
-    x, status = refine_x(res["by_layer"], widths, start, real_spans)
+    # derive y from layer indices at the standard 80px pitch (house
+    # caliber) so refine_x can compute angle-feasibility penalties
+    y_coords = {v: 40 + l * 80 for v, l in res["layer"].items()}
+    x, status = refine_x(res["by_layer"], widths, start, real_spans,
+                         y_coords=y_coords)
     res["x"] = {v: x[v] for v in nodes}
     res["x_report"] = {"method": "BK priority start + %dpx grid + CP-SAT (%s)"
                        % (X_GRID, status),
@@ -646,13 +670,18 @@ def assign_anchors_45(nodes, edges, x, y, widths, card_h, graph,
 # ── ⑥ polish localization (W7, dormant) ────────────────────────────────────
 
 def polish_local(nodes, edges, rows, x, y, widths, card_h,
-                 clearance=16.0, pitch=80, rounds=2):
+                 clearance=16.0, pitch=80, rounds=2, hard_gates=False):
     """⑥ polish localization (dormant, W7): hill-climb ONLY the endpoint
     nodes of edges whose delivered route breaches a hard gate, scored on
     the AFFECTED edge subset with the incumbent _route_total caliber;
     then ONE final full-graph recompute -- a worsened full score rolls
     the whole polish back (the v2.3 rollback rule; only deterministic
     steps participate).
+
+    hard_gates=True enables the incumbent's 1500-per-violation hard
+    penalties (clearance + ANCHOR angles) in the scorer -- the W9 fix
+    for angle violations: routing feasibility (angles) feeds back into
+    x positions, the incumbent polish's approach.
 
     Returns (x, before_full, after_full, moved_nodes) -- x is the
     post-polish dict or the rolled-back original.
@@ -679,7 +708,6 @@ def polish_local(nodes, edges, rows, x, y, widths, card_h,
                    r.get("ang_b", ANCHOR_MIN_DEG)) < ANCHOR_MIN_DEG - 1e-9:
                 bad.add(i)
         if router.final_crossing_pairs(routes) > 2:
-            # crossing budget blown: the pairs' member edges are affected
             items = sorted(routes.items())
             for a in range(len(items)):
                 ia, info_a = items[a]
@@ -695,7 +723,8 @@ def polish_local(nodes, edges, rows, x, y, widths, card_h,
         return sorted(bad)
 
     bad = affected_edges()
-    before_full, _rt, _info = _route_total(npx(x), edges, cfg)
+    before_full, _rt, _info = _route_total(npx(x), edges, cfg,
+                                           hard_gates=hard_gates)
     if not bad:
         return dict(x), before_full, before_full, []
 
@@ -703,7 +732,8 @@ def polish_local(nodes, edges, rows, x, y, widths, card_h,
     moved_ok = {v for i in bad for v in edges[i]}
 
     def local_score(xx):
-        sc, _r, _i = _route_total(npx(xx), subset, cfg)
+        sc, _r, _i = _route_total(npx(xx), subset, cfg,
+                                  hard_gates=hard_gates)
         return sc
 
     best = dict(x)

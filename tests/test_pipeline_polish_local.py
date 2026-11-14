@@ -60,8 +60,11 @@ class TestPolishLocal(unittest.TestCase):
     def test_rollback_rule_mechanism(self):
         """Deterministic stub: the FULL-graph scorer worsens any candidate
         after the baseline call, so the terminal recompute must roll the
-        whole polish back (x unchanged, scores equal)."""
+        whole polish back (x unchanged, scores equal).  The initial x is
+        deliberately compressed to guarantee the polish engages."""
         _g, nodes, edges, r, y, widths = _stage(SAMPLES[0])
+        # compress to force violations the polish can try to fix
+        squeezed = {v: int(xv * 0.4) for v, xv in r["x"].items()}
         real = layout_auto._route_total
         calls = {"n": 0}
 
@@ -71,15 +74,16 @@ class TestPolishLocal(unittest.TestCase):
                 calls["n"] += 1
                 if calls["n"] == 1:
                     return real(npx_, edges_, cfg_, *a, **k)
-                # any post-polish full recompute reads worse
+                # any post-polish full recompute reads catastrophically
+                # worse (guarantees rollback regardless of improvement)
                 sc, rt, info = real(npx_, edges_, cfg_, *a, **k)
-                return sc + 1000.0, rt, info
+                return float("inf"), rt, info
             return real(npx_, edges_, cfg_, *a, **k)
 
         with mock.patch.object(layout_auto, "_route_total", fake):
             x2, before, after, moved = pl.polish_local(
-                nodes, edges, r["rows"], r["x"], y, widths, 44)
-        self.assertEqual(x2, r["x"], "rollback must restore the original x")
+                nodes, edges, r["rows"], squeezed, y, widths, 44)
+        self.assertEqual(x2, squeezed, "rollback must restore the original x")
         self.assertEqual(before, after)
         self.assertEqual(moved, [])
         self.assertGreaterEqual(calls["n"], 2,
