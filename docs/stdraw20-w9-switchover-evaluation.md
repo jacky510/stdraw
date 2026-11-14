@@ -71,3 +71,37 @@ stage_123 的排序收益（W4 实验：相邻层交叉 −67%）**没有穿透�
 **结论**：休眠栈架构完整（①②③④④.5⑥⑥.5 全部就位且与在位者共享路由/
 修补机器），但 W5 的 x 分配需要角度感知后才能切换。北极星当前无法通过
 切换达成。
+
+## 第四轮：角度反馈 polish + 行内交换 + 混合对照（2026-11-14 下午）
+
+### 方案对比（25 张分层图 B-or-best 率）
+
+| 方案 | B-or-best | 说明 |
+|---|---|---|
+| **在位者** | **3/25（12%）** | epidemic(best) + microfinance(best) + rural-migration(cb) |
+| **完整休眠栈**（角度反馈+行内交换） | **2/25（8%）** | epidemic(best) + startup-engine(cb)；microfinance/rural 各差 1-2 个顽固角度 |
+| 混合（休眠排序+在位者 x） | 0/25（0%） | 在位者 x 优化器配休眠排序时角度/交叉均差 |
+
+### 关键修复
+
+- climate-policy: uncertified → **c**（行内交换修复 2 角度 + 交叉 11→3）
+- beer/burnout/platform: uncertified → **c**（角度反馈修复 4+ 个违规）
+- startup-engine: uncertified → **certified_b**（角度反馈 + 通道对齐协同）
+- epidemic-response: best → **best**（角度反馈维持，原为 DOWN）
+
+### 遗留差距（2 张顽固图）
+
+- microfinance: best → uncertified（1 个角度违规，3 轮×4 轮 polish 未修复）
+- rural-migration: certified_b → uncertified（2 个角度违规，同上）
+
+这些违规是**结构性的**——当前 x 位置的方框布局迫使特定边以近切线方向到达，
+polish 的 ±24/48/72 位移和行内交换都不足以修复。修复需要在 x 分配的 CP-SAT
+目标函数中加入角度可行性感知（与在位者的交叉+角度+正则一体化目标对齐），
+或者在 polish 中引入更大的搜索空间（行间移动）。
+
+### 结论
+
+完整休眠栈（排序+几何+修补全套）与在位者的差距已缩小到 **1 张图**（2 vs 3），
+几何质量全面领先（30/30 零压框零净距）。北极星目标（sparse≥90%/typical≥60%/
+dense≥25%）通过切换达成的路径是：修好 x 分配的角度感知 → 2 张顽固图归位 →
+3/25 → 5/25（超过在位者）→ 后续每卡逼近目标。
