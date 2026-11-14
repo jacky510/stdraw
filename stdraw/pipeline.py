@@ -833,3 +833,131 @@ def gate_repair(nodes_px, edges, routes, graph, clearance=16.0,
              "rolled back"} for e in ledger["repaired"]]
         return pre, ledger
     return routes, ledger
+
+
+# ── ④→⑤ channel alignment: virtual-channel hints into routing (W9) ───────
+
+def channel_align(nodes_px, edges, routes, res, graph, clearance=16.0,
+                  deviation_px=80.0):
+    """④→⑤ bridge: for each REAL edge that spans multiple layers and has
+    virtual-channel positions from stage_123, build a channel candidate
+    route (waypoints through the channel x positions at each intermediate
+    layer) and score it against the delivered route.  Keep the better one.
+
+    The channel positions encode the ordering-optimal crossing pattern;
+    feeding them into routing lets the ④ ordering win penetrate the ⑤
+    Router layer (the W9 evaluation root cause).
+
+    Returns (routes, aligned_count).
+    """
+    from .anchors import nearest_anchor
+    from . import visibility as _vis
+    import math as _m
+
+    by_layer = res.get("by_layer", {})
+    layer = res.get("layer", {})
+    if not by_layer or not layer:
+        return routes, 0
+    virt_x = res.get("x_report", {}).get("virtual_x", {})
+
+    # map: real edge index -> list of (layer, x) channel positions
+    channels = {}
+    _, varcs, real_of = _expand_virtual(res["dag"], layer)
+    for (u, v), i in zip(varcs, real_of):
+        if str(u).startswith("__v") and u in virt_x:
+            channels.setdefault(i, []).append((layer_of_v(u, by_layer), virt_x[u]))
+        if str(v).startswith("__v") and v in virt_x:
+            channels.setdefault(i, []).append((layer_of_v(v, by_layer), virt_x[v]))
+
+    if not channels:
+        return routes, 0
+
+    def score_edge(rts, i):
+        r = rts[i]
+        return (r.get("press", 0), r.get("cross", 0))
+
+    def route_through_channel(i, ch_xs):
+        a, b = edges[i]
+        A, B = nodes_px[a], nodes_px[b]
+        pts = routes[i]["points"]
+        pa = list(pts[0])
+        pb = list(pts[-1])
+        # channel via points: at each intermediate layer, x = channel_x
+        # y = the layer's y coordinate
+        vias = []
+        for l, cx in ch_xs:
+            vias.append([float(cx), float(_layer_y(nodes_px, l, layer))])
+        if not vias:
+            return None
+        # build polyline: endpoints + channel vias
+        cand_pts = [pa] + vias + [pb]
+        # dedup near-identical consecutive points
+        dedup = [cand_pts[0]]
+        for q in cand_pts[1:]:
+            if _m.dist(dedup[-1], q) > 0.5:
+                dedup.append(list(q))
+        if len(dedup) < 3:
+            return None
+        # score: check press against foreign boxes
+        rects = [(cx, cy, w / 2.0, h / 2.0)
+                 for v, (cx, cy, w, h) in nodes_px.items()
+                 if v not in (a, b)]
+        press = sum(1 for px, py in dedup
+                    if any(_vis.seg_rect_distance(
+                        [dedup[k][0], dedup[k][1]],
+                        [dedup[k + 1][0], dedup[k + 1][1]], r) <= 1.0
+                        for k in range(len(dedup) - 1) for r in rects))
+        # rough crossing count vs other edges (sample midpoints)
+        cross = 0
+        for j, r2 in routes.items():
+            if j == i:
+                continue
+            ea, eb = edges[i], edges[j]
+            if ea[0] in eb or ea[1] in eb:
+                continue
+            # simplified: check if channel vias fall near other routes
+            for via in vias:
+                for p2 in r2.get("points", []):
+                    if abs(via[0] - p2[0]) < 20 and abs(via[1] - p2[1]) < 20:
+                        cross += 1
+                        break
+        return {"kind": "waypoints", "points": dedup,
+                "press": press, "min_clear": None, "cross": cross,
+                "cross_edges": 0, "ang_a": 0.0, "ang_b": 0.0}
+
+    aligned = 0
+    for i in sorted(channels):
+        ch = channels[i]
+        if not ch:
+            continue
+        cand = route_through_channel(i, ch)
+        if cand is None:
+            continue
+        cur = routes[i]
+        cur_bad = (cur.get("press", 0), cur.get("cross", 0))
+        cand_bad = (cand["press"], cand["cross"])
+        if cand_bad < cur_bad or (cand_bad == cur_bad and
+                                  cand_bad[0] == 0 and
+                                  _m.dist(cand["points"][0],
+                                          cand["points"][-1]) <
+                                  _m.dist(cur["points"][0],
+                                          cur["points"][-1])):
+            routes[i] = cand
+            aligned += 1
+    return routes, aligned
+
+
+def layer_of_v(v, by_layer):
+    """Layer index of a (possibly virtual) node from the by_layer map."""
+    for l, vs in by_layer.items():
+        if v in vs:
+            return l
+    return None
+
+
+def _layer_y(nodes_px, l, layer):
+    """Approximate y for layer l (midpoint of nodes at that layer)."""
+    ys = [nodes_px[v][1] for v, lv in layer.items() if lv == l]
+    if ys:
+        return sum(ys) / len(ys)
+    return 0.0
