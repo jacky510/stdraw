@@ -754,10 +754,25 @@ def polish_local(nodes, edges, rows, x, y, widths, card_h,
                 if sc < best_sc - 1e-6:
                     best, best_sc = cand, sc
                     improved = True
+        # in-row swaps among moved nodes (the incumbent polish's second
+        # move class -- swaps can fix angles that shifts alone cannot)
+        for vs in rows:
+            movable = [v for v in vs if v in moved_ok]
+            for i in range(len(movable) - 1):
+                u, w = movable[i], movable[i + 1]
+                if u not in best or w not in best:
+                    continue
+                cand = dict(best)
+                cand[u], cand[w] = best[w], best[u]
+                sc = local_score(cand)
+                if sc < best_sc - 1e-6:
+                    best, best_sc = cand, sc
+                    improved = True
         if not improved:
             break
     # terminal full-graph recompute + rollback rule
-    after_full, _rt2, _info2 = _route_total(npx(best), edges, cfg)
+    after_full, _rt2, _info2 = _route_total(npx(best), edges, cfg,
+                                            hard_gates=hard_gates)
     if after_full > before_full - 1e-6:
         return dict(x), before_full, before_full, []
     return best, before_full, after_full, sorted(moved_ok)
