@@ -467,17 +467,24 @@ ANGLE_W = 0.0                     # W9 finding: angle-feasibility CANNOT be
                                    # incumbent's approach.
 
 
+CROSS_W = 0                        # W9 round-5 finding: adding the incumbent's
+                                    # crossing objective to refine_x is NET
+                                    # NEGATIVE -- microfinance 1->3 crossings,
+                                    # tech-debt ang 3->4, burnout dropped from
+                                    # c.  The BK anchor + span weight + crossing
+                                    # objective conflict within the 5s det
+                                    # budget; the solver returns worse
+                                    # compromises than either objective alone.
+                                    # Reverted to the no-crossing objective.
+
+
 def refine_x(by_layer, widths, start, real_spans, grid=X_GRID,
              det_budget=DET_BUDGET_X, y_coords=None):
     """CP-SAT x-refinement on the snap grid: per-layer order fixed
     (separation constraints), objective = span-weighted edge |dx| (the
     v2.4 long-edge pressure) + a small anchor term keeping the solution
-    near the BK start + an ANGLE-FEASIBILITY penalty (W9 fix): for each
-    edge between rows, |dx| must be >= |dy| * tan(20 deg) for the
-    e/w-anchor angle to clear ANCHOR_MIN_DEG; a deficit is penalized.
-    y_coords: optional {node: y} for the angle term (default: derived
-    from by_layer layer indices * 80).  Deterministic (workers=1/seed42/
-    det budget).  Returns (x, status)."""
+    near the BK start.  Deterministic (workers=1/seed42/det budget).
+    Returns (x, status)."""
     cp = _solver()
     if cp is None:
         return dict(start), "no-solver (BK start kept)"
@@ -496,6 +503,8 @@ def refine_x(by_layer, widths, start, real_spans, grid=X_GRID,
             m.Add(xv[w] - xv[u] >= _sep_x(u, w, widths))
     terms = []
     for (a, b, span) in real_spans:
+        if a not in xv or b not in xv:
+            continue
         d = m.NewIntVar(0, max_x, "")
         m.AddAbsEquality(d, xv[a] - xv[b])
         weight = span if LONG_EDGE_PRESSURE else 1
@@ -505,10 +514,6 @@ def refine_x(by_layer, widths, start, real_spans, grid=X_GRID,
             d = m.NewIntVar(0, max_x, "")
             m.AddAbsEquality(d, xv[v] - int(round(s0)))
             terms.append(ANCHOR_W * d)
-    # W9 angle-feasibility: REMOVED from x-assignment (see ANGLE_W note
-    # above -- the Router's anchor choice is unpredictable from x,y alone).
-    # The fix is post-routing: polish_local with hard_gates=True feeds
-    # angle violations back into x positions, the incumbent's approach.
     m.Minimize(sum(terms))
     solver = cp.CpSolver()
     solver.parameters.num_workers = 1
