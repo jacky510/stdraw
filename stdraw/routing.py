@@ -2858,22 +2858,37 @@ class Router:
                         if applied:
                             changed = True
                     if not applied:
-                        # tier 3 (jacky 2026-11-14): force-snap to the
-                        # nearest standard anchor regardless of gate
-                        # checks.  When all 16 anchors (free + shared)
-                        # fail the delivery gates, the endpoint still
-                        # MUST sit on the 16-set -- anchors_standard is
-                        # a hard gate that zero other gate can
-                        # compensate for.  The certificate honestly
-                        # reports any press/clearance/angle violations
-                        # that result.  This is the anchor-membership
-                        # guarantee: every rendered endpoint is on the
-                        # standard set, full stop.
+                        # tier 3 (jacky 2026-11-14, refined 15th):
+                        # force-snap with a PRESS FILTER.  When all 16
+                        # anchors fail the delivery gates, the endpoint
+                        # still MUST sit on the 16-set.  But instead of
+                        # blindly picking the nearest, skip anchors whose
+                        # straight-line chord to the other endpoint
+                        # crosses more than 1 foreign box (press filter).
+                        # This avoids the worst side effect (picking an
+                        # anchor that presses through a dense cluster)
+                        # while remaining a simple deterministic filter,
+                        # not a full gate re-evaluation.
                         cands3 = sorted(self._box_anchors(v),
                                         key=lambda q: (math.hypot(
                                             q[1] - p[0], q[2] - p[1]), q[0]))
                         if cands3:
-                            aid3, ax3, ay3 = cands3[0]
+                            _other = routes[i]["points"][
+                                len(routes[i]["points"]) - 1 - idx]
+                            _foreign = [self.N[vv] for vv in self.N
+                                        if vv not in (a, b)]
+                            _filtered = []
+                            for _c in cands3:
+                                _pr = sum(
+                                    1 for (_cx, _cy, _hw, _hh) in _foreign
+                                    if _vis.seg_rect_distance(
+                                        [_c[1], _c[2]], _other,
+                                        (_cx - _hw, _cy - _hh,
+                                         _cx + _hw, _cy + _hh)) <= 1.0)
+                                if _pr <= 1:
+                                    _filtered.append(_c)
+                            _pick_from = _filtered if _filtered else cands3
+                            aid3, ax3, ay3 = _pick_from[0]
                             pts_f = [list(q) for q in routes[i]["points"]]
                             pts_f[idx] = [ax3, ay3]
                             if routes[i].get("kind") == "vg":
