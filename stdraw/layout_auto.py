@@ -73,7 +73,13 @@ class AutoConfig:
     top: int = 92              # first-row center y (clearance from the parking strip >=18px: 28+22=50 -> 92-22=70)
     park_y: int = 28           # parking-strip center y for isolated nodes
     margin: int = 44
-    min_gap: int = 18          # card gap (headroom over the >=16 gate)
+    min_gap: int = 48          # card gap: jacky 2026-11-15 calibration finding
+                                # -- the human design pattern maximizes canvas
+                                # area (avg nearest-neighbor 114-218px); the
+                                # old 18px compressed nodes into tight grids
+                                # causing press/clearance violations.  48px
+                                # is calibrated against the minimum of the
+                                # 6 hand-pulled reference layouts.
     clearance: int = 16        # edge-box clearance hard gate (fed into router scoring)
     grid: int = 8
     snap_regular: int = 24     # regular snap for simple graphs (<=10 nodes)
