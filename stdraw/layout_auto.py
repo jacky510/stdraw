@@ -1488,36 +1488,76 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
         # ② layering + ③ placement (the layered default path)
         pos, y, rows, engine, pos_meta = _layered_placement(
             core, nodes, edges, deg0, widths, cfg, linestyle)
-        # stdraw20 V2 portfolio: if a topology candidate exists, quick-route
-        # both and pick the one with fewer crossing pairs (never worse than
-        # the layered baseline; the repair chain runs only on the winner)
-        if topo_candidate is not None:
-            try:
-                _lay_r = Router({v: (pos[v], y[v], widths[v], card_h)
-                                 for v in nodes},
-                                edges, cfg.clearance, cfg.pitch)
-                _lay_rt = _lay_r.route_all()
-                _lay_pairs = _lay_r.final_crossing_pairs(_lay_rt)
-                _t_px = {v: (topo_candidate["pos"].get(v, 100),
-                             topo_candidate["y"].get(v, 100),
-                             widths.get(v, 120), card_h) for v in nodes}
-                _topo_r = Router(_t_px, edges, cfg.clearance, cfg.pitch)
-                _topo_rt = _topo_r.route_all()
-                _topo_pairs = _topo_r.final_crossing_pairs(_topo_rt)
-                if _topo_pairs < _lay_pairs:
-                    pos = dict(topo_candidate["pos"])
-                    y = dict(topo_candidate["y"])
-                    rows = [list(r) for r in topo_candidate["rows"]]
-                    pos_meta = dict(topo_candidate.get("meta", {}))
-                    _mode_rules.append({"tier": 5,
-                                        "rule": "topology-portfolio",
-                                        "triggered": True,
-                                        "reason": (f"portfolio: topo "
-                                                   f"{_topo_pairs} < layered "
-                                                   f"{_lay_pairs} crossings"),
-                                        "trial_gate": "pass"})
-            except Exception:
-                pass
+        # stdraw20 V2 Phase 1: MULTI-CANDIDATE PORTFOLIO with real-geometry
+        # selection.  Candidates: layered (CP-SAT), graphviz dot, graphviz
+        # neato (y-quantized), declared-loop topology.  Each is quick-routed
+        # (route_all, no repair chain); the winner is judged lexicographically
+        # by (press count, clearance violations, crossing pairs) — real
+        # Router output, not the CP-SAT proxy.  Never worse than the layered
+        # baseline: the baseline is always a candidate and ties keep it.
+        try:
+            from .candidate_layouts import (graphviz_candidate,
+                                            topology_candidate as _topo_cand)
+
+            def _quick_score(px, py):
+                # Real-geometry evaluation INCLUDING the repair chain: the
+                # chain's anchor_snap (shared + forced tiers) can introduce
+                # crossings after a clean route_all — scoring without it
+                # misjudges candidates (measured: startup-engine layered
+                # quick-score 0 pairs vs 1 delivered crossing).
+                _r = Router({v: (px[v], py[v], widths.get(v, 120), card_h)
+                             for v in nodes},
+                            edges, cfg.clearance, cfg.pitch)
+                _rt = _r.route_all()
+                _rt, _sd = _repair_chain(
+                    _r, _rt, None, "cp-sat", cfg, nodes, edges,
+                    {}, {}, {}, {})
+                _press = sum(1 for _i in _rt.values() if _i.get("press", 0))
+                _clr = sum(1 for _i in _rt.values()
+                           if _i.get("min_clear") is not None
+                           and _i["min_clear"] < cfg.clearance - 1e-6)
+                _pairs = _r.final_crossing_pairs(_rt)
+                return (_press, _clr, _pairs), _rt
+
+            cands = [{"name": "layered-cpsat",
+                      "pos": dict(pos), "y": dict(y),
+                      "rows": [list(r) for r in rows]}]
+            _gv_dot = graphviz_candidate(graph, nodes, widths, cfg, card_h,
+                                         "dot")
+            if _gv_dot:
+                cands.append(dict(_gv_dot, name="graphviz-dot"))
+            _gv_neato = graphviz_candidate(graph, nodes, widths, cfg,
+                                           card_h, "neato")
+            if _gv_neato:
+                cands.append(dict(_gv_neato, name="graphviz-neato"))
+            if topo_candidate is not None:
+                cands.append(dict(topo_candidate, name="topology"))
+
+            best_c, best_score = None, None
+            _portfolio_trace = []
+            for _c in cands:
+                try:
+                    _sc, _rt = _quick_score(_c["pos"], _c["y"])
+                    _portfolio_trace.append("%s=(p%d,c%d,x%d)"
+                                            % (_c["name"], _sc[0], _sc[1],
+                                               _sc[2]))
+                    if best_score is None or _sc < best_score:
+                        best_c, best_score = _c, _sc
+                except Exception:
+                    continue
+            if best_c is not None and best_c["name"] != "layered-cpsat":
+                pos = dict(best_c["pos"])
+                y = dict(best_c["y"])
+                rows = [list(r) for r in best_c["rows"]]
+                pos_meta = dict(best_c.get("meta", {}))
+                _mode_rules.append({
+                    "tier": 5, "rule": "portfolio:%s" % best_c["name"],
+                    "triggered": True,
+                    "reason": ("real-geometry portfolio: " +
+                               " ".join(_portfolio_trace)),
+                    "trial_gate": "pass"})
+        except Exception:
+            pass
         _timing.mark("placement_cp_sat")
         # ③b local polish (small graphs <=10 nodes): hill-climbing horizontal shifts on routing ground-truth total cost, explicitly
         # feeding routing feasibility (press/clearance/crossings) back into the placement layer
