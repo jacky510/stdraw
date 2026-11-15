@@ -64,25 +64,31 @@ def _clone_route(rt):
     return c
 
 
+# stdraw20 spread parameters (jacky 2026-11-15 calibration): applied ONLY to
+# n > 10 layouts.  n <= 10 (the classic domain, already at the 100% human
+# level with all-best grades) keeps the historical parameters byte-for-byte —
+# applying the spread there regressed the classic corpus to 15/20 best.
+SPREAD_MIN_GAP = 48            # jacky: spread nodes for straight/diagonal lines
+SPREAD_PITCH = 120             # jacky: 114-218px nearest-neighbor spacing
+SPREAD_CROSS_WEIGHT = 6000     # CP-SAT crossing objective weight (n>10 only;
+                               # historical 60 stays for n<=10)
+HISTORICAL_CROSS_WEIGHT = 60
+
+
 class AutoConfig:
     fs_title: float = 12.5
     fs_value: float = 14.0
     card_min_w: int = 96
     card_h: int = 44
-    pitch: int = 120           # row pitch: jacky calibration -- his hand-pulled
-                                # layouts use 114-218px nearest-neighbor spacing;
-                                # 80px compressed rows, leaving no detour corridors.
-                                # 120px = card 44 + corridor 76 (jacky-style spread)
+    pitch: int = 80            # row pitch: historical value.  n>10 layouts
+                                # override to 120 (jacky calibration) inside
+                                # layout(); see SPREAD_PARAMS.
     top: int = 92              # first-row center y (clearance from the parking strip >=18px: 28+22=50 -> 92-22=70)
     park_y: int = 28           # parking-strip center y for isolated nodes
     margin: int = 44
-    min_gap: int = 48          # card gap: jacky 2026-11-15 calibration finding
-                                # -- the human design pattern maximizes canvas
-                                # area (avg nearest-neighbor 114-218px); the
-                                # old 18px compressed nodes into tight grids
-                                # causing press/clearance violations.  48px
-                                # is calibrated against the minimum of the
-                                # 6 hand-pulled reference layouts.
+    min_gap: int = 18          # card gap: historical value.  n>10 layouts
+                                # override to 48 (jacky calibration); see
+                                # SPREAD_PARAMS.
     clearance: int = 16        # edge-box clearance hard gate (fed into router scoring)
     grid: int = 8
     snap_regular: int = 24     # regular snap for simple graphs (<=10 nodes)
@@ -275,7 +281,10 @@ def _cpsat_positions(nodes, rows, widths, cfg, einfo, max_x, grid, det_budget=No
         d = m.NewIntVar(0, max_x, "")
         m.AddAbsEquality(d, xs[a] - xs[b])
         lens.append(d)
-    m.Minimize(6000 * sum(cross_vars) + sum(lens))
+    # crossing weight: SPREAD_CROSS_WEIGHT for n>10 (jacky calibration),
+    # historical 60 for n<=10 (classic domain byte-stability)
+    _cw = SPREAD_CROSS_WEIGHT if len(nodes) > 10 else HISTORICAL_CROSS_WEIGHT
+    m.Minimize(_cw * sum(cross_vars) + sum(lens))
     solver = cp_model.CpSolver()
     solver.parameters.num_workers = 1        # determinism iron rule
     solver.parameters.random_seed = 42
@@ -2302,6 +2311,12 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
     unchanged).
     """
     cfg = config or AutoConfig()
+    # stdraw20 spread parameters: n>10 layouts get jacky-calibrated spacing
+    # (SPREAD_*); n<=10 keeps historical values byte-for-byte (the classic
+    # domain is already at the 100% human level -- do not perturb it).
+    if len(graph.nodes) > 10:
+        cfg.min_gap = SPREAD_MIN_GAP
+        cfg.pitch = SPREAD_PITCH
     edges = tuple((e.a, e.b) for e in graph.edges)
     # Cache lifecycle: module-level route/corner caches must never carry
     # state across layouts (rounded-key aliasing would make batch results
