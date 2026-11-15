@@ -69,7 +69,10 @@ class AutoConfig:
     fs_value: float = 14.0
     card_min_w: int = 96
     card_h: int = 44
-    pitch: int = 80            # row pitch: card 44 + inter-row corridor 36 (the source of clearance for detour lanes)
+    pitch: int = 120           # row pitch: jacky calibration -- his hand-pulled
+                                # layouts use 114-218px nearest-neighbor spacing;
+                                # 80px compressed rows, leaving no detour corridors.
+                                # 120px = card 44 + corridor 76 (jacky-style spread)
     top: int = 92              # first-row center y (clearance from the parking strip >=18px: 28+22=50 -> 92-22=70)
     park_y: int = 28           # parking-strip center y for isolated nodes
     margin: int = 44
@@ -260,12 +263,19 @@ def _cpsat_positions(nodes, rows, widths, cfg, einfo, max_x, grid, det_budget=No
             m.Add(p + q != 1).OnlyEnforceIf(c.Not())
             cross_vars.append(c)
     # edge-length term |dx|
+    # jacky 2026-11-15 calibration: the old 60:1 ratio let the length term
+    # dominate by ~20x on n>=13 graphs (sum|dx| ~6000 vs 60*3=180), pulling
+    # nodes into tight grids.  The correct design pattern (jacky's hand-
+    # pulled references): maximize canvas area, straight/diagonal lines,
+    # spread nodes -- edge LENGTH is not the enemy, CROSSINGS are.
+    # New ratio 600:0.1 = 6000:1 -- the solver now strongly prefers
+    # avoiding one crossing over shortening 600px of total edge length.
     lens = []
     for a, b, _, _ in einfo:
         d = m.NewIntVar(0, max_x, "")
         m.AddAbsEquality(d, xs[a] - xs[b])
         lens.append(d)
-    m.Minimize(60 * sum(cross_vars) + sum(lens))
+    m.Minimize(6000 * sum(cross_vars) + sum(lens))
     solver = cp_model.CpSolver()
     solver.parameters.num_workers = 1        # determinism iron rule
     solver.parameters.random_seed = 42
