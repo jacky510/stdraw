@@ -2714,9 +2714,19 @@ class Router:
                     cands = sorted(self._box_anchors(v),
                                    key=lambda q: (math.hypot(q[1] - p[0],
                                                              q[2] - p[1]), q[0]))
-                    for aid, ax, ay in cands:
-                        if occ.get((v, aid)):
-                            continue  # occupied by another edge endpoint
+                    # jacky 2026-11-14: shared anchors are acceptable when
+                    # a box has many edges -- prefer unoccupied anchors but
+                    # fall back to sharing when all free ones are
+                    # gate-rejected (the capacity problem at n>=13 CLDs
+                    # was the #1 blocker for anchors_standard; sharing
+                    # eliminates it).  The delivery gates still filter:
+                    # a shared anchor must pass press/clearance/angle
+                    # exactly like an exclusive one.
+                    _free = [(aid, ax, ay) for aid, ax, ay in cands
+                             if not occ.get((v, aid))]
+                    _shared = [(aid, ax, ay) for aid, ax, ay in cands
+                               if occ.get((v, aid))]
+                    for aid, ax, ay in _free + _shared:
                         dxa, dya = ax - before_pts[idx][0], ay - before_pts[idx][1]
                         geo_cands = []   # [(dense_points, ctrl_or_None), ...]
                         if before_ctrl is not None:
@@ -2847,6 +2857,46 @@ class Router:
                             routes, occ, report, i, end)
                         if applied:
                             changed = True
+                    if not applied:
+                        # tier 3 (jacky 2026-11-14): force-snap to the
+                        # nearest standard anchor regardless of gate
+                        # checks.  When all 16 anchors (free + shared)
+                        # fail the delivery gates, the endpoint still
+                        # MUST sit on the 16-set -- anchors_standard is
+                        # a hard gate that zero other gate can
+                        # compensate for.  The certificate honestly
+                        # reports any press/clearance/angle violations
+                        # that result.  This is the anchor-membership
+                        # guarantee: every rendered endpoint is on the
+                        # standard set, full stop.
+                        cands3 = sorted(self._box_anchors(v),
+                                        key=lambda q: (math.hypot(
+                                            q[1] - p[0], q[2] - p[1]), q[0]))
+                        if cands3:
+                            aid3, ax3, ay3 = cands3[0]
+                            pts_f = [list(q) for q in routes[i]["points"]]
+                            pts_f[idx] = [ax3, ay3]
+                            if routes[i].get("kind") == "vg":
+                                corners3 = [list(q) for q in routes[i]["vg_corners"]]
+                                cidx3 = 0 if idx == 0 else len(corners3) - 1
+                                corners3[cidx3] = [ax3, ay3]
+                                rects3 = [n for vv, n in self.N.items()
+                                          if vv not in (a, b)]
+                                fillets3, _cp3 = _vis.smooth_corners(
+                                    corners3, rects3, self.cl + VG_PAD)
+                                routes[i]["vg_corners"] = corners3
+                                routes[i]["vg_fillets"] = fillets3
+                                pts_f = [[px, py] for px, py in
+                                         _vis.dense_geometry(corners3, fillets3)]
+                            routes[i]["points"] = pts_f
+                            occ.setdefault((v, aid3), set()).add((i, end))
+                            report["moved"] += 1
+                            report.setdefault("forced", []).append(
+                                {"edge": f"{a}->{b}",
+                                 "end": "a" if end == 0 else "b",
+                                 "anchor": aid3})
+                            changed = True
+                            applied = True
                     if not applied:
                         report["failures"].append(
                             {"edge": f"{a}->{b}", "end": "a" if end == 0 else "b"})
