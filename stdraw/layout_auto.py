@@ -1395,6 +1395,30 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
     if not any(p is not None for p in (sym_plan, bw_plan, sw_plan,
                                        comb_plan, column_plan,
                                        ring_plan)):
+        # stdraw20 V2: topology-driven layout CANDIDATE (competes with
+        # layered, not replaces).  Stored as a candidate; the layered path
+        # runs first, then both are routed and the better delivery wins.
+        topo_candidate = None
+        try:
+            from .topology_layout import topology_positions
+            topo_res, topo_meta = topology_positions(graph, widths, card_h, cfg)
+            if topo_res is not None:
+                y_vals = sorted(set(y for _, y in topo_res.values()))
+                y_map = {yy: r for r, yy in enumerate(y_vals)}
+                t_rows = [[] for _ in y_vals]
+                for v in nodes:
+                    if v in topo_res:
+                        t_rows[y_map[topo_res[v][1]]].append(v)
+                t_rows = [r for r in t_rows if r]
+                if t_rows:
+                    topo_candidate = {
+                        "pos": {v: topo_res[v][0] for v in topo_res},
+                        "y": {v: topo_res[v][1] for v in topo_res},
+                        "rows": t_rows,
+                        "meta": topo_meta,
+                    }
+        except Exception:
+            topo_candidate = None
         mode_rules.append({"tier": 5, "rule": "layered (existing path)",
                             "triggered": True,
                             "reason": ("fallback: no structural mode "
@@ -1464,6 +1488,36 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
         # ② layering + ③ placement (the layered default path)
         pos, y, rows, engine, pos_meta = _layered_placement(
             core, nodes, edges, deg0, widths, cfg, linestyle)
+        # stdraw20 V2 portfolio: if a topology candidate exists, quick-route
+        # both and pick the one with fewer crossing pairs (never worse than
+        # the layered baseline; the repair chain runs only on the winner)
+        if topo_candidate is not None:
+            try:
+                _lay_r = Router({v: (pos[v], y[v], widths[v], card_h)
+                                 for v in nodes},
+                                edges, cfg.clearance, cfg.pitch)
+                _lay_rt = _lay_r.route_all()
+                _lay_pairs = _lay_r.final_crossing_pairs(_lay_rt)
+                _t_px = {v: (topo_candidate["pos"].get(v, 100),
+                             topo_candidate["y"].get(v, 100),
+                             widths.get(v, 120), card_h) for v in nodes}
+                _topo_r = Router(_t_px, edges, cfg.clearance, cfg.pitch)
+                _topo_rt = _topo_r.route_all()
+                _topo_pairs = _topo_r.final_crossing_pairs(_topo_rt)
+                if _topo_pairs < _lay_pairs:
+                    pos = dict(topo_candidate["pos"])
+                    y = dict(topo_candidate["y"])
+                    rows = [list(r) for r in topo_candidate["rows"]]
+                    pos_meta = dict(topo_candidate.get("meta", {}))
+                    _mode_rules.append({"tier": 5,
+                                        "rule": "topology-portfolio",
+                                        "triggered": True,
+                                        "reason": (f"portfolio: topo "
+                                                   f"{_topo_pairs} < layered "
+                                                   f"{_lay_pairs} crossings"),
+                                        "trial_gate": "pass"})
+            except Exception:
+                pass
         _timing.mark("placement_cp_sat")
         # ③b local polish (small graphs <=10 nodes): hill-climbing horizontal shifts on routing ground-truth total cost, explicitly
         # feeding routing feasibility (press/clearance/crossings) back into the placement layer
