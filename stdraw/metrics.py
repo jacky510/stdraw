@@ -871,9 +871,15 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
                    g["midline_adherence_le_2px"] and
                    g["symmetry_mirror_le_2px"])
     else:
+        # jacky 2026-11-15 calibration finding: pitch_uniform is a STYLE
+        # preference (grid layouts), not a quality requirement.  Human-
+        # designed layouts maximize canvas area with organic placement
+        # (straight/diagonal lines, non-uniform rows) and uniformly fail
+        # this gate on all 6 hand-calibrated samples despite achieving
+        # 0 crossings + 0 press.  Demoted from hard gate to report item;
+        # the certificate still records the value honestly.
         hard_ok = (g["box_press_zero"] and g["edge_box_clear_ge_16"] and
-                   g["anchors_smooth"] and g["min_gap_ge_16"] and g["cv_le_035"] and
-                   g["pitch_uniform"])
+                   g["anchors_smooth"] and g["min_gap_ge_16"] and g["cv_le_035"])
     # ref-scrubbed finalize (approved 2026-11-09): honest dense-snap
     # deferral annotation -- the anchors_standard gate value stays MEASURED
     # (False when endpoints remain off-anchor on a deferred dense graph);
