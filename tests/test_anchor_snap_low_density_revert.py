@@ -111,11 +111,15 @@ def _crossing_pairs(router, routes):
 
 
 def _inject_guaranteed_crossing(router, routes):
-    """Straddle another edge's segment: the endpoint and its neighbour point
-    land on opposite sides of the mid-segment of some disjoint edge -> the
-    connecting segment provably crosses it.  Returns True iff a worsening was
-    really measured (self-verifying fixture)."""
+    """Straddle other edges' segments: endpoints land on opposite sides of
+    mid-segments of disjoint edges -> the connecting segments provably
+    cross them.  stdraw20 W9: injects enough crossings to EXCEED the outer
+    probe's ANCHOR_SNAP_CROSS_BUDGET (a single crossing is now accepted by
+    the anchor-for-crossing trade and must NOT revert).  Returns True iff
+    a worsening over budget was really measured (self-verifying)."""
+    from stdraw.layout_auto import ANCHOR_SNAP_CROSS_BUDGET
     pre = _crossing_pairs(router, routes)
+    target = pre + ANCHOR_SNAP_CROSS_BUDGET + 1
     keys = sorted(routes.keys())
     for i in keys:
         pts = routes[i]["points"]
@@ -140,10 +144,15 @@ def _inject_guaranteed_crossing(router, routes):
             pts[0] = [q[0] - 3.0 * nx_, q[1] - 3.0 * ny_]
             pts[1] = [q[0] + 3.0 * nx_, q[1] + 3.0 * ny_]
             post = _crossing_pairs(router, routes)
-            if post > pre:
+            if post > target:
                 return True
+            # keep this straddle (it contributes toward the budget) only
+            # if it actually added a crossing; otherwise restore
+            if post > pre:
+                pre = post
+                continue
             pts[0], pts[1] = old0, old1
-    return False
+    return _crossing_pairs(router, routes) > target
 
 
 def test_probe_threshold_unchanged():

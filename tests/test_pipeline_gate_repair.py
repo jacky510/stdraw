@@ -77,15 +77,25 @@ class TestGateRepair(unittest.TestCase):
     def test_terminal_rollback_including_unfreeze(self):
         nodes_px, edges, routes = _pressing_routes()
         real = pl._breach_tuple
-        calls = {"n": 0}
 
         def fake(router, rts, clearance):
+            # distinguish by object identity (evaluation order of the
+            # comparison operands is an implementation detail): the
+            # post-repair delivery is the SAME dict object gate_repair
+            # received and mutated; the pre-repair snapshot is a fresh dict.
+            #
+            # The post picture must be worse in the LEXICOGRAPHIC tuple
+            # sense: press still violated (position 0 equal with pre) and
+            # crossings over budget (position 3 flips False -> True).  A
+            # stub that only raises crossings while FIXING press would
+            # compare BETTER (press False < True dominates), correctly
+            # producing no rollback.
             t = real(router, rts, clearance)
-            calls["n"] += 1
-            if calls["n"] == 1:
-                return t                      # pre picture: honest
-            return (False, False, False, True, 0, 0, 0,
-                    t[7] + 5)                 # post picture: crossings worse
+            if rts is routes:
+                return (True, True, False, True, 1, 1, 0,
+                        t[7] + 3)             # post picture: strictly worse
+            return t                          # pre picture: honest
+
         with mock.patch.object(pl, "_breach_tuple", fake):
             fixed, ledger = pl.gate_repair(nodes_px, edges, routes, _G())
         self.assertTrue(ledger["rolled_back"])
