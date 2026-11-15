@@ -34,8 +34,10 @@ def _gv_bin():
     global _GV_BIN
     if _GV_BIN is not None:
         return _GV_BIN or None
+    home = os.path.expanduser("~")
     for base in (
-        "C:/Users/jacky/Projects/stdraw/benchmarks/tools/env/Graphviz-16.1.0-win64/bin",
+        os.path.join(home, "Projects", "stdraw", "benchmarks", "tools",
+                     "env", "Graphviz-16.1.0-win64", "bin"),
         os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
                      "benchmarks", "tools", "env",
                      "Graphviz-16.1.0-win64", "bin"),
