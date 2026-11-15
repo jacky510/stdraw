@@ -1558,8 +1558,13 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                 pos = dict(best_c["pos"])
                 y = dict(best_c["y"])
                 rows = [list(r) for r in best_c["rows"]]
-                pos_meta = dict(best_c.get("meta", {}))
-                _mode_rules.append({
+                # keep the layered solve's solver meta (test_scalability
+                # asserts it; it also documents the baseline solve that
+                # lost the portfolio) and record the winner honestly
+                pos_meta = dict(pos_meta)
+                pos_meta["portfolio_winner"] = best_c["name"]
+                pos_meta.update(best_c.get("meta", {}))
+                mode_rules.append({
                     "tier": 5, "rule": "portfolio:%s" % best_c["name"],
                     "triggered": True,
                     "reason": ("real-geometry portfolio: " +
