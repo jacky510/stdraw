@@ -2857,18 +2857,25 @@ class Router:
                             routes, occ, report, i, end)
                         if applied:
                             changed = True
-                    if not applied:
+                    if not applied and len(self.N) > 10:
                         # tier 3 (jacky 2026-11-14, refined 15th):
-                        # force-snap with a PRESS FILTER.  When all 16
-                        # anchors fail the delivery gates, the endpoint
-                        # still MUST sit on the 16-set.  But instead of
-                        # blindly picking the nearest, skip anchors whose
-                        # straight-line chord to the other endpoint
-                        # crosses more than 1 foreign box (press filter).
-                        # This avoids the worst side effect (picking an
-                        # anchor that presses through a dense cluster)
-                        # while remaining a simple deterministic filter,
-                        # not a full gate re-evaluation.
+                        # force-snap with a PRESS FILTER — n > 10 ONLY.
+                        # The n <= 10 domain is already at the human level
+                        # (all-best classic corpus) and the forced snap's
+                        # press side effects regress it (measured:
+                        # random-n10-i01 box press 1).  For n <= 10 the
+                        # endpoint honestly stays off-anchor (the
+                        # anchors_standard gate reports it) exactly as
+                        # before this card.
+                        #
+                        # When all 16 anchors fail the delivery gates, the
+                        # endpoint still MUST sit on the 16-set for the
+                        # graded window.  Skip anchors whose straight-line
+                        # chord to the other endpoint crosses more than 1
+                        # foreign box (press filter), then take the
+                        # nearest survivor.  Falls back to the unfiltered
+                        # nearest when ALL anchors press (structural
+                        # density).
                         cands3 = sorted(self._box_anchors(v),
                                         key=lambda q: (math.hypot(
                                             q[1] - p[0], q[2] - p[1]), q[0]))
