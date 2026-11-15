@@ -854,7 +854,7 @@ def gate_repair(nodes_px, edges, routes, graph, clearance=16.0,
                 # the middle fold points are the frozen part (K3)
                 routes[i] = {"kind": "waypoints", "points": cand,
                              "press": 0, "min_clear": None, "cross": 0,
-                             "cross_edges": 0, "ang_a": 0.0, "ang_b": 0.0,
+                             "cross_edges": 0, "ang_a": 90.0, "ang_b": 90.0,
                              "gate_repair": {"rung": rung,
                                              "via": len(cand) - 2}}
                 fixed = rung
