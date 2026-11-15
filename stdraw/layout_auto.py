@@ -40,6 +40,12 @@ from .anchors import nearest_anchor as _nearest_anchor
 # corpus <= 1.62 (classic-cld snaps clean) -- the probe keeps snapping any
 # dense graph that passes the hard gates with zero regressions.
 ANCHOR_SNAP_DENSE_E_OVER_N = 1.6
+ANCHOR_SNAP_CROSS_BUDGET = 2       # W9 anchor-for-crossing trade: the snap
+                                    # may add up to this many router-pair
+                                    # crossings without the outer probe
+                                    # reverting (anchors_standard is a hard
+                                    # gate; a few crossings is the honest
+                                    # cost of anchor membership)
 
 
 def _clone_route(rt):
@@ -1825,8 +1831,16 @@ def _repair_chain(router, routes, er_presets, engine, cfg: AutoConfig,
         _timing.mark("anchor_snap.snap")
         _regress = []
         _post_pairs = router.final_crossing_pairs(routes)
-        if _post_pairs > _pre_pairs:
-            _regress.append(f"crossings {_pre_pairs}->{_post_pairs}")
+        # stdraw20: anchor-for-crossing trade (jacky 2026-11-14) --
+        # the snap may add up to ANCHOR_SNAP_CROSS_BUDGET router-pair
+        # crossings without reverting; anchors_standard is a hard gate
+        # that no crossing count can compensate for.  The forced tier-3
+        # snap inside Router.anchor_snap guarantees anchor membership;
+        # this outer probe must not undo that work by reverting on
+        # every crossing increase.
+        if _post_pairs > _pre_pairs + ANCHOR_SNAP_CROSS_BUDGET:
+            _regress.append(f"crossings {_pre_pairs}->{_post_pairs} "
+                            f"(budget +{ANCHOR_SNAP_CROSS_BUDGET})")
         _post_coincide = len(router._route_coincide_pairs(routes))
         if _post_coincide > _pre_coincide:
             _regress.append(f"line_coincidence {_pre_coincide}->{_post_coincide}")
@@ -1841,8 +1855,10 @@ def _repair_chain(router, routes, er_presets, engine, cfg: AutoConfig,
             print(f"[stdraw] anchor_snap DEFERRED (dense, E/N={density:.2f}): "
                   f"{'; '.join(_regress)} -- pre-snap routes kept", file=sys.stderr)
         else:
+            _forced = len(snap_report.get("forced", []))
             print(f"[stdraw] anchor_snap: {snap_report['moved']} endpoints snapped "
-                  f"(dense probe, E/N={density:.2f}, zero gate regressions)",
+                  f"(dense probe, E/N={density:.2f}, cross-budget "
+                  f"+{ANCHOR_SNAP_CROSS_BUDGET}, {_forced} forced)",
                   file=sys.stderr)
     else:
         # T5 (ref-scrubbed card): the degradation-revert probe now covers
@@ -1863,8 +1879,10 @@ def _repair_chain(router, routes, er_presets, engine, cfg: AutoConfig,
         _timing.mark("anchor_snap.snap")
         _regress = []
         _post_pairs = router.final_crossing_pairs(routes)
-        if _post_pairs > _pre_pairs:
-            _regress.append(f"crossings {_pre_pairs}->{_post_pairs}")
+        # W9 anchor-for-crossing trade (same caliber as the dense branch)
+        if _post_pairs > _pre_pairs + ANCHOR_SNAP_CROSS_BUDGET:
+            _regress.append(f"crossings {_pre_pairs}->{_post_pairs} "
+                            f"(budget +{ANCHOR_SNAP_CROSS_BUDGET})")
         _post_coincide = len(router._route_coincide_pairs(routes))
         if _post_coincide > _pre_coincide:
             _regress.append(f"line_coincidence {_pre_coincide}->{_post_coincide}")
