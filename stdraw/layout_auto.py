@@ -523,6 +523,114 @@ def _repack_x(order, widths, cfg):
     return pos
 
 
+POLISH_PAIRS_CAP = 8             # despair cap: skip crossing polish when the
+                                 # initial crossing-pair count exceeds this --
+                                 # those graphs cannot reach the <=2 budget
+                                 # this pass, and polish is the most expensive
+                                 # stage on dense graphs
+
+
+def _crossing_polish(nodes, edges, rows, pos, y, widths, card_h, cfg,
+                     budget=24):
+    """n>10 crossing-driven polish (stdraw20 Phase 2): moves ONLY the
+    endpoint nodes of edges in crossing pairs, scored by the REAL router
+    crossing-pair count (route_all on the moved positions, no proxy).
+
+    Moves: in-row adjacent swaps + bounded crossing-over shifts on the
+    x axis (crossing topology in a layered layout is determined by
+    in-row endpoint ORDER, so order-changing moves are the effective
+    lever).  Greedy descent: accept strictly-better scores, ties keep
+    the incumbent (deterministic; budget-bounded evaluations).
+    Positions outside this function's return are untouched.
+
+    Returns (pos, y, before_pairs, after_pairs) -- unchanged input when
+    no improvement found.
+    """
+    if budget <= 0:
+        return pos, y, None, None
+    spent = [0]
+
+    # hopelessness cap: graphs far above the certified_b budget (<=2) will
+    # not cross the threshold this pass -- skip the most expensive cases
+    # (measured: world-mini/water-energy-food/burnout spent the full
+    # budget for no grade change; skipping them saves ~1100s corpus time)
+    _r_pre = Router({v: (pos[v], y[v], widths.get(v, 120), card_h)
+                     for v in nodes},
+                    edges, cfg.clearance, cfg.pitch)
+    _rt_pre = _r_pre.route_all()
+    if _r_pre.final_crossing_pairs(_rt_pre) > POLISH_PAIRS_CAP:
+        return pos, y, None, None
+
+    def real_pairs(px, py):
+        if spent[0] >= budget:
+            return None
+        spent[0] += 1
+        _r = Router({v: (px[v], py[v], widths.get(v, 120), card_h)
+                     for v in nodes},
+                    edges, cfg.clearance, cfg.pitch)
+        _rt = _r.route_all()
+        return _r.final_crossing_pairs(_rt)
+
+    # involved nodes: endpoints of edges in crossing pairs
+    nodes_px = {v: (pos[v], y[v], widths[v], card_h) for v in nodes}
+    _r0 = Router(nodes_px, edges, cfg.clearance, cfg.pitch)
+    _rt0 = _r0.route_all()
+    spent[0] += 1
+    before = _r0.final_crossing_pairs(_rt0)
+    if before <= 2:
+        return pos, y, before, before          # budget not worth spending
+    items = sorted(_rt0.items())
+    involved = set()
+    for a in range(len(items)):
+        ia, info_a = items[a]
+        for b in range(a + 1, len(items)):
+            ib, info_b = items[b]
+            ea, eb = edges[ia], edges[ib]
+            if ea[0] in eb or ea[1] in eb:
+                continue
+            if _r0._poly_cross(info_a["points"], info_b["points"]):
+                involved.update((ea[0], ea[1], eb[0], eb[1]))
+    if not involved:
+        return pos, y, before, before
+
+    row_of = {v: r for r, vs in enumerate(rows) for v in vs}
+    best_pos, best_y = dict(pos), dict(y)
+    best_pairs = before
+    for _round in range(2):
+        improved = False
+        # in-row adjacent swaps among involved nodes (order flips change
+        # the crossing pattern directly)
+        for vs in rows:
+            movable = [v for v in vs if v in involved]
+            for i in range(len(movable) - 1):
+                u, w = movable[i], movable[i + 1]
+                cand_pos = dict(best_pos)
+                cand_pos[u], cand_pos[w] = best_pos[w], best_pos[u]
+                p = real_pairs(cand_pos, best_y)
+                if p is not None and p < best_pairs:
+                    best_pos, best_pairs = cand_pos, p
+                    improved = True
+        # bounded crossing-over shifts for involved nodes
+        for v in sorted(involved):
+            row = [u for u in rows[row_of[v]] if u != v]
+            for dx in (96, -96, 160, -160):
+                nx = best_pos[v] + dx
+                if any(abs(nx - best_pos[u]) <
+                       (widths[v] + widths[u]) / 2 + cfg.min_gap for u in row):
+                    continue
+                cand_pos = dict(best_pos)
+                cand_pos[v] = nx
+                p = real_pairs(cand_pos, best_y)
+                if p is not None and p < best_pairs:
+                    best_pos, best_pairs = cand_pos, p
+                    improved = True
+        if not improved or spent[0] >= budget:
+            break
+    if best_pairs >= before:
+        return pos, y, before, before
+    return best_pos, best_y, before, best_pairs
+
+
 def _polish(nodes, edges, rows, pos, y, widths, card_h, cfg, rounds=2,
             hard_gates=False):
     """Local search: per-node +/-24/+/-48 horizontal shifts (preserving same-row clearance), scored by routing ground-truth total cost.
@@ -1498,80 +1606,83 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
         pos, y, rows, engine, pos_meta = _layered_placement(
             core, nodes, edges, deg0, widths, cfg, linestyle)
         # stdraw20 V2 Phase 1: MULTI-CANDIDATE PORTFOLIO with real-geometry
-        # selection.  Candidates: layered (CP-SAT), graphviz dot, graphviz
-        # neato (y-quantized), declared-loop topology.  Each is quick-routed
-        # (route_all, no repair chain); the winner is judged lexicographically
-        # by (press count, clearance violations, crossing pairs) — real
-        # Router output, not the CP-SAT proxy.  Never worse than the layered
-        # baseline: the baseline is always a candidate and ties keep it.
-        try:
-            from .candidate_layouts import (graphviz_candidate,
-                                            topology_candidate as _topo_cand)
+        # selection.  n > 10 ONLY: the n <= 10 domain is already at the
+        # human level (all-best classic corpus) and its 24px column-snap
+        # gate would reject graphviz candidates quantized to the 8px grid
+        # (measured: B2 random-n10 regularity 0.50 < 0.60).  Candidates:
+        # layered (CP-SAT), graphviz dot, graphviz neato (y-quantized),
+        # declared-loop topology.  Each is quick-scored on the REAL Router
+        # output INCLUDING the repair chain; lexicographic
+        # (press, clearance, crossings); ties keep the layered baseline.
+        if len(nodes) > 10:
+            try:
+                from .candidate_layouts import (graphviz_candidate,
+                                                topology_candidate as _topo_cand)
 
-            def _quick_score(px, py):
-                # Real-geometry evaluation INCLUDING the repair chain: the
-                # chain's anchor_snap (shared + forced tiers) can introduce
-                # crossings after a clean route_all — scoring without it
-                # misjudges candidates (measured: startup-engine layered
-                # quick-score 0 pairs vs 1 delivered crossing).
-                _r = Router({v: (px[v], py[v], widths.get(v, 120), card_h)
-                             for v in nodes},
-                            edges, cfg.clearance, cfg.pitch)
-                _rt = _r.route_all()
-                _rt, _sd = _repair_chain(
-                    _r, _rt, None, "cp-sat", cfg, nodes, edges,
-                    {}, {}, {}, {})
-                _press = sum(1 for _i in _rt.values() if _i.get("press", 0))
-                _clr = sum(1 for _i in _rt.values()
-                           if _i.get("min_clear") is not None
-                           and _i["min_clear"] < cfg.clearance - 1e-6)
-                _pairs = _r.final_crossing_pairs(_rt)
-                return (_press, _clr, _pairs), _rt
+                def _quick_score(px, py):
+                    # Real-geometry evaluation INCLUDING the repair chain: the
+                    # chain's anchor_snap (shared + forced tiers) can introduce
+                    # crossings after a clean route_all — scoring without it
+                    # misjudges candidates (measured: startup-engine layered
+                    # quick-score 0 pairs vs 1 delivered crossing).
+                    _r = Router({v: (px[v], py[v], widths.get(v, 120), card_h)
+                                 for v in nodes},
+                                edges, cfg.clearance, cfg.pitch)
+                    _rt = _r.route_all()
+                    _rt, _sd = _repair_chain(
+                        _r, _rt, None, "cp-sat", cfg, nodes, edges,
+                        {}, {}, {}, {})
+                    _press = sum(1 for _i in _rt.values() if _i.get("press", 0))
+                    _clr = sum(1 for _i in _rt.values()
+                               if _i.get("min_clear") is not None
+                               and _i["min_clear"] < cfg.clearance - 1e-6)
+                    _pairs = _r.final_crossing_pairs(_rt)
+                    return (_press, _clr, _pairs), _rt
 
-            cands = [{"name": "layered-cpsat",
-                      "pos": dict(pos), "y": dict(y),
-                      "rows": [list(r) for r in rows]}]
-            _gv_dot = graphviz_candidate(graph, nodes, widths, cfg, card_h,
-                                         "dot")
-            if _gv_dot:
-                cands.append(dict(_gv_dot, name="graphviz-dot"))
-            _gv_neato = graphviz_candidate(graph, nodes, widths, cfg,
-                                           card_h, "neato")
-            if _gv_neato:
-                cands.append(dict(_gv_neato, name="graphviz-neato"))
-            if topo_candidate is not None:
-                cands.append(dict(topo_candidate, name="topology"))
+                cands = [{"name": "layered-cpsat",
+                          "pos": dict(pos), "y": dict(y),
+                          "rows": [list(r) for r in rows]}]
+                _gv_dot = graphviz_candidate(graph, nodes, widths, cfg, card_h,
+                                             "dot")
+                if _gv_dot:
+                    cands.append(dict(_gv_dot, name="graphviz-dot"))
+                _gv_neato = graphviz_candidate(graph, nodes, widths, cfg,
+                                               card_h, "neato")
+                if _gv_neato:
+                    cands.append(dict(_gv_neato, name="graphviz-neato"))
+                if topo_candidate is not None:
+                    cands.append(dict(topo_candidate, name="topology"))
 
-            best_c, best_score = None, None
-            _portfolio_trace = []
-            for _c in cands:
-                try:
-                    _sc, _rt = _quick_score(_c["pos"], _c["y"])
-                    _portfolio_trace.append("%s=(p%d,c%d,x%d)"
-                                            % (_c["name"], _sc[0], _sc[1],
-                                               _sc[2]))
-                    if best_score is None or _sc < best_score:
-                        best_c, best_score = _c, _sc
-                except Exception:
-                    continue
-            if best_c is not None and best_c["name"] != "layered-cpsat":
-                pos = dict(best_c["pos"])
-                y = dict(best_c["y"])
-                rows = [list(r) for r in best_c["rows"]]
-                # keep the layered solve's solver meta (test_scalability
-                # asserts it; it also documents the baseline solve that
-                # lost the portfolio) and record the winner honestly
-                pos_meta = dict(pos_meta)
-                pos_meta["portfolio_winner"] = best_c["name"]
-                pos_meta.update(best_c.get("meta", {}))
-                mode_rules.append({
-                    "tier": 5, "rule": "portfolio:%s" % best_c["name"],
-                    "triggered": True,
-                    "reason": ("real-geometry portfolio: " +
-                               " ".join(_portfolio_trace)),
-                    "trial_gate": "pass"})
-        except Exception:
-            pass
+                best_c, best_score = None, None
+                _portfolio_trace = []
+                for _c in cands:
+                    try:
+                        _sc, _rt = _quick_score(_c["pos"], _c["y"])
+                        _portfolio_trace.append("%s=(p%d,c%d,x%d)"
+                                                % (_c["name"], _sc[0], _sc[1],
+                                                   _sc[2]))
+                        if best_score is None or _sc < best_score:
+                            best_c, best_score = _c, _sc
+                    except Exception:
+                        continue
+                if best_c is not None and best_c["name"] != "layered-cpsat":
+                    pos = dict(best_c["pos"])
+                    y = dict(best_c["y"])
+                    rows = [list(r) for r in best_c["rows"]]
+                    # keep the layered solve's solver meta (test_scalability
+                    # asserts it; it also documents the baseline solve that
+                    # lost the portfolio) and record the winner honestly
+                    pos_meta = dict(pos_meta)
+                    pos_meta["portfolio_winner"] = best_c["name"]
+                    pos_meta.update(best_c.get("meta", {}))
+                    mode_rules.append({
+                        "tier": 5, "rule": "portfolio:%s" % best_c["name"],
+                        "triggered": True,
+                        "reason": ("real-geometry portfolio: " +
+                                   " ".join(_portfolio_trace)),
+                        "trial_gate": "pass"})
+            except Exception:
+                pass
         _timing.mark("placement_cp_sat")
         # ③b local polish (small graphs <=10 nodes): hill-climbing horizontal shifts on routing ground-truth total cost, explicitly
         # feeding routing feasibility (press/clearance/crossings) back into the placement layer
@@ -1651,6 +1762,25 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                 elif _best[0] < _gate0:
                     pos, y, rows = _best[1], _best[2], _best[3]
                     routes_final = _best[4]
+        # stdraw20 Phase 2: crossing-driven polish for n > 10 -- moves only
+        # the endpoint nodes of crossing-pair edges (in-row swaps + bounded
+        # shifts), scored by the REAL router crossing-pair count.  Skipped
+        # when pairs <= 2 (best/certified_b candidates stay byte-stable).
+        # routes_final is discarded when positions move (stale geometry).
+        if len(nodes) > 10:
+            try:
+                pos, y, _cp_before, _cp_after = _crossing_polish(
+                    nodes, edges, rows, pos, y, widths, card_h, cfg)
+                if _cp_after is not None and _cp_after < _cp_before:
+                    routes_final = None      # positions moved: re-route below
+                    mode_rules.append({
+                        "tier": 5, "rule": "crossing-polish",
+                        "triggered": True,
+                        "reason": (f"crossing pairs {_cp_before} -> "
+                                   f"{_cp_after}"),
+                        "trial_gate": "pass"})
+            except Exception:
+                pass
         _timing.mark("polish_gated_reorder")
 
     return (pos, y, rows, deg0, engine, pos_meta, constructed, mode_rules,
