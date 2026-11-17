@@ -562,6 +562,14 @@ def _crossing_polish(nodes, edges, rows, pos, y, widths, card_h, cfg,
         return pos, y, None, None
 
     def real_pairs(px, py):
+        """(gate_ok, visual_crossings) lexicographic; None when the budget
+        is spent.  The optimized count is the CERTIFICATE caliber (visual
+        crossings: every geometric X between disjoint edges) -- optimizing
+        the router-pair proxy instead measured 11 -> 15 visual crossings
+        on water-energy-food (the two calibers disagree).  gate_ok
+        dominates: a move that reduces crossings by introducing a press /
+        clearance violation turns a c-grade graph into an uncertified
+        one -- that is a REGRESSION, not an improvement."""
         if spent[0] >= budget:
             return None
         spent[0] += 1
@@ -569,7 +577,21 @@ def _crossing_polish(nodes, edges, rows, pos, y, widths, card_h, cfg,
                      for v in nodes},
                     edges, cfg.clearance, cfg.pitch)
         _rt = _r.route_all()
-        return _r.final_crossing_pairs(_rt)
+        _press = sum(1 for _i in _rt.values() if _i.get("press", 0))
+        _clr = sum(1 for _i in _rt.values()
+                   if _i.get("min_clear") is not None
+                   and _i["min_clear"] < cfg.clearance - 1e-6)
+        _items = sorted(_rt.items())
+        _vis = 0
+        for _a in range(len(_items)):
+            for _b in range(_a + 1, len(_items)):
+                _ea, _eb = edges[_items[_a][0]], edges[_items[_b][0]]
+                if _ea[0] in _eb or _ea[1] in _eb:
+                    continue
+                if _r._poly_cross(_items[_a][1]["points"],
+                                  _items[_b][1]["points"]):
+                    _vis += 1
+        return (0 if (_press == 0 and _clr == 0) else 1), _vis
 
     # involved nodes: endpoints of edges in crossing pairs
     nodes_px = {v: (pos[v], y[v], widths[v], card_h) for v in nodes}
@@ -1621,11 +1643,14 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                                                 stress_candidate)
 
                 def _quick_score(px, py):
-                    # Real-geometry evaluation INCLUDING the repair chain: the
-                    # chain's anchor_snap (shared + forced tiers) can introduce
-                    # crossings after a clean route_all — scoring without it
-                    # misjudges candidates (measured: startup-engine layered
-                    # quick-score 0 pairs vs 1 delivered crossing).
+                    # Real-geometry evaluation INCLUDING the repair chain AND
+                    # gate repair: the chain's anchor_snap (shared + forced
+                    # tiers) can introduce crossings after a clean route_all,
+                    # and gate_repair's inflation ladder fixes residual press
+                    # that would otherwise disqualify a candidate that could
+                    # reach the <=2 crossing budget (measured: 3 of the 5
+                    # portfolio-hard graphs reach certified_b ONLY after
+                    # gate repair -- education/fisheries/product-adoption).
                     _r = Router({v: (px[v], py[v], widths.get(v, 120), card_h)
                                  for v in nodes},
                                 edges, cfg.clearance, cfg.pitch)
@@ -1633,6 +1658,10 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                     _rt, _sd = _repair_chain(
                         _r, _rt, None, "cp-sat", cfg, nodes, edges,
                         {}, {}, {}, {})
+                    from .pipeline import gate_repair as _gr
+                    _rt, _gl = _gr({v: (px[v], py[v], widths.get(v, 120),
+                                        card_h) for v in nodes},
+                                   edges, _rt, graph)
                     _press = sum(1 for _i in _rt.values() if _i.get("press", 0))
                     _clr = sum(1 for _i in _rt.values()
                                if _i.get("min_clear") is not None
