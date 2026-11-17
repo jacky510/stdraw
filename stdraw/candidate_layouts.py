@@ -182,3 +182,83 @@ def topology_candidate(graph, nodes, widths, cfg, card_h):
                 "meta": dict(meta, source="topology")}
     except Exception:
         return None
+
+
+STRESS_IDEAL_L = 180.0          # px, calibrated from jacky's 6 hand-pulled
+                                # layouts (median hop-1 euclidean distance
+                                # 146-232px; reverse-engineering measurement
+                                # 2026-11-15).  Distance ~ hops * L is the
+                                # measured design pattern (r = +0.35..+0.72).
+STRESS_ITERS = 40               # GKN iterations (converges in ~20-30)
+STRESS_SEED_SPREAD = 2.0        # initial spread in units of L
+
+
+def stress_candidate(graph, nodes, widths, cfg, card_h, ideal_l=STRESS_IDEAL_L):
+    """Stress-majorization candidate (Gansner-Koren-North iteration):
+    connected nodes settle at graph-distance * ideal_L; the canvas spreads
+    automatically.  Seeded from a deterministic circle; y quantized to
+    pitch rows by _quantize_rows (Router compatibility)."""
+    # all-pairs shortest paths (BFS per node on the tiny graph)
+    adj = defaultdict(set)
+    for e in graph.edges:
+        adj[e.a].add(e.b)
+        adj[e.b].add(e.a)
+    hops = {}
+    for src in nodes:
+        seen = {src: 0}
+        frontier = [src]
+        d = 0
+        while frontier:
+            d += 1
+            nxt = []
+            for x in frontier:
+                for y_ in adj.get(x, ()):
+                    if y_ not in seen:
+                        seen[y_] = d
+                        nxt.append(y_)
+            frontier = nxt
+        for w, d in seen.items():
+            hops[(src, w)] = d
+            hops[(w, src)] = d
+
+    # deterministic seed: circle sorted by node id
+    order = sorted(nodes)
+    pos = {}
+    for i, v in enumerate(order):
+        ang = 2 * math.pi * i / len(order)
+        pos[v] = [ideal_l * STRESS_SEED_SPREAD * math.cos(ang),
+                  ideal_l * STRESS_SEED_SPREAD * math.sin(ang)]
+
+    # GKN iteration: per-node weighted moving average with distance targets
+    for _it in range(STRESS_ITERS):
+        new_pos = {}
+        for v in nodes:
+            sx = sy = sw = 0.0
+            for u in nodes:
+                if u == v:
+                    continue
+                d = hops.get((v, u))
+                if d is None:
+                    # disconnected: weak uniform repulsion at 3L
+                    w = 1.0 / (3 * ideal_l) ** 2
+                    du = 3 * ideal_l
+                else:
+                    w = 1.0 / max(d * ideal_l, 1.0) ** 2
+                    du = d * ideal_l
+                du = max(du, 40.0)      # floor: no zero-distance collapse
+                dx = pos[u][0] - pos[v][0]
+                dy = pos[u][1] - pos[v][1]
+                dist = math.hypot(dx, dy) or 1.0
+                sx += w * (dx - du * dx / dist)
+                sy += w * (dy - du * dy / dist)
+                sw += w
+            if sw > 0:
+                new_pos[v] = [pos[v][0] + sx / sw, pos[v][1] + sy / sw]
+            else:
+                new_pos[v] = list(pos[v])
+        pos = new_pos
+
+    pos_f = {v: (p[0], p[1]) for v, p in pos.items()}
+    out_pos, out_y, rows = _quantize_rows(nodes, widths, pos_f, cfg, card_h)
+    return {"pos": out_pos, "y": out_y, "rows": rows,
+            "meta": {"source": "stress", "ideal_L": ideal_l}}

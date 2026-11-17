@@ -1617,7 +1617,8 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
         if len(nodes) > 10:
             try:
                 from .candidate_layouts import (graphviz_candidate,
-                                                topology_candidate as _topo_cand)
+                                                topology_candidate as _topo_cand,
+                                                stress_candidate)
 
                 def _quick_score(px, py):
                     # Real-geometry evaluation INCLUDING the repair chain: the
@@ -1652,6 +1653,9 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                     cands.append(dict(_gv_neato, name="graphviz-neato"))
                 if topo_candidate is not None:
                     cands.append(dict(topo_candidate, name="topology"))
+                _stress = stress_candidate(graph, nodes, widths, cfg, card_h)
+                if _stress:
+                    cands.append(dict(_stress, name="stress"))
 
                 best_c, best_score = None, None
                 _portfolio_trace = []
