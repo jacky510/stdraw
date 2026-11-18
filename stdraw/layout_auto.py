@@ -40,6 +40,14 @@ from .anchors import nearest_anchor as _nearest_anchor
 # corpus <= 1.62 (classic-cld snaps clean) -- the probe keeps snapping any
 # dense graph that passes the hard gates with zero regressions.
 ANCHOR_SNAP_DENSE_E_OVER_N = 1.6
+ANCHOR_SNAP_COINCIDE_BUDGET = 1    # W9: same trade for line-line coincidence --
+                                   # one new parallel pair is accepted when it
+                                   # buys anchor membership
+                                   # (lines_no_coincidence is a report gate,
+                                   # NOT in hard_ok_core; measured: startup-
+                                   # engine reverted on 0->1 coincidence and
+                                   # left all 38 endpoints off-anchor =
+                                   # guaranteed uncertified)
 ANCHOR_SNAP_CROSS_BUDGET = 2       # W9 anchor-for-crossing trade: the snap
                                     # may add up to this many router-pair
                                     # crossings without the outer probe
@@ -2129,7 +2137,7 @@ def _repair_chain(router, routes, er_presets, engine, cfg: AutoConfig,
             _regress.append(f"crossings {_pre_pairs}->{_post_pairs} "
                             f"(budget +{ANCHOR_SNAP_CROSS_BUDGET})")
         _post_coincide = len(router._route_coincide_pairs(routes))
-        if _post_coincide > _pre_coincide:
+        if _post_coincide > _pre_coincide + ANCHOR_SNAP_COINCIDE_BUDGET:
             _regress.append(f"line_coincidence {_pre_coincide}->{_post_coincide}")
         if snap_report["failures"]:
             _regress.append(f"{len(snap_report['failures'])} endpoint(s) unanchored")
@@ -2171,7 +2179,7 @@ def _repair_chain(router, routes, er_presets, engine, cfg: AutoConfig,
             _regress.append(f"crossings {_pre_pairs}->{_post_pairs} "
                             f"(budget +{ANCHOR_SNAP_CROSS_BUDGET})")
         _post_coincide = len(router._route_coincide_pairs(routes))
-        if _post_coincide > _pre_coincide:
+        if _post_coincide > _pre_coincide + ANCHOR_SNAP_COINCIDE_BUDGET:
             _regress.append(f"line_coincidence {_pre_coincide}->{_post_coincide}")
         _timing.mark("anchor_snap.gate_eval_post")
         if _regress:
