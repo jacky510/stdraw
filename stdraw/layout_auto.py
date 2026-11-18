@@ -532,52 +532,64 @@ def _repack_x(order, widths, cfg):
 
 
 POLISH_PAIRS_CAP = 8             # despair cap: skip crossing polish when the
-                                 # initial crossing-pair count exceeds this --
-                                 # those graphs cannot reach the <=2 budget
-                                 # this pass, and polish is the most expensive
-                                 # stage on dense graphs
+                                 # initial VISUAL (fan-inclusive) defect count
+                                 # exceeds this -- those graphs cannot reach
+                                 # the <=2 budget this pass, and polish is the
+                                 # most expensive stage on dense graphs
+POLISH_FAN_NEAR_MISS = 64        # budget for near-miss graphs (defects <= 3):
+                                 # one fan X from certified_b deserves a
+                                 # wider search
+
+
+def _fan_x_between(info_a, info_b, shared_xy):
+    """True when two shared-endpoint polylines cross at a point farther
+    than 24px from the shared node -- the fan X caliber (matches the
+    certificate's fan_pair criterion geometrically)."""
+    pa, pb = info_a["points"], info_b["points"]
+    for i in range(len(pa) - 1):
+        x1, y1 = pa[i]
+        x2, y2 = pa[i + 1]
+        for j in range(len(pb) - 1):
+            x3, y3 = pb[j]
+            x4, y4 = pb[j + 1]
+            d = (x2 - x1) * (y4 - y3) - (y2 - y1) * (x4 - x3)
+            if abs(d) < 1e-9:
+                continue
+            t = ((x3 - x1) * (y4 - y3) - (y3 - y1) * (x4 - x3)) / d
+            u = ((x3 - x1) * (y2 - y1) - (y3 - y1) * (x2 - x1)) / d
+            if 0.02 < t < 0.98 and 0.02 < u < 0.98:
+                px = x1 + t * (x2 - x1)
+                py = y1 + t * (y2 - y1)
+                if math.hypot(px - shared_xy[0], py - shared_xy[1]) > 24.0:
+                    return True
+    return False
 
 
 def _crossing_polish(nodes, edges, rows, pos, y, widths, card_h, cfg,
                      budget=24):
-    """n>10 crossing-driven polish (stdraw20 Phase 2): moves ONLY the
-    endpoint nodes of edges in crossing pairs, scored by the REAL router
-    crossing-pair count (route_all on the moved positions, no proxy).
+    """n>10 crossing-driven polish (stdraw20 Phase 2, fan-inclusive caliber):
+    moves ONLY the endpoint nodes of defective edges (disjoint crossing
+    pairs AND fan X pairs), scored by the REAL router visual + fan counts
+    (route_all on the moved positions, no proxy).
 
-    Moves: in-row adjacent swaps + bounded crossing-over shifts on the
-    x axis (crossing topology in a layered layout is determined by
-    in-row endpoint ORDER, so order-changing moves are the effective
-    lever).  Greedy descent: accept strictly-better scores, ties keep
-    the incumbent (deterministic; budget-bounded evaluations).
-    Positions outside this function's return are untouched.
+    Objective = (fan, visual) lexicographic: a fan X blocks certified_b
+    even when visual crossings are within budget, so fan reduction is the
+    first priority.  Moves: in-row adjacent swaps + bounded crossing-over
+    shifts; greedy descent; deterministic; eval-count budget.  Near-miss
+    graphs (defects <= 3) get double budget.
 
-    Returns (pos, y, before_pairs, after_pairs) -- unchanged input when
-    no improvement found.
+    Returns (pos, y, before_defects, after_defects) -- unchanged input
+    when no improvement found.
     """
     if budget <= 0:
         return pos, y, None, None
     spent = [0]
+    nodes_px = {v: (pos[v], y[v], widths.get(v, 120), card_h) for v in nodes}
 
-    # hopelessness cap: graphs far above the certified_b budget (<=2) will
-    # not cross the threshold this pass -- skip the most expensive cases
-    # (measured: world-mini/water-energy-food/burnout spent the full
-    # budget for no grade change; skipping them saves ~1100s corpus time)
-    _r_pre = Router({v: (pos[v], y[v], widths.get(v, 120), card_h)
-                     for v in nodes},
-                    edges, cfg.clearance, cfg.pitch)
-    _rt_pre = _r_pre.route_all()
-    if _r_pre.final_crossing_pairs(_rt_pre) > POLISH_PAIRS_CAP:
-        return pos, y, None, None
-
-    def real_pairs(px, py):
-        """(gate_ok, visual_crossings) lexicographic; None when the budget
-        is spent.  The optimized count is the CERTIFICATE caliber (visual
-        crossings: every geometric X between disjoint edges) -- optimizing
-        the router-pair proxy instead measured 11 -> 15 visual crossings
-        on water-energy-food (the two calibers disagree).  gate_ok
-        dominates: a move that reduces crossings by introducing a press /
-        clearance violation turns a c-grade graph into an uncertified
-        one -- that is a REGRESSION, not an improvement."""
+    def _count(px, py):
+        """(gate_ok, fan, visual, involved); None when budget spent.
+        gate_ok dominates: a move that fixes crossings by introducing a
+        press / clearance violation is a regression (c -> uncertified)."""
         if spent[0] >= budget:
             return None
         spent[0] += 1
@@ -589,76 +601,89 @@ def _crossing_polish(nodes, edges, rows, pos, y, widths, card_h, cfg,
         _clr = sum(1 for _i in _rt.values()
                    if _i.get("min_clear") is not None
                    and _i["min_clear"] < cfg.clearance - 1e-6)
+        gate_ok = _press == 0 and _clr == 0
         _items = sorted(_rt.items())
-        _vis = 0
+        vis = fan = 0
+        involved = set()
         for _a in range(len(_items)):
             for _b in range(_a + 1, len(_items)):
-                _ea, _eb = edges[_items[_a][0]], edges[_items[_b][0]]
-                if _ea[0] in _eb or _ea[1] in _eb:
-                    continue
-                if _r._poly_cross(_items[_a][1]["points"],
-                                  _items[_b][1]["points"]):
-                    _vis += 1
-        return (0 if (_press == 0 and _clr == 0) else 1), _vis
+                ia, info_a = _items[_a]
+                ib, info_b = _items[_b]
+                ea, eb = edges[ia], edges[ib]
+                shared = set(ea) & set(eb)
+                if not shared:
+                    if _r._poly_cross(info_a["points"], info_b["points"]):
+                        vis += 1
+                        involved.update((ea[0], ea[1], eb[0], eb[1]))
+                else:
+                    sv = next(iter(shared))
+                    if _fan_x_between(info_a, info_b,
+                                      (px[sv], py[sv])):
+                        fan += 1
+                        involved.update((ea[0], ea[1], eb[0], eb[1]))
+        return (0 if gate_ok else 1), fan, vis, involved
 
-    # involved nodes: endpoints of edges in crossing pairs
-    nodes_px = {v: (pos[v], y[v], widths[v], card_h) for v in nodes}
-    _r0 = Router(nodes_px, edges, cfg.clearance, cfg.pitch)
-    _rt0 = _r0.route_all()
-    spent[0] += 1
-    before = _r0.final_crossing_pairs(_rt0)
-    if before <= 2:
-        return pos, y, before, before          # budget not worth spending
-    items = sorted(_rt0.items())
-    involved = set()
-    for a in range(len(items)):
-        ia, info_a = items[a]
-        for b in range(a + 1, len(items)):
-            ib, info_b = items[b]
-            ea, eb = edges[ia], edges[ib]
-            if ea[0] in eb or ea[1] in eb:
-                continue
-            if _r0._poly_cross(info_a["points"], info_b["points"]):
-                involved.update((ea[0], ea[1], eb[0], eb[1]))
-    if not involved:
-        return pos, y, before, before
+    pre = _count(pos, y)
+    if pre is None:
+        return pos, y, None, None
+    gate0, fan0, vis0, involved0 = pre
+    defects0 = fan0 + vis0
+    if gate0 and defects0 == 0:
+        return pos, y, 0, 0                     # already clean (best)
+    if defects0 > POLISH_PAIRS_CAP:
+        return pos, y, None, None               # despair cap
+    if not gate0 and defects0 > 4:
+        return pos, y, None, None               # gate-broken AND crossing-heavy
+    if defects0 <= 3:
+        budget = POLISH_FAN_NEAR_MISS
 
     row_of = {v: r for r, vs in enumerate(rows) for v in vs}
     best_pos, best_y = dict(pos), dict(y)
-    best_pairs = before
+    best_score = (gate0, fan0, vis0)
+    best_inv = involved0
     for _round in range(2):
         improved = False
-        # in-row adjacent swaps among involved nodes (order flips change
-        # the crossing pattern directly)
         for vs in rows:
-            movable = [v for v in vs if v in involved]
+            movable = [v for v in vs if v in best_inv]
             for i in range(len(movable) - 1):
                 u, w = movable[i], movable[i + 1]
-                cand_pos = dict(best_pos)
-                cand_pos[u], cand_pos[w] = best_pos[w], best_pos[u]
-                p = real_pairs(cand_pos, best_y)
-                if p is not None and p < best_pairs:
-                    best_pos, best_pairs = cand_pos, p
+                cand = dict(best_pos)
+                cand[u], cand[w] = best_pos[w], best_pos[u]
+                r = _count(cand, best_y)
+                if r is None:
+                    break
+                g1, f1, v1, inv1 = r
+                sc = (g1, f1, v1)
+                if sc < best_score:
+                    best_pos, best_score = cand, sc
+                    best_inv = inv1 | best_inv
                     improved = True
-        # bounded crossing-over shifts for involved nodes
-        for v in sorted(involved):
+        for v in sorted(best_inv):
             row = [u for u in rows[row_of[v]] if u != v]
             for dx in (96, -96, 160, -160):
                 nx = best_pos[v] + dx
                 if any(abs(nx - best_pos[u]) <
                        (widths[v] + widths[u]) / 2 + cfg.min_gap for u in row):
                     continue
-                cand_pos = dict(best_pos)
-                cand_pos[v] = nx
-                p = real_pairs(cand_pos, best_y)
-                if p is not None and p < best_pairs:
-                    best_pos, best_pairs = cand_pos, p
+                cand = dict(best_pos)
+                cand[v] = nx
+                r = _count(cand, best_y)
+                if r is None:
+                    break
+                g1, f1, v1, inv1 = r
+                sc = (g1, f1, v1)
+                if sc < best_score:
+                    best_pos, best_score = cand, sc
+                    best_inv = inv1 | best_inv
                     improved = True
         if not improved or spent[0] >= budget:
             break
-    if best_pairs >= before:
-        return pos, y, before, before
-    return best_pos, best_y, before, best_pairs
+    gf, ff, vf = best_score
+    if gf == 0 and ff == 0 and vf == 0:
+        return best_pos, best_y, 0, 0
+    if (gf, ff, vf) >= (gate0, fan0, vis0):
+        return pos, y, gate0, fan0 + vis0
+    return best_pos, best_y, fan0 + vis0, ff + vf
 
 
 def _polish(nodes, edges, rows, pos, y, widths, card_h, cfg, rounds=2,
