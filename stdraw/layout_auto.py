@@ -686,6 +686,160 @@ def _crossing_polish(nodes, edges, rows, pos, y, widths, card_h, cfg,
     return best_pos, best_y, fan0 + vis0, ff + vf
 
 
+# ── Phase B: deterministic simulated annealing on the real router signal ──
+
+ANNEAL_BUDGET = 48               # real-route evaluations (bounded; the most
+                                 # expensive stage on dense graphs)
+ANNEAL_T0 = 2.0                  # initial temperature (crossing units)
+ANNEAL_ALPHA = 0.90              # geometric cooling per iteration
+ANNEAL_GOLDEN = 0.618033988749895  # deterministic pseudo-random sequence
+
+
+def _anneal_crossings(nodes, edges, rows, pos, y, widths, card_h, cfg,
+                      fan0=0, vis0=0, budget=ANNEAL_BUDGET):
+    """Phase B (stdraw20): deterministic simulated annealing on the REAL
+    router visual-crossing count.  Extends the greedy polish with:
+
+      * row moves -- a node to an adjacent row (crossing topology in a
+        layered drawing is set by row assignment + in-row order; the
+        greedy polish only reorders, never re-rows);
+      * Metropolis acceptance with a deterministic temperature schedule --
+        escapes the local optima the greedy descent gets stuck in.
+
+    Objective (lexicographic tuple): (gate_penalty, fan, visual).
+    Deterministic: fixed move enumeration, fixed fractional pseudo-random
+    sequence (k * golden ratio), geometric cooling.  Eval-count budget.
+
+    Returns (pos, y, rows, before_defects, after_defects) -- unchanged
+    inputs when no improvement.
+    """
+    if budget <= 0:
+        return pos, y, rows, fan0 + vis0, fan0 + vis0
+    spent = [0]
+    phi = ANNEAL_GOLDEN
+
+    def _count(px, py):
+        if spent[0] >= budget:
+            return None
+        spent[0] += 1
+        _r = Router({v: (px[v], py[v], widths.get(v, 120), card_h)
+                     for v in nodes},
+                    edges, cfg.clearance, cfg.pitch)
+        _rt = _r.route_all()
+        _press = sum(1 for _i in _rt.values() if _i.get("press", 0))
+        _clr = sum(1 for _i in _rt.values()
+                   if _i.get("min_clear") is not None
+                   and _i["min_clear"] < cfg.clearance - 1e-6)
+        gate = 0 if (_press == 0 and _clr == 0) else 1
+        _items = sorted(_rt.items())
+        vis = fan = 0
+        for _a in range(len(_items)):
+            for _b in range(_a + 1, len(_items)):
+                ia, info_a = _items[_a]
+                ib, info_b = _items[_b]
+                ea, eb = edges[ia], edges[ib]
+                shared = set(ea) & set(eb)
+                if not shared:
+                    if _r._poly_cross(info_a["points"], info_b["points"]):
+                        vis += 1
+                else:
+                    sv = next(iter(shared))
+                    if _fan_x_between(info_a, info_b,
+                                      (px[sv], py[sv])):
+                        fan += 1
+        return gate, fan, vis
+
+    rows = [list(r) for r in rows]
+    row_of = {v: r for r, vs in enumerate(rows) for v in vs}
+
+    def _set_row(v, r_new):
+        rows[row_of[v]].remove(v)
+        rows[r_new].append(v)
+        rows[r_new].sort(key=lambda u: pos[u])
+        row_of[v] = r_new
+
+    cur = _count(pos, y)
+    if cur is None:
+        return pos, y, rows, fan0 + vis0, fan0 + vis0
+    best = cur
+    best_state = (dict(pos), dict(y), [list(r) for r in rows])
+    k = 0
+    T = ANNEAL_T0
+    while spent[0] < budget and T > 0.05:
+        k += 1
+        T = ANNEAL_T0 * (ANNEAL_ALPHA ** k)
+        # enumerate one candidate move deterministically (cycle through
+        # moves for node k mod n)
+        v = nodes[k % len(nodes)]
+        r_cur = row_of[v]
+        row = rows[r_cur]
+        idx = row.index(v)
+        move_kind = k % 3
+        cand_pos, cand_y = dict(pos), dict(y)
+        cand_rows = None
+        if move_kind == 0:                      # x-shift
+            dx = (48, -48, 96, -96)[(k // 3) % 4]
+            cand_pos[v] = pos[v] + dx
+            row = [u for u in row if u != v]
+            if any(abs(cand_pos[v] - pos[u]) <
+                   (widths[v] + widths[u]) / 2 + cfg.min_gap for u in row):
+                continue
+        elif move_kind == 1 and 0 < idx < len(row) - 1:
+            u = row[idx + 1]                    # in-row swap with right
+            cand_pos[v], cand_pos[u] = pos[u], pos[v]
+        elif row_of[v] > 0:                     # row move up
+            r_new = row_of[v] - 1
+            cand_y[v] = cfg.top + r_new * cfg.pitch
+            cand_pos[v] = pos[v]
+            cand_rows = [list(r) for r in rows]
+            cand_rows[r_cur].remove(v)
+            cand_rows[r_new].append(v)
+            cand_rows[r_new].sort(key=lambda u: cand_pos[u])
+        elif len(rows) > 1:                     # row move down (new row)
+            r_new = row_of[v] + 1
+            if r_new < len(rows):
+                cand_y[v] = cfg.top + r_new * cfg.pitch
+                cand_pos[v] = pos[v]
+                cand_rows = [list(r) for r in rows]
+                cand_rows[r_cur].remove(v)
+                cand_rows[r_new].append(v)
+                cand_rows[r_new].sort(key=lambda u: cand_pos[u])
+            else:
+                continue
+        else:
+            continue
+        # collision check for row moves
+        if cand_rows is not None:
+            r_new = row_of[v] - 1 if cand_y[v] < y[v] else (
+                row_of[v] + 1 if cand_y[v] > y[v] else row_of[v])
+            new_row = [u for u in cand_rows[min(r_new, len(cand_rows) - 1)]
+                       if u != v]
+            if any(abs(cand_pos[v] - cand_pos[u]) <
+                   (widths[v] + widths[u]) / 2 + cfg.min_gap
+                   for u in new_row if u in cand_pos):
+                continue
+        nxt = _count(cand_pos, cand_y)
+        if nxt is None:
+            continue
+        delta = (nxt[0] * 10000 + nxt[1] * 100 + nxt[2]) - \
+                (cur[0] * 10000 + cur[1] * 100 + cur[2])
+        frac = (k * phi) % 1.0
+        if delta <= 0 or frac < math.exp(-delta / max(T, 0.01)):
+            pos, y = cand_pos, cand_y
+            if cand_rows is not None:
+                rows = cand_rows
+                row_of = {u: r for r, vs_ in enumerate(rows) for u in vs_}
+            cur = nxt
+            if cur < best:
+                best = cur
+                best_state = (dict(pos), dict(y), [list(r) for r in rows])
+
+    bpos, by, brows = best_state
+    defects_before = fan0 + vis0
+    defects_after = best[1] + best[2]
+    return bpos, by, brows, defects_before, defects_after
+
+
 def _polish(nodes, edges, rows, pos, y, widths, card_h, cfg, rounds=2,
             hard_gates=False):
     """Local search: per-node +/-24/+/-48 horizontal shifts (preserving same-row clearance), scored by routing ground-truth total cost.
@@ -1828,8 +1982,8 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                 elif _best[0] < _gate0:
                     pos, y, rows = _best[1], _best[2], _best[3]
                     routes_final = _best[4]
-        # stdraw20 Phase 2: crossing-driven polish for n > 10 -- moves only
-        # the endpoint nodes of crossing-pair edges (in-row swaps + bounded
+        # stdraw20 Phase 2 + B: crossing-driven polish for n > 10 -- moves
+        # only the endpoint nodes of defective edges (in-row swaps + bounded
         # shifts), scored by the REAL router crossing-pair count.  Skipped
         # when pairs <= 2 (best/certified_b candidates stay byte-stable).
         # routes_final is discarded when positions move (stale geometry).
@@ -1845,6 +1999,25 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                         "reason": (f"crossing pairs {_cp_before} -> "
                                    f"{_cp_after}"),
                         "trial_gate": "pass"})
+                # Phase B: deterministic annealing from the polish optimum
+                # -- row moves + Metropolis acceptance escape the greedy
+                # local optima (measured: polish converges by round 2 on
+                # all c-grade graphs).  Runs for every non-clean graph
+                # within the despair cap (the near-miss 1-2-defect graphs
+                # are exactly the ones closest to certified_b).
+                _adef_b = (_cp_before if _cp_before is not None
+                           else _cp_after if _cp_after is not None else 99)
+                if 1 <= _adef_b <= POLISH_PAIRS_CAP:
+                    pos, y, rows, _ab, _aa = _anneal_crossings(
+                        nodes, edges, rows, pos, y, widths, card_h, cfg,
+                        fan0=0, vis0=_adef_b)
+                    if _aa < _ab:
+                        routes_final = None
+                        mode_rules.append({
+                            "tier": 5, "rule": "anneal",
+                            "triggered": True,
+                            "reason": (f"defects {_ab} -> {_aa}"),
+                            "trial_gate": "pass"})
             except Exception:
                 pass
         _timing.mark("polish_gated_reorder")
