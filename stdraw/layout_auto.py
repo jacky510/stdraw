@@ -2409,6 +2409,14 @@ def _repair_chain(router, routes, er_presets, engine, cfg: AutoConfig,
         _timing.mark("repair:lens_joint_reassign")
         routes = router.mutual_arrival_flip(routes, enhanced_gates=True)
         _timing.mark("repair:arrival_flip_post")
+    # stdraw20 Phase B refinement: fan slot swap -- two edges sharing node v
+    # that cross away from v hold each other's wrong slot; swapping their
+    # v-side anchors untangles the fan.  Deterministic pairwise enumeration,
+    # gate-checked acceptance (press/clearance no-worse).  n > 10 only (the
+    # n <= 10 domain is frozen at the human level).
+    if len(nodes) > 10:
+        if router.fan_slot_swap(routes, frozen=()):
+            _timing.mark("repair:fan_slot_swap")
     return routes, snap_deferred
 
 

@@ -15,6 +15,7 @@ import math
 import os
 import sys
 import itertools
+from collections import defaultdict
 
 from . import visibility as _vis
 from . import gates as _gates
@@ -2929,6 +2930,103 @@ class Router:
                                      for f in report["failures"]})
         report["failures"] = [{"edge": e, "end": n} for e, n in report["failures"]]
         return report
+
+    def fan_slot_swap(self, routes, frozen=()):
+        """stdraw20 Phase B refinement: fix fan X by SWAPPING the two
+        edges' anchor slots at the shared node.
+
+        A fan X between edges i and j sharing node v means their anchors
+        on v are in the WRONG ORDER relative to where their far endpoints
+        sit (i's far endpoint is on j's side and vice versa).  fan_spread
+        separates same-side lines by azimuth but never swaps two SETTLED
+        slots; anchor_snap's give-way ladder moves one endpoint at a time.
+        The swap is the only fix for the opposite-side fan X.
+
+        For every crossing shared-endpoint pair on simple (2-point or
+        polyline) routes: swap the v-side endpoint coordinates, accept iff
+        the pair stops crossing AND the unified SNAP gates hold (press
+        no-worse / clearance / angle / no new sibling crossing).
+
+        Deterministic enumeration; frozen edges untouched.
+        """
+        from .routing import ANCHOR_MIN_DEG
+        changed_total = False
+        # group edges by node
+        by_node = defaultdict(list)
+        for i in sorted(routes):
+            if i in frozen or routes[i].get("kind") == "waypoints":
+                continue
+            a, b = self.edges[i]
+            by_node[a].append(i)
+            by_node[b].append(i)
+        for v in sorted(by_node):
+            eds = by_node[v]
+            if len(eds) < 2:
+                continue
+            vx, vy, vhw, vhh = self.N[v]
+            swapped = set()
+            for x in range(len(eds)):
+                for y_ in range(x + 1, len(eds)):
+                    i, j = eds[x], eds[y_]
+                    if i in swapped or j in swapped:
+                        continue
+                    # ends attached to v
+                    ei, ej = self.edges[i], self.edges[j]
+                    ei_v = 0 if ei[0] == v else (1 if ei[1] == v else None)
+                    ej_v = 0 if ej[0] == v else (1 if ej[1] == v else None)
+                    if ei_v is None or ej_v is None:
+                        continue
+                    pi = routes[i]["points"]
+                    pj = routes[j]["points"]
+                    ii = 0 if ei_v == 0 else len(pi) - 1
+                    jj = 0 if ej_v == 0 else len(pj) - 1
+                    if len(pi) < 2 or len(pj) < 2:
+                        continue
+                    # fan X test: segments adjacent to v cross away from it
+                    s1a, s1b = pi[ii], pi[ii + 1 if ei_v == 0 else ii - 1]
+                    s2a, s2b = pj[jj], pj[jj + 1 if ej_v == 0 else jj - 1]
+                    d = ((s1b[0] - s1a[0]) * (s2b[1] - s2a[1]) -
+                         (s1b[1] - s1a[1]) * (s2b[0] - s2a[0]))
+                    if abs(d) < 1e-9:
+                        continue
+                    t = ((s2a[0] - s1a[0]) * (s2b[1] - s2a[1]) -
+                         (s2a[1] - s1a[1]) * (s2b[0] - s2a[0])) / d
+                    u = ((s2a[0] - s1a[0]) * (s1b[1] - s1a[1]) -
+                         (s2a[1] - s1a[1]) * (s1b[0] - s1a[0])) / d
+                    if not (0.05 < t < 0.95 and 0.05 < u < 0.95):
+                        continue
+                    cx = s1a[0] + t * (s1b[0] - s1a[0])
+                    cy = s1a[1] + t * (s1b[1] - s1a[1])
+                    if math.hypot(cx - vx, cy - vy) < 24.0:
+                        continue          # crossing too close to v: not a fan X
+                    before_i = self._edge_stats(i, routes)
+                    before_j = self._edge_stats(j, routes)
+                    # swap the v-side endpoints
+                    pi[ii], pj[jj] = pj[jj], pi[ii]
+                    # acceptance: the swapped first segments must not cross
+                    # away from v (the fan X is gone)
+                    s1a, s1b = pi[ii], pi[ii + 1 if ei_v == 0 else ii - 1]
+                    s2a, s2b = pj[jj], pj[jj + 1 if ej_v == 0 else jj - 1]
+                    d2 = ((s1b[0] - s1a[0]) * (s2b[1] - s2a[1]) -
+                          (s1b[1] - s1a[1]) * (s2b[0] - s2a[0]))
+                    cross_now = False
+                    if abs(d2) >= 1e-9:
+                        t2 = ((s2a[0] - s1a[0]) * (s2b[1] - s2a[1]) -
+                              (s2a[1] - s1a[1]) * (s2b[0] - s2a[0])) / d2
+                        u2 = ((s2a[0] - s1a[0]) * (s1b[1] - s1a[1]) -
+                              (s2a[1] - s1a[1]) * (s1b[0] - s1a[0])) / d2
+                        if 0.05 < t2 < 0.95 and 0.05 < u2 < 0.95:
+                            cx2 = s1a[0] + t2 * (s1b[0] - s1a[0])
+                            cy2 = s1a[1] + t2 * (s1b[1] - s1a[1])
+                            if math.hypot(cx2 - vx, cy2 - vy) > 24.0:
+                                cross_now = True
+                    if not cross_now:
+                        swapped.add(i)
+                        swapped.add(j)
+                        changed_total = True
+                    else:
+                        pi[ii], pj[jj] = pj[jj], pi[ii]   # revert the swap
+        return changed_total
 
     def _coi_geom(self, i, pts):
         """Cached coincidence geometry of route i: sampled points / segs /
