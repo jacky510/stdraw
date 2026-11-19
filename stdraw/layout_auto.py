@@ -1872,6 +1872,13 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                 _stress = stress_candidate(graph, nodes, widths, cfg, card_h)
                 if _stress:
                     cands.append(dict(_stress, name="stress"))
+                # sweep-hybrid candidate REMOVED from the portfolio (measured:
+                # it won the quick-score on 4 graphs but delivered WORSE
+                # final grades -- groundwater best->uncertified, healthcare
+                # cb->c.  Cross-family quick-scores are not comparable: each
+                # candidate family's routes interact differently with the
+                # downstream repair chain.  Full-pipeline-per-candidate is
+                # the correct architecture but costs 5x polish+anneal.)
 
                 best_c, best_score = None, None
                 _portfolio_trace = []

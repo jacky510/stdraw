@@ -262,3 +262,48 @@ def stress_candidate(graph, nodes, widths, cfg, card_h, ideal_l=STRESS_IDEAL_L):
     out_pos, out_y, rows = _quantize_rows(nodes, widths, pos_f, cfg, card_h)
     return {"pos": out_pos, "y": out_y, "rows": rows,
             "meta": {"source": "stress", "ideal_L": ideal_l}}
+
+
+def sweep_hybrid_candidate(graph, nodes, widths, cfg, card_h):
+    """stage_123 sweep ordering + the incumbent's crossing-weighted
+    CP-SAT x-placement.  The sweep proved -67% adjacent-layer crossings
+    (W4 measurement); the incumbent x-optimizer adds the 6000:1-weighted
+    crossing objective.  Quantized to pitch rows (Router compatibility).
+    """
+    from .pipeline import stage_123
+    from .layout_auto import _solve_positions
+
+    edges = [(e.a, e.b) for e in graph.edges]
+    res = stage_123(nodes, edges)
+    core = [v for v in nodes if v in {u for row in res["rows"] for u in row}]
+    if not core:
+        return None
+    rows = res["rows"]
+    pos, engine, meta = _solve_positions(core, rows, widths, cfg,
+                                         "straight", edges)
+    # collect isolated nodes onto the parking row (y above all rows)
+    row_set = {v for row in rows for v in row}
+    deg0 = [v for v in nodes if v not in row_set]
+    y = {v: cfg.top + r * cfg.pitch for r, row in enumerate(rows)
+         for v in row}
+    if deg0:
+        park_y = cfg.park_y
+        total = sum(widths[v] for v in deg0) + cfg.min_gap * (len(deg0) + 1)
+        cw = max((sum(widths[v] for v in row) + cfg.min_gap * (len(row) + 1))
+                 for row in rows)
+        cur = max(cfg.margin, (cw - total) / 2)
+        snap = cfg.snap_regular if len(nodes) <= 10 else cfg.grid
+        for v in deg0:
+            pos[v] = int(round((cur + widths[v] / 2) / snap)) * snap
+            y[v] = park_y
+            cur += widths[v] + cfg.min_gap
+    pos = dict(pos)
+    for v in deg0:
+        if v not in pos:
+            pos[v] = cfg.margin
+    rows_all = rows + [[v] for v in deg0]
+    out_pos = {v: pos.get(v, cfg.margin) for v in nodes}
+    out_y = {v: y.get(v, cfg.park_y) for v in nodes}
+    return {"pos": out_pos, "y": out_y,
+            "rows": [list(r) for r in rows if r],
+            "meta": {"source": "sweep-hybrid"}}
