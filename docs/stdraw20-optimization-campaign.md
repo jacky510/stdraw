@@ -119,9 +119,14 @@ fan_slot_swap 之前，n>10）：对每个（节点，边框面）≥2 边的组
 **A/B 实测**（30 张真实语料，同码两臂）：B-or-best 20 vs 19
 （n11-20 口径 67% vs 63%），beer cb←c 升档；全语料 fan X 17 vs 21
 （beer/credit-cycle/world-mini/climate 各 -1）；**升 1 档、降 0 档**。
-credit-cycle 顽固 lever fan X 修复（fan 3→2）。剩余 2 个 fan X 是
-detour 折线路径的中途相交（25/34 段与 36/25 段折线），槽级修不了，
-**单边重路由**（`_candidates` 带 sibling 避障再生）立卡待做。
+credit-cycle 顽固 lever fan X 修复（fan 3→2）。
+
+**剩余 17 个 fan X 的语料级分类**（相交点到共享节点距离 <80px 记
+MOUTH）：5 个 MOUTH（多为到达侧汇聚，且多为**跨面**对——同节点不同
+边框面的到达线，同面组内重排够不着，需要每节点 16 槽联合指派）；
+12 个 MID-ROUTE（detour 折线中途相交，最长 577px 外，槽级修不了）。
+后续两张卡：①每节点跨面槽指派（吃掉 5 个 MOUTH）②**单边重路由**
+（`_candidates` 带 sibling 避障再生，吃掉 12 个 MID-ROUTE）。
 
 ## 10. 族×权重打分 v1（2026-11-20~21）：人工 6/6 胜 auto，架构落地第一步
 
