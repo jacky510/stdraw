@@ -3028,6 +3028,151 @@ class Router:
                         pi[ii], pj[jj] = pj[jj], pi[ii]   # revert the swap
         return changed_total
 
+    def fan_slot_reorder(self, routes, frozen=()):
+        """stdraw20 Phase B refinement: fix fan X caused by SLOT ORDER
+        INVERSION at a shared node (diagnosed on credit-cycle: 7
+        inversions -- the anchors along v's border were owned by edges
+        whose far endpoints sat in the OPPOSITE order, so the lines
+        twist around each other right after leaving v).
+
+        fan_spread seeds slot order azimuth-monotone, but anchor_snap's
+        give-way ladder later moves individual endpoints onto standard
+        slots and can silently INVERT neighbours; fan_slot_swap repairs
+        an already-visible pairwise fan X two edges at a time.  This
+        pass repairs the ORDER itself: for every (node, border side)
+        group of >= 2 edges, reassign the anchor slots so that slot
+        order along the border equals the far endpoints' order along
+        the same axis (azimuth-monotone).  The slot SET is unchanged
+        (same snapped coordinates, reassigned owners), so node-adjacent
+        clearance is untouched and the monotone assignment is
+        angle-friendly by construction (the most extreme far endpoint
+        gets the most extreme slot).
+
+        Acceptance uses the same defect accounting as the snap gates:
+        per group, (world crossings, sibling fan crossings, box press)
+        totals no-worse, every moved edge keeps ANCHOR_MIN_DEG, and the
+        minimum mutual separation inside the group stays >= max(4px,
+        before - 0.05) so the reorder cannot fold two lines into a
+        collinear coincidence (measured: the crossing-only acceptance
+        let a press + coincidence through on credit-cycle).
+
+        Deterministic; frozen edges and user-anchored ends untouched.
+        """
+        changed_total = False
+        by_node_side = defaultdict(list)
+        for i in sorted(routes):
+            if i in frozen or routes[i].get("kind") == "waypoints":
+                continue
+            a, b = self.edges[i]
+            pts = routes[i]["points"]
+            if len(pts) < 2:
+                continue
+            for end, v in ((0, a), (1, b)):
+                if routes[i].get("ua_ends", {}).get(end):
+                    continue
+                idx = 0 if end == 0 else len(pts) - 1
+                # _side_of keys the border by nearest-side comparison, so
+                # the 3px anchor inset (anchors.ANCHOR_INSET caliber) and
+                # corner/golden slots all classify correctly
+                side = self._side_of(v, pts[idx])
+                by_node_side[(v, side)].append((i, end, idx))
+        for (v, side), group in sorted(by_node_side.items()):
+            if len(group) < 2:
+                continue
+            # local frame: u along the border, a away from the box
+            if side == "t":
+                ux, uy, ax, ay = 1.0, 0.0, 0.0, -1.0
+            elif side == "b":
+                ux, uy, ax, ay = 1.0, 0.0, 0.0, 1.0
+            elif side == "r":
+                ux, uy, ax, ay = 0.0, 1.0, 1.0, 0.0
+            else:                                  # "l"
+                ux, uy, ax, ay = 0.0, 1.0, -1.0, 0.0
+            def azimuth_key(t):
+                # departure direction (first segment toward the far end).
+                # Far-endpoint COORDINATE is the wrong key (measured on
+                # credit-cycle lever: two up-left rays whose far ends are
+                # x-monotone yet cross because the right ray is shallower).
+                # Two rays from slots s_left < s_right cross iff
+                # phi_right > phi_left, so the no-crossing assignment is
+                # slots in u-order <-> rays in phi DESCENDING order.
+                i, end, idx = t
+                pts = routes[i]["points"]
+                j = idx + 1 if end == 0 else idx - 1
+                dx = pts[j][0] - pts[idx][0]
+                dy = pts[j][1] - pts[idx][1]
+                du = dx * ux + dy * uy
+                da = dx * ax + dy * ay
+                return (-math.atan2(da, du), i)
+            def border_coord(t):
+                i, end, idx = t
+                p = routes[i]["points"][idx]
+                return (p[0] * ux + p[1] * uy, i)
+            by_far = sorted(group, key=azimuth_key)
+            by_border = sorted(group, key=border_coord)
+            if [t[0] for t in by_far] == [t[0] for t in by_border]:
+                continue                  # already monotone
+            group_ids = sorted({t[0] for t in group})
+            def group_defects():
+                world = press = 0
+                for gi in group_ids:
+                    st = self._edge_stats(gi, routes)
+                    world += st[3]
+                    press += st[0]
+                sib = sum(self._sibling_cross(gi, routes)
+                          for gi in group_ids)   # internal pairs x2, symmetric
+                return (sib, world, press)
+            def group_sep():
+                best = None
+                for x in range(len(group)):
+                    for y_ in range(x + 1, len(group)):
+                        d = min_pair_dist(
+                            sample_polyline(routes[group[x][0]]["points"],
+                                            step=4),
+                            sample_polyline(routes[group[y_][0]]["points"],
+                                            step=4))
+                        if d is not None:
+                            best = d if best is None else min(best, d)
+                return best
+            orig = {t: routes[t[0]]["points"][t[2]][:] for t in group}
+            before_def = group_defects()
+            before_sep = group_sep()
+            # reassign: k-th edge by far order takes the k-th border slot.
+            # Snapshot the slot coordinates FIRST: reading them through
+            # routes while writing would let a 2-cycle read back its own
+            # just-written coordinate and collapse both edges onto one
+            # slot (measured: every trial then produced sep=0.0).
+            slots_in_border_order = [
+                routes[t[0]]["points"][t[2]][:] for t in by_border]
+            moved = []
+            for k in range(len(by_far)):
+                i_f, _end_f, idx_f = by_far[k]
+                p = slots_in_border_order[k]
+                if orig[(i_f, _end_f, idx_f)] != [p[0], p[1]]:
+                    moved.append((i_f, _end_f, idx_f))
+                routes[i_f]["points"][idx_f] = [p[0], p[1]]
+            after_def = group_defects()
+            sep_floor = max(4.0, (before_sep or 4.0) - 0.05)
+            after_sep = group_sep()
+            ang_ok = True
+            for i_m, _e, _x in moved:
+                if self._edge_stats(i_m, routes)[2] < ANCHOR_MIN_DEG:
+                    ang_ok = False
+                    break
+            # component-wise no-worse (NOT lexicographic: tuple comparison
+            # would trade a press regression for a sibling improvement --
+            # measured: (0,0,1) <= (2,0,0) is True and let a box press
+            # through in the gate probe)
+            if (after_def[0] <= before_def[0] and
+                    after_def[1] <= before_def[1] and
+                    after_def[2] <= before_def[2] and ang_ok and
+                    (after_sep is None or after_sep >= sep_floor)):
+                changed_total = True
+            else:
+                for t, p in orig.items():     # revert: a gate regressed
+                    routes[t[0]]["points"][t[2]] = p
+        return changed_total
+
     def _coi_geom(self, i, pts):
         """Cached coincidence geometry of route i: sampled points / segs /
         seg grid / sampled bbox, keyed by the exact point-list contents.

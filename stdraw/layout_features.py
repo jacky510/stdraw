@@ -79,6 +79,21 @@ def _cv(values):
     return math.sqrt(var) / mu
 
 
+def _point_in_poly(pt, poly):
+    """Ray-casting point-in-polygon (even-odd rule).  Deterministic."""
+    x, y = pt
+    inside = False
+    n = len(poly)
+    for i in range(n):
+        x1, y1 = poly[i]
+        x2, y2 = poly[(i + 1) % n]
+        if (y1 > y) != (y2 > y):
+            xin = x1 + (y - y1) * (x2 - x1) / (y2 - y1)
+            if x < xin:
+                inside = not inside
+    return inside
+
+
 # ── feature computations ───────────────────────────────────────────────────
 
 def _loop_features(v4, graph, pos, loops_geo):
@@ -122,7 +137,13 @@ def _loop_features(v4, graph, pos, loops_geo):
         round(sum(loop_edge_cvs) / len(loop_edge_cvs), 4)
         if loop_edge_cvs else 0.0)                        # "-" lower better
 
-    # foreign nodes inside loop bounding boxes (non-loop nodes contained)
+    # foreign nodes captured inside a loop's drawn polygon (ray casting
+    # on the node-center polygon).  The earlier bounding-box test was the
+    # wrong caliber: compact hand layouts park other loops' nodes inside
+    # a loop's BBOX but outside its polygon (measured: manual
+    # emergency-dept scored 10 "foreign" nodes by bbox, 0 by polygon --
+    # the human ideal punished for being compact).  bbox kept as
+    # prefilter only.
     loop_node_set = set()
     for lp in loops_geo:
         loop_node_set.update(lp["nodes"])
@@ -137,7 +158,9 @@ def _loop_features(v4, graph, pos, loops_geo):
         for v, p in pos.items():
             if v in loop_node_set:
                 continue
-            if min_x < p[0] < max_x and min_y < p[1] < max_y:
+            if not (min_x < p[0] < max_x and min_y < p[1] < max_y):
+                continue
+            if _point_in_poly(p, pts):
                 foreign_in_loop += 1
     out["loop_foreign_nodes"] = foreign_in_loop            # "-" lower better
     return out
@@ -308,6 +331,119 @@ def _crossing_angle_features(v4, graph):
     return result                                          # "+" higher better
 
 
+def _spearman(xs, ys):
+    """Spearman rank correlation with average-rank tie handling.
+
+    Pure-Python, deterministic (no scipy dependency in the feature layer).
+    Returns 0.0 when either side is constant (no ranking signal).
+    """
+    def _ranks(vals):
+        order = sorted(range(len(vals)), key=lambda i: vals[i])
+        ranks = [0.0] * len(vals)
+        i = 0
+        while i < len(order):
+            j = i
+            while j + 1 < len(order) and vals[order[j + 1]] == vals[order[i]]:
+                j += 1
+            avg = (i + j) / 2.0 + 1.0          # average 1-based rank
+            for k in range(i, j + 1):
+                ranks[order[k]] = avg
+            i = j + 1
+        return ranks
+    if len(xs) != len(ys) or len(xs) < 2:
+        return 0.0
+    rx, ry = _ranks(xs), _ranks(ys)
+    mx = sum(rx) / len(rx)
+    my = sum(ry) / len(ry)
+    num = sum((a - mx) * (b - my) for a, b in zip(rx, ry))
+    dx = math.sqrt(sum((a - mx) ** 2 for a in rx))
+    dy = math.sqrt(sum((b - my) ** 2 for b in ry))
+    if dx < 1e-9 or dy < 1e-9:
+        return 0.0
+    return num / (dx * dy)
+
+
+def _centrality_features(v4, graph, pos):
+    """jacky's placement principle (2026-11-20): well-placed layouts map
+    node DEGREE monotonically onto distance from the layout center --
+    highly-connected boxes sit centrally (short departures for every
+    incident line), weakly-connected boxes are pushed to the periphery
+    (they yield routing space and stop shading other lines).
+
+    Two features measure the same monotonicity from opposite ends:
+
+    hub_centrality_correlation : Spearman(degree, normalized centroid
+        distance) over ALL nodes.  Negative = high degree near center
+        (correct); positive = hubs pushed out (wrong).  "-" lower better.
+    leaf_periphery_fraction : among attached low-degree nodes (degree
+        1..2, isolates excluded) the fraction sitting in the outer band
+        (normalized distance >= 0.6).  "+" higher better.
+    """
+    if len(pos) < 3:
+        return {"hub_centrality_correlation": 0.0,
+                "leaf_periphery_fraction": 0.0}
+    deg = defaultdict(int)
+    for e in graph.edges:
+        deg[e.a] += 1
+        deg[e.b] += 1
+    cx = sum(p[0] for p in pos.values()) / len(pos)
+    cy = sum(p[1] for p in pos.values()) / len(pos)
+    dists = {v: math.hypot(p[0] - cx, p[1] - cy) for v, p in pos.items()}
+    dmax = max(dists.values()) or 1.0
+    norm = {v: d / dmax for v, d in dists.items()}
+    rho = _spearman([deg.get(v, 0) for v in pos], [norm[v] for v in pos])
+    leaves = [v for v in pos if 1 <= deg.get(v, 0) <= 2]
+    outer = sum(1 for v in leaves if norm[v] >= 0.6)
+    return {"hub_centrality_correlation": round(rho, 4),   # "-" lower better
+            "leaf_periphery_fraction": round(
+                outer / len(leaves), 4) if leaves else 0.0}  # "+" higher
+
+
+def _shape_features(v4, graph, loops_geo):
+    """jacky's shape canon (2026-11-20): a loop drawn by hand reads as a
+    REGULAR polygon -- n=3 an equilateral triangle, n=4 a square, n>=5 a
+    regular n-gon.  loop_shape_regularity scores each declared loop
+    polygon by (equal edges) x (equal interior angles), 1.0 = perfectly
+    regular.  Complements loop_isoperimetric_mean (which rewards
+    circularity and cannot tell a square from a rhombus).
+    """
+    scores = []
+    for lp in loops_geo:
+        pts = lp["points"]
+        n = len(pts)
+        if n < 3:
+            continue
+        lens = [math.hypot(pts[(i + 1) % n][0] - pts[i][0],
+                           pts[(i + 1) % n][1] - pts[i][1])
+                for i in range(n)]
+        if min(lens) < 1e-9:
+            continue
+        edge_score = min(lens) / max(lens)
+        # interior angles; degenerate vertex chains collapse to skip
+        ideal = (n - 2) * 180.0 / n
+        angs = []
+        ok = True
+        for i in range(n):
+            a, b, c = pts[i - 1], pts[i], pts[(i + 1) % n]
+            v1 = (b[0] - a[0], b[1] - a[1])
+            v2 = (c[0] - b[0], c[1] - b[1])
+            l1 = math.hypot(*v1)
+            l2 = math.hypot(*v2)
+            if l1 < 1e-9 or l2 < 1e-9:
+                ok = False
+                break
+            cos_a = max(-1.0, min(1.0, (v1[0] * v2[0] + v1[1] * v2[1]) /
+                                  (l1 * l2)))
+            angs.append(math.degrees(math.acos(cos_a)))
+        if not ok or not angs:
+            continue
+        dev = max(abs(a - ideal) for a in angs)
+        angle_score = max(0.0, 1.0 - dev / 180.0)
+        scores.append(edge_score * angle_score)
+    return {"loop_shape_regularity": round(
+        sum(scores) / len(scores), 4) if scores else 0.0}    # "+" higher
+
+
 def extract_all(v4, graph):
     """Extract all features from a delivered layout.
 
@@ -338,6 +474,8 @@ def extract_all(v4, graph):
     features.update(_fill_features(v4, graph, pos, widths, card_h))
     features.update(_routing_features(v4, graph))
     features.update(_crossing_angle_features(v4, graph))
+    features.update(_centrality_features(v4, graph, pos))
+    features.update(_shape_features(v4, graph, loops_geo))
     return features
 
 
@@ -360,4 +498,7 @@ FEATURE_DIRECTIONS = {
     "anchor_conflict_endpoints": "-",
     "min_crossing_angle": "+",
     "crossing_count_geo": "-",
+    "hub_centrality_correlation": "-",   # jacky 2026-11-20: hubs central
+    "leaf_periphery_fraction": "+",      # jacky 2026-11-20: leaves outer
+    "loop_shape_regularity": "+",        # jacky 2026-11-20: regular shapes
 }

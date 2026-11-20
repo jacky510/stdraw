@@ -94,3 +94,57 @@ product cb→uncert 等 4 张掉档），water-energy 的 fan 4→0 收益不足
 vs 实测的差异只是表层，深层是修复路径的级联效应无法局部预测）。
 own-box 再进入检测的思路保留（证书有此口径），待独立的 gate_repair
 重构卡以完整实测管线落地。
+
+## 9. fan_slot_reorder（2026-11-20）：槽序倒反修复，保留
+
+**诊断**：credit-cycle 的顽固 fan X 根因是共享节点上的**槽序倒反**——
+锚沿边框的顺序与远端点的顺序相反，线一出框就互相绞。fan_spread 播种
+时是方位角单调的，但 anchor_snap 的让位梯子逐端点移动后会静默打乱邻位。
+
+**修复**（routing.py `fan_slot_reorder`，wired 于 _repair_chain，
+fan_slot_swap 之前，n>10）：对每个（节点，边框面）≥2 边的组，按
+**出发方位角** φ 重排槽位（槽沿边框升序 ↔ 射线 φ 降序——两射线相交
+当且仅当右槽 φ > 左槽 φ）。槽集合不变（同一批标准锚坐标，换主人）。
+
+**三处实现教训（全部被探针/门拦住）**：
+1. 边框面判定必须吸收 3px 锚内缩（anchors.ANCHOR_INSET），首版全部
+   判成 '?' 零组；改用 `_side_of`（最近边框比较）。
+2. **远端点坐标是错的键**——lever 对：两条左上行远端 x 单调却仍相交
+   （右线更平缓），只有方位角判相交；far-endpoint 键还会把 rate 组
+   越修越坏（sib 2→4）。
+3. 槽重排必须**先快照再写**：边写边读会让 2-循环读回自己刚写的坐标，
+   两条边塌缩到同一槽（sep 全 0）。验收门还必须**逐分量比较**而非
+   元组字典序——(0,0,1) <= (2,0,0) 为真会拿压框换 sibling 改善。
+
+**A/B 实测**（30 张真实语料，同码两臂）：B-or-best 20 vs 19
+（n11-20 口径 67% vs 63%），beer cb←c 升档；全语料 fan X 17 vs 21
+（beer/credit-cycle/world-mini/climate 各 -1）；**升 1 档、降 0 档**。
+credit-cycle 顽固 lever fan X 修复（fan 3→2）。剩余 2 个 fan X 是
+detour 折线路径的中途相交（25/34 段与 36/25 段折线），槽级修不了，
+**单边重路由**（`_candidates` 带 sibling 避障再生）立卡待做。
+
+## 10. 族×权重打分 v1（2026-11-20~21）：人工 6/6 胜 auto，架构落地第一步
+
+jacky 口述设计原则（2026-11-20）：**先按拓扑族判形态，族内各自权重
+打分，不是一套全局权重打所有图**。人喜欢的布局：横平竖直对齐、对称、
+看得出的正则形状（三角/方/圆/多边形）；多连线方框优先中间，少连线
+方框推边缘以让出走线空间、减少交叉。
+
+落地三件套（未接交付路径，Phase 1 工具层）：
+- `layout_features.py` 补 3 特征：`hub_centrality_correlation`
+  （度数-离心距离 Spearman，度数居中原则）、`leaf_periphery_fraction`
+  （叶子外带占比）、`loop_shape_regularity`（等边×等角正多边形度）。
+- `family_weights.py`：QUALITY_NORM 固定端点归一 + 6 族权重表 +
+  `family_score()`（加权平均质量，[0,1]，确定性，缺特征跳过不崩）。
+- `w0/tools/validate_family_weights.py`：6 张人工 vs auto 判别验收。
+
+**验收 6/6 人工胜 auto**。两个口径 bug 被验收当场抓住（教训再现：
+§8 的"口径必须与视觉一致"）：
+1. `_quality` 对 "-" 特征错误交换端点——0 交叉被打 0 分（应满分）。
+2. `loop_foreign_nodes` 用外接矩形判包含——紧凑的人工布局把别的环
+   的节点装进 bbox（但不在环多边形内）被冤枉 10 个（emergency）；
+   改 ray-casting 多边形判定，bbox 只做预筛。
+
+**已知边界**：6 族分类器在 CLD 域判别力退化——环子集关系是 CLD 常态
+（60% 重叠阈值全图触发），6 张校准图全落 nested-loop。族路由器需要
+CLD 特化的族定义（如按环数/密度分 multi-loop 子级）——立卡待做。
