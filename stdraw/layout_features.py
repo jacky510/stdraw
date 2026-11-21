@@ -173,6 +173,11 @@ def _symmetry_features(v4, graph, pos):
     equal loop membership count, compute the distance to the best-fit
     reflection across the vertical canvas axis.  The residual is the mean
     distance after the best reflection.  Lower = more symmetric.
+
+    Pair-FINDING window tightened to +-8px (jacky's hand layouts align
+    within +-1px -- aesthetic rules §1.3: alignment tolerance is the
+    +-1px scale, not +-5px): a 30px window paired non-mirrored nodes on
+    dense layouts and diluted the signal.
     """
     xs = [p[0] for p in pos.values()]
     canvas_center_x = (max(xs) + min(xs)) / 2.0
@@ -193,8 +198,8 @@ def _symmetry_features(v4, graph, pos):
             if w in used:
                 continue
             # mirrored across canvas center: x_w ≈ 2*cx - x_u, y_w ≈ y_u
-            if abs(pw[0] - (2 * canvas_center_x - pu[0])) < 30 and \
-                    abs(pw[1] - pu[1]) < 30 and \
+            if abs(pw[0] - (2 * canvas_center_x - pu[0])) < 8 and \
+                    abs(pw[1] - pu[1]) < 8 and \
                     deg.get(u, 0) == deg.get(w, 0):
                 used.add(u)
                 used.add(w)
@@ -399,6 +404,78 @@ def _centrality_features(v4, graph, pos):
                 outer / len(leaves), 4) if leaves else 0.0}  # "+" higher
 
 
+def _anchor_rule_features(v4, graph, pos):
+    """Aesthetic-rules handoff (2026-11-21, docs/stdraw-人工审美规则全集)
+    §0/§1/§5 anchors, quantified from jacky's 18 hand layouts:
+
+    hub_neighbor_centroid_norm : the unifying law "nodes follow their
+        NEIGHBORS' centroid" -- distance from the max-degree node to its
+        neighbors' centroid, normalized by the layout diagonal.  Hand
+        hub sits tight (6~19px); lower is better.  "-" lower better.
+    alignment_coverage : fraction of nodes sharing an x or y coordinate
+        with at least one other node within +-1px (the hand alignment
+        precision).  Non-ring hand layouts reach 80-100%; pure rings are
+        naturally low (33%) and must NOT be penalized -- weight this
+        only in non-loop families.  "+" higher better.
+    star_azimuth_spread : circular spread of the spokes around the
+        max-degree node (1 - resultant length).  Hand radial layouts are
+        ROUGHLY uniform WITH deliberate openings (target ~0.486 CV in the
+        rules doc, NOT 0 = mathematical equal division) -- direction "~",
+        a banded context feature.
+    """
+    if len(pos) < 3:
+        return {"hub_neighbor_centroid_norm": 0.0,
+                "alignment_coverage": 0.0,
+                "star_azimuth_spread": 0.0}
+    deg = defaultdict(int)
+    nbrs = defaultdict(list)
+    for e in graph.edges:
+        deg[e.a] += 1
+        deg[e.b] += 1
+        nbrs[e.a].append(e.b)
+        nbrs[e.b].append(e.a)
+    xs = [p[0] for p in pos.values()]
+    ys = [p[1] for p in pos.values()]
+    diag = math.hypot(max(xs) - min(xs), max(ys) - min(ys)) or 1.0
+    hub = max(sorted(pos), key=lambda v: deg.get(v, 0))
+    hnbrs = nbrs.get(hub) or []
+    if hnbrs:
+        hcx = sum(pos[v][0] for v in hnbrs if v in pos) / len(
+            [v for v in hnbrs if v in pos])
+        hcy = sum(pos[v][1] for v in hnbrs if v in pos) / len(
+            [v for v in hnbrs if v in pos])
+        hub_norm = math.hypot(pos[hub][0] - hcx,
+                              pos[hub][1] - hcy) / diag
+    else:
+        hub_norm = 0.0
+    # alignment coverage: +-1px coordinate sharing (rule §1.3 precision)
+    aligned = 0
+    items = sorted(pos.items())
+    for i, (u, pu) in enumerate(items):
+        hit = False
+        for j, (w, pw) in enumerate(items):
+            if j == i:
+                continue
+            if abs(pu[0] - pw[0]) <= 1.0 or abs(pu[1] - pw[1]) <= 1.0:
+                hit = True
+                break
+        aligned += hit
+    # radial spread around the hub (rule §1.5: rough uniformity WITH
+    # openings).  Circular statistic: naive atan2 CV breaks on the +-pi
+    # wrap (measured: CV 3.08 on a full-circle star -- mathematically
+    # meaningless), so use the resultant length: 1 - R̄ in [0, 1], 0 =
+    # all spokes one direction, ~1 = full spread.
+    vec = [complex(math.cos(math.atan2(pos[v][1] - pos[hub][1],
+                                       pos[v][0] - pos[hub][0])),
+                   math.sin(math.atan2(pos[v][1] - pos[hub][1],
+                                       pos[v][0] - pos[hub][0])))
+           for v in hnbrs if v in pos]
+    az_spread = 1.0 - abs(sum(vec)) / len(vec) if len(vec) >= 3 else 0.0
+    return {"hub_neighbor_centroid_norm": round(hub_norm, 4),  # "-"
+            "alignment_coverage": round(aligned / len(pos), 4),  # context
+            "star_azimuth_spread": round(az_spread, 4)}       # "~" target
+
+
 def _shape_features(v4, graph, loops_geo):
     """jacky's shape canon (2026-11-20): a loop drawn by hand reads as a
     REGULAR polygon -- n=3 an equilateral triangle, n=4 a square, n>=5 a
@@ -475,6 +552,7 @@ def extract_all(v4, graph):
     features.update(_routing_features(v4, graph))
     features.update(_crossing_angle_features(v4, graph))
     features.update(_centrality_features(v4, graph, pos))
+    features.update(_anchor_rule_features(v4, graph, pos))
     features.update(_shape_features(v4, graph, loops_geo))
     return features
 
@@ -501,4 +579,8 @@ FEATURE_DIRECTIONS = {
     "hub_centrality_correlation": "-",   # jacky 2026-11-20: hubs central
     "leaf_periphery_fraction": "+",      # jacky 2026-11-20: leaves outer
     "loop_shape_regularity": "+",        # jacky 2026-11-20: regular shapes
+    # aesthetic-rules handoff 2026-11-21 (docs/stdraw-人工审美规则全集):
+    "hub_neighbor_centroid_norm": "-",   # §0: nodes follow neighbors' centroid
+    "alignment_coverage": "+",           # §1.3: +-1px row/column alignment
+    "star_azimuth_spread": "~",          # §1.5: rough uniformity WITH openings
 }

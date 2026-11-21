@@ -94,5 +94,46 @@ class TestLoopShapeRegularity(unittest.TestCase):
         self.assertGreater(f["loop_shape_regularity"], 0.0)
 
 
+class TestAnchorRuleFeatures(unittest.TestCase):
+    """Aesthetic-rules handoff §0/§1: nodes follow their NEIGHBORS'
+    centroid (hand hub sits 6~19px away); radial layouts spread with
+    deliberate openings."""
+
+    def test_hub_hugging_neighbors_scores_low(self):
+        g = parse(HUB_LEAF_DSL)
+        # hub dead-center surrounded by neighbors at moderate radius
+        v4 = _v4({"h": (500, 400), "l1": (420, 340), "l2": (580, 340),
+                  "l3": (420, 460), "l4": (580, 460)})
+        f = extract_all(v4, g)
+        self.assertLess(f["hub_neighbor_centroid_norm"], 0.05)
+
+    def test_hub_stranded_far_scores_high(self):
+        g = parse(HUB_LEAF_DSL)
+        # hub pushed into a corner while its leaves cluster far away
+        v4 = _v4({"h": (100, 100), "l1": (800, 600), "l2": (880, 620),
+                  "l3": (820, 680), "l4": (900, 700)})
+        f = extract_all(v4, g)
+        self.assertGreater(f["hub_neighbor_centroid_norm"], 0.3)
+
+    def test_azimuth_spread_wrap_safe(self):
+        # spokes wrapping the +-pi discontinuity must NOT produce a
+        # broken huge spread value (the atan2-CV bug measured 3.08)
+        g = parse(HUB_LEAF_DSL)
+        v4 = _v4({"h": (500, 400), "l1": (300, 400), "l2": (700, 400),
+                  "l3": (500, 250), "l4": (500, 550)})
+        f = extract_all(v4, g)
+        self.assertGreaterEqual(f["star_azimuth_spread"], 0.0)
+        self.assertLessEqual(f["star_azimuth_spread"], 1.0)
+        self.assertGreater(f["star_azimuth_spread"], 0.5)
+
+    def test_grid_alignment_coverage_high(self):
+        g = parse(HUB_LEAF_DSL)
+        # every node on a shared x or y with another -> coverage 1.0
+        v4 = _v4({"h": (500, 400), "l1": (400, 400), "l2": (600, 400),
+                  "l3": (400, 500), "l4": (600, 500)})
+        f = extract_all(v4, g)
+        self.assertAlmostEqual(f["alignment_coverage"], 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()
