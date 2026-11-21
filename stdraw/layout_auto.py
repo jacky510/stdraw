@@ -2426,6 +2426,16 @@ def _repair_chain(router, routes, er_presets, engine, cfg: AutoConfig,
     if len(nodes) > 10:
         if router.fan_slot_reorder(routes, frozen=()):
             _timing.mark("repair:fan_slot_reorder")
+    # fan_coincide_split (coinciding-anchor mouth-X split) was wired here
+    # 2026-11-21 and REVERTED the same day: 2/5 MOUTH graphs flat, 3/5
+    # broke delivered gates (box_press via sampled-press blind spot,
+    # lines_no_coincidence via path-adherence not endpoint coincidence,
+    # anchors_smooth via the corner-anchor angle caliber gap, plus a
+    # column_snap24 cascade) -- the §8 lesson again: local gates cannot
+    # fully mirror the certificate, and repair-path cascades are not
+    # locally predictable.  Router.fan_coincide_split is kept as an
+    # experiment record; revisit under per-candidate full-pipeline
+    # evaluation, where delivered defects are scored directly.
     # stdraw20 Phase B refinement: fan slot swap -- two edges sharing node v
     # that cross away from v hold each other's wrong slot; swapping their
     # v-side anchors untangles the fan.  Deterministic pairwise enumeration,

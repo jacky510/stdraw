@@ -3173,6 +3173,153 @@ class Router:
                     routes[t[0]]["points"][t[2]] = p
         return changed_total
 
+    def fan_coincide_split(self, routes, frozen=()):
+        """stdraw20 Phase B EXPERIMENT (2026-11-21, wired + REVERTED):
+        split COINCIDING fan anchors that cross.
+
+        Diagnosis stood: 4 of the 5 remaining MOUTH fan X pairs share ONE
+        standard anchor and cross 19-22px away (approach order inverts
+        right before the shared attachment); no slot permutation can
+        separate them, only moving one line to a free same-border anchor.
+
+        The wiring REVERTED after the 5-graph probe: 2 flat, 3 broke
+        delivered gates the local acceptance could not see --
+        (a) box press: _edge_stats samples points against the inflated
+            box; the certificate checks segments (a grazing corner pass
+            between samples is invisible to the sampled gate);
+        (b) lines_no_coincidence: the delivered gate is PATH adherence
+            (span >= 8px), the local gate only checked endpoint
+            coincidence -- moving an anchor re-routes the approach path
+            onto other lines;
+        (c) anchors_smooth: corner anchors classify the border side
+            differently in the router vs certificate angle calibers
+            (see _cert_angle_ok) -- the local gate passed, the
+            certificate failed;
+        (d) column_snap24 cascade on a fourth graph.
+        Lesson (the §8 lesson, re-measured): local acceptance cannot
+        fully mirror the certificate, and repair-path cascades are not
+        locally predictable.  Keep as an experiment record; revisit only
+        under per-candidate full-pipeline evaluation, where delivered
+        defects are scored directly and such repair passes become
+        unnecessary.
+
+        NOT WIRED -- calling this is safe (gates guard every move) but
+        it is not part of the delivery path.
+        """
+        changed_total = False
+        by_anchor = defaultdict(list)
+        for i in sorted(routes):
+            if i in frozen or routes[i].get("kind") == "waypoints":
+                continue
+            pts = routes[i]["points"]
+            if len(pts) < 2:
+                continue
+            a, b = self.edges[i]
+            for end, v in ((0, a), (1, b)):
+                if routes[i].get("ua_ends", {}).get(end):
+                    continue
+                idx = 0 if end == 0 else len(pts) - 1
+                aid = self._anchor_at(v, pts[idx])
+                if aid is None:
+                    continue
+                by_anchor[(v, aid)].append((i, end, idx))
+        # every occupied standard anchor on the box (waypoints included)
+        occupied = {}
+        for j in sorted(routes):
+            pj = routes[j]["points"]
+            for v, p in ((self.edges[j][0], pj[0]),
+                         (self.edges[j][1], pj[-1])):
+                aid = self._anchor_at(v, p)
+                if aid is not None:
+                    occupied.setdefault((v, aid), set()).add(j)
+        for (v, aid), group in sorted(by_anchor.items()):
+            if len(group) < 2:
+                continue
+            # does this coinciding pair actually cross?
+            ids = sorted({t[0] for t in group})
+            if sum(self._sibling_cross(gi, routes) for gi in ids) == 0:
+                continue
+            ax, ay = next((x, y) for a_id, x, y in self._box_anchors(v)
+                          if a_id == aid)
+            border_x = abs(ax - self.N[v][0]) >= self.N[v][2] - 0.01
+            # candidate free anchors on the SAME border, deterministic
+            # order along the border coordinate
+            cands = []
+            for a_id, x, y in self._box_anchors(v):
+                same_border = (abs(y - ay) < 1.0 if border_x is False else
+                               abs(x - ax) < 1.0)
+                if not same_border or (v, a_id) in occupied:
+                    continue
+                cands.append((x if border_x else y, a_id, [x, y]))
+            cands.sort()
+            before = self._group_gates(routes, ids)
+            done = False
+            for mover in sorted(group, key=lambda t: (-t[0], t[1])):
+                i_m, end_m, idx_m = mover
+                orig_pts = [list(p) for p in routes[i_m]["points"]]
+                for _c, _a_id, p in cands:
+                    routes[i_m]["points"][idx_m] = list(p)
+                    after = self._group_gates(routes, ids)
+                    coincide_now = self._count_coincide_endpoints(routes, ids)
+                    ang = self._edge_stats(i_m, routes)[2]
+                    sep = self._pair_sep(routes, ids)
+                    if (after[0] < before[0] and
+                            after[1] <= before[1] and
+                            after[2] <= before[2] and ang >= ANCHOR_MIN_DEG and
+                            coincide_now <= before[3] and
+                            (sep is None or
+                             sep >= max(4.0, (before[4] or 4.0) - 0.05))):
+                        changed_total = True
+                        done = True
+                        break
+                    routes[i_m]["points"] = orig_pts
+                if done:
+                    break
+        return changed_total
+
+    def _group_gates(self, routes, ids):
+        """(sib, world, press, coincide, sep) defect tuple of edge set ids."""
+        world = press = 0
+        for gi in ids:
+            st = self._edge_stats(gi, routes)
+            world += st[3]
+            press += st[0]
+        return (sum(self._sibling_cross(gi, routes) for gi in ids),
+                world, press,
+                self._count_coincide_endpoints(routes, ids),
+                self._pair_sep(routes, ids))
+
+    def _count_coincide_endpoints(self, routes, ids):
+        """How many of the group's endpoints share their coordinate with
+        another route's endpoint (coincidence caliber proxy)."""
+        pts_of = {}
+        for j in sorted(routes):
+            pj = routes[j]["points"]
+            pts_of[j] = (tuple(pj[0]), tuple(pj[-1]))
+        n = 0
+        for gi in ids:
+            mine = pts_of[gi]
+            for j, other in pts_of.items():
+                if j == gi:
+                    continue
+                if mine[0] == other[0] or mine[0] == other[1] or \
+                        mine[1] == other[0] or mine[1] == other[1]:
+                    n += 1
+                    break
+        return n
+
+    def _pair_sep(self, routes, ids):
+        """Min sampled pairwise distance among the group's polylines."""
+        best = None
+        for x in range(len(ids)):
+            for y_ in range(x + 1, len(ids)):
+                d = min_pair_dist(
+                    sample_polyline(routes[ids[x]]["points"], step=4),
+                    sample_polyline(routes[ids[y_]]["points"], step=4))
+                if d is not None:
+                    best = d if best is None else min(best, d)
+        return best
+
     def _coi_geom(self, i, pts):
         """Cached coincidence geometry of route i: sampled points / segs /
         seg grid / sampled bbox, keyed by the exact point-list contents.

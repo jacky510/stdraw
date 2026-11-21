@@ -121,12 +121,27 @@ fan_slot_swap 之前，n>10）：对每个（节点，边框面）≥2 边的组
 （beer/credit-cycle/world-mini/climate 各 -1）；**升 1 档、降 0 档**。
 credit-cycle 顽固 lever fan X 修复（fan 3→2）。
 
-**剩余 17 个 fan X 的语料级分类**（相交点到共享节点距离 <80px 记
-MOUTH）：5 个 MOUTH（多为到达侧汇聚，且多为**跨面**对——同节点不同
-边框面的到达线，同面组内重排够不着，需要每节点 16 槽联合指派）；
-12 个 MID-ROUTE（detour 折线中途相交，最长 577px 外，槽级修不了）。
-后续两张卡：①每节点跨面槽指派（吃掉 5 个 MOUTH）②**单边重路由**
-（`_candidates` 带 sibling 避障再生，吃掉 12 个 MID-ROUTE）。
+### 9.1 coincide-split 实验（2026-11-21）：诊断对、修复模式错，已回退
+
+对剩余 17 个 fan X 按相交点到共享节点距离分类（<80px 记 MOUTH）：
+5 MOUTH / 12 MID-ROUTE。逐对面诊断推翻了"跨面"假设——**4/5 的 MOUTH
+对共用同一个标准锚**（coincidence budget 允许的重合附件），两条线在
+锚旁 19-22px 处因汇入顺序倒反而交叉。槽重排对同坐标无能为力，于是
+实现 `fan_coincide_split`（重合对移一条到同边框空闲锚，门验收）。
+
+5 图探针实测：**2 平、3 破门**（platform press=2、fisheries
+路径重合+角度、world-mini press+列吸附级联）。局部验收的三个口径缺口：
+(a) press——采样点距 vs 证书逐段（擦角在采样间漏检）；(b)
+lines_no_coincidence——证书是**路径 adherence**（≥8px），本地只测了
+端点重合；(c) 角度——角点锚在 router/证书两种口径下边框面分类不同
+（_cert_angle_ok 已知）。§8 教训第三次实测成立：**局部门无法完全镜像
+证书，修复路径的级联不可局部预测**。wiring 已回退，方法保留为实验
+记录（Router.fan_coincide_split，未接线）。
+
+**路线修正**：5 个 MOUTH + 12 个 MID-ROUTE 都不该再走"修链 pass"
+模式——正确的形态是 B 卡（每候选完整管线评估）落地后，把
+sibling 避障重路由作为新候选家族挂进组合，交付级缺陷直接计入候选分，
+这类细粒度 pass 整个不再需要。
 
 ## 10. 族×权重打分 v1（2026-11-20~21）：人工 6/6 胜 auto，架构落地第一步
 
