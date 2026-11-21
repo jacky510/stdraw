@@ -168,3 +168,46 @@ jacky 口述设计原则（2026-11-20）：**先按拓扑族判形态，族内�
 **已知边界**：6 族分类器在 CLD 域判别力退化——环子集关系是 CLD 常态
 （60% 重叠阈值全图触发），6 张校准图全落 nested-loop。族路由器需要
 CLD 特化的族定义（如按环数/密度分 multi-loop 子级）——立卡待做。
+
+## 11. 环弧线型 + 决赛者全管线（2026-11-21）：jacky 两拍板落地
+
+**拍板 ①（线型）**：环边用弧、外凸，让无规律的图呈现圆形感；其余直
+线（简洁、距离短）。落地 `routing.Router(arc_pref=)`：声明环内每条边
+按环质心算朝外方向，route_all 选择时罚分（可行外凸弧 > 可行内凸弧 >
+直线），**可行性门优先**（弧蹭框自动退回直线）。**罚分只在存在可行
+外凸弧时生效**——无条件罚分让 vg/poly 绕行顶掉直线，breaks 正则门
+（groundwater/workforce 实测）。n>10；n≤10 冻结域不动。规则集 §2.4
+（同环外凸方向一致）由"同一环共用质心"自然满足。
+
+**拍板 ②（DAG 分层）**：按推荐——不动 layered 骨架，形态路由走候选
+池 + 交付口径选优（即本卡）。
+
+**卡 B-v1（决赛者全管线）**：cheap 分选出 layered + 最强挑战者，两者
+各跑完整下游（crossing polish + 确定性退火 + plan_routes + repair
+chain + gate repair），按**交付缺陷**比较；挑战者严格更优才上车，
+平局保 layered（字节稳定）。三个教训（每个都被语料当场抓住）：
+1. **cheap 赢家无上车权**——education 的 neato 带隐藏 own-box 压框
+   上车交付 uncertified；修复=采纳与否决权分离。
+2. **评估器必须是真管线**——手搓 route_all+repair 少了 edge placement
+   rules（er_presets），challenge 评出与真实交付不同的缺陷
+   （groundwater 的 neato 实际 best/0/0，评估却更差）。
+3. **度量零漂移**——所有代理口径（采样 press、sibling 计数、router
+   pairs）各漂过一次；最终**组装 v4 直接调 certificate_auto**，
+   按交付将收到的同一字典、同一门账本测量，零漂移 by construction。
+   元组：（press, anchor_violations, clearance_fail, visual, fan），
+   硬门优先。
+
+**4 决赛者**（v1.1）：layered/挑战者 × 带弧/无弧。弧是偏好不是信仰：
+当弧让某个候选变差（groundwater 的 neato 带弧 press=1、无弧
+best/0/0），直线变体在交付口径上胜出——两条裁决同时成立。
+
+**成本教训**：评估器里曾加 quality-router joint_reroute 兜底，实测
+它从未改变任何决赛判决，却让 beer-supply-chain 超过 900s 语料超时
+（4 决赛者 × 密图质量路由扫掠）。已移除——主交付路径对采纳者照样
+运行该兜底，评估器不需要重复。语料测量超时 900s→1800s（w0 工具侧）。
+
+**探针（5 关键图 vs with-arm）**：groundwater best 恢复 ✓、workforce
+best 保持（带 3 弧）✓、education c/v3 字节稳定 ✓、climate 升档保持
+（uncert v5→c v3，dot 采纳）✓、fisheries c/v6（改善被证书口径保守
+收回——安全优先）。全语料 A/B 见 w0/dbg4/w2-b-v6/。
+

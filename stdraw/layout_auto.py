@@ -1912,8 +1912,23 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                 _chal = min((_s, _n, _c) for _s, _n, _c in _scored
                             if _n != "layered-cpsat")[-1] if any(
                     _n != "layered-cpsat" for _s, _n, _c in _scored) else None
+                # cost gate: the 4-finalist evaluation runs 4 full delivery
+                # pipelines (plan_routes+repair are the heavy stages) --
+                # skip it entirely when the cheap winner is layered AND no
+                # loop arcs arm on layered positions (the stable majority:
+                # their delivered outcome is the with-arm layered delivery,
+                # byte-stable).  A challenger winning the cheap score OR
+                # arcs arming on layered pays the evaluation.
+                _chal_won_cheap = (best_c is not None and
+                                   best_c["name"] != "layered-cpsat")
+                _las_layered = _loop_arc_sides(
+                    {v: (_layered_c["pos"][v], _layered_c["y"][v],
+                         widths.get(v, 120), card_h) for v in nodes},
+                    edges, getattr(graph, "loops", [])) \
+                    if _layered_c is not None else {}
+                _eval_needed = _chal_won_cheap or bool(_las_layered)
 
-                def _delivered_defects(_pos, _y, _rows):
+                def _delivered_defects(_pos, _y, _rows, _arc_mode="arc"):
                     _p2, _y2, _cpb, _cpa = _crossing_polish(
                         nodes, edges, [list(r) for r in _rows],
                         dict(_pos), dict(_y), widths, card_h, cfg)
@@ -1924,72 +1939,138 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                         _p2, _y2, _rws, _ab, _aa = _anneal_crossings(
                             nodes, edges, _rws, _p2, _y2, widths, card_h,
                             cfg, fan0=0, vis0=_adef)
-                    _r = Router({v: (_p2[v], _y2[v], widths.get(v, 120),
-                                    card_h) for v in nodes},
-                                edges, cfg.clearance, cfg.pitch)
-                    _rt = _r.route_all()
+                    # THE REAL DELIVERY PIPELINE, not a re-implementation:
+                    # _plan_routes (edge placement rules v1 / lane machinery
+                    # / er_presets) + repair chain + gate repair.  The
+                    # earlier hand-rolled route_all+repair shortcut skipped
+                    # the er assignment and evaluated challengers on a
+                    # DIFFERENT pipeline than they would actually deliver
+                    # with (measured: groundwater's neato challenger
+                    # evaluated worse than it delivers -- best/0/0 in
+                    # with-arm -- and the veto then kept a worse layered).
+                    _apo = {} if _arc_mode == "off" else None
+                    _npx, _r, _rt, _ek, _erp, _err = _plan_routes(
+                        graph, nodes, edges, _p2, _y2, widths, card_h,
+                        "cp-sat", {}, None, None, cfg,
+                        arc_pref_override=_apo)
                     _rt, _ = _repair_chain(
-                        _r, _rt, None, "cp-sat", cfg, nodes, edges,
+                        _r, _rt, _erp, "cp-sat", cfg, nodes, edges,
                         {}, {}, {}, {})
                     from .pipeline import gate_repair as _gr2
-                    _rt, _ = _gr2({v: (_p2[v], _y2[v], widths.get(v, 120),
-                                       card_h) for v in nodes},
-                                  edges, _rt, graph)
-                    _pairs = _r.final_crossing_pairs(_rt)
-                    _sib = sum(_r._sibling_cross(_i, _rt)
-                               for _i in _rt) // 2
-                    # press caliber = certificate's TWO sources: foreign-box
-                    # press (_edge_stats) + OWN-box body intrusion
-                    # (_own_press, the 6px attachment-zone exemption) --
-                    # measured: education-quality neato challenger hid a
-                    # press=1 from the sampled foreign-box check alone and
-                    # the selection picked an uncertified layout.
-                    _press = sum(1 for _i in _rt.values() if _i.get("press", 0))
-                    _press += sum(_r._own_press(_i, _rt) for _i in _rt)
-                    _clr = sum(1 for _i in _rt.values()
-                               if _i.get("min_clear") is not None
-                               and _i["min_clear"] < cfg.clearance - 1e-6)
-                    # HARD GATES FIRST (repo lexicographic philosophy:
-                    # 'on hard-gate conflict keep gates, release
-                    # crossings') -- press/clr dominate visual, else an
-                    # uncertified low-crossing layout beats a certified
-                    # cleaner-gated one.
-                    return ((_press, _clr, _pairs + _sib), _pairs)
+                    _rt, _ = _gr2(_npx, edges, _rt, graph)
 
-                _lay_def = None
-                if _layered_c is not None:
-                    try:
-                        _lay_def, _ = _delivered_defects(
-                            _layered_c["pos"], _layered_c["y"],
-                            _layered_c["rows"])
-                    except Exception:
-                        _lay_def = None
-                _chal_def = None
-                if _chal is not None:
-                    try:
-                        _chal_def, _ = _delivered_defects(
-                            _chal["pos"], _chal["y"], _chal["rows"])
-                    except Exception:
-                        _chal_def = None
-                if (_lay_def is not None and _chal_def is not None and
-                        _chal_def < _lay_def):
-                    best_c = _chal
-                if best_c is not None and best_c["name"] != "layered-cpsat":
-                    pos = dict(best_c["pos"])
-                    y = dict(best_c["y"])
-                    rows = [list(r) for r in best_c["rows"]]
+                    def _measure(_router, _rts):
+                        # ASSEMBLE + CERTIFICATE: zero-drift measurement.
+                        # Every proxy caliber (sampled press, sibling
+                        # counting, router pairs) drifted from the
+                        # delivered certificate at least once (education
+                        # own-box press, groundwater eval-4/delivered-5) --
+                        # so the finalist is measured by the exact dict
+                        # and the exact gate accounting it would deliver.
+                        _v4 = _assemble_v4(
+                            graph, nodes, edges, _rts, _p2, _y2, widths,
+                            card_h, deg0, _rws, engine, {}, None, None,
+                            [], _router.final_crossing_pairs(_rts),
+                            None, _erp, cfg, linestyle)
+                        from .metrics import certificate_auto, \
+                            scene_from_auto
+                        _cert = certificate_auto(scene_from_auto(_v4),
+                                                 layer="2D", graph=graph)
+                        _m = _cert["metrics"]
+                        return (_m["box_press_1px"],
+                                _m["anchor_violations"],
+                                0 if _cert["gates"].get(
+                                    "edge_box_clear_ge16") else 1,
+                                _m["visual_crossings"],
+                                _m["fan_visual_crossings"])
+                    _def = _measure(_r, _rt)
+                    # NO joint_reroute here: the quality-router fallback is
+                    # the most expensive stage and the main delivery path
+                    # runs it for whichever candidate is adopted
+                    # (measured: it never changed a finalist verdict in
+                    # any probe, and its inclusion in the evaluator made
+                    # real-beer-supply-chain exceed the 900s corpus
+                    # timeout -- 4 finalists x quality-router sweeps on a
+                    # dense graph).
+                    return (_def, None)
+
+                # FOUR finalists (card B v1.1): layered / challenger, each
+                # in the arc-mode ("arc" = loop edges bow outward) and the
+                # no-arc mode.  The arc rule is a PREFERENCE; when arcs
+                # break a candidate's delivery (measured: groundwater's
+                # only best-capable challenger neato delivered press=1
+                # with arcs but best/0/0 without) the straight variant
+                # wins on delivered defects -- both jacky rulings hold
+                # (feasible arc > straight; a clean delivery beats a
+                # decorated one).
+                _finalists = []
+                if _eval_needed:
+                    for _label, _cand, _mode in (
+                            ("layered-arc", _layered_c, "arc"),
+                            ("layered-noarc", _layered_c, "off"),
+                            ("chal-arc", _chal, "arc"),
+                            ("chal-noarc", _chal, "off")):
+                        if _cand is None:
+                            continue
+                        try:
+                            _d, _ = _delivered_defects(
+                                _cand["pos"], _cand["y"], _cand["rows"],
+                                _mode)
+                            _finalists.append((_d, _label, _cand, _mode))
+                        except Exception:
+                            continue
+                # adoption = the comparison's decision; ties keep
+                # layered-arc (byte-stable for currently-winning layered
+                # graphs).  layered-noarc is only reachable when it is
+                # STRICTLY cleaner than layered-arc.
+                _winner_label = _winner_cand = _winner_mode = None
+                if _finalists:
+                    _finalists.sort(key=lambda t: t[0])
+                    for _d, _label, _cand, _mode in _finalists:
+                        if _label == "layered-arc":
+                            _winner_label, _winner_cand, _winner_mode = \
+                                _label, None, "arc"
+                            break
+                        if _label == "layered-noarc":
+                            _winner_label, _winner_cand, _winner_mode = \
+                                _label, None, "off"
+                            break
+                        _winner_label, _winner_cand, _winner_mode = \
+                            _label, _cand, _mode
+                        break
+                if _winner_cand is not None and \
+                        _winner_cand["name"] != "layered-cpsat":
+                    pos = dict(_winner_cand["pos"])
+                    y = dict(_winner_cand["y"])
+                    rows = [list(r) for r in _winner_cand["rows"]]
                     # keep the layered solve's solver meta (test_scalability
                     # asserts it; it also documents the baseline solve that
                     # lost the portfolio) and record the winner honestly
                     pos_meta = dict(pos_meta)
-                    pos_meta["portfolio_winner"] = best_c["name"]
-                    pos_meta.update(best_c.get("meta", {}))
+                    pos_meta["portfolio_winner"] = _winner_cand["name"]
+                    if _winner_mode == "off":
+                        pos_meta["arc_mode"] = "off"
+                    pos_meta.update(_winner_cand.get("meta", {}))
                     mode_rules.append({
-                        "tier": 5, "rule": "portfolio:%s" % best_c["name"],
+                        "tier": 5, "rule": "portfolio:%s" % _winner_cand["name"],
                         "triggered": True,
                         "reason": ("full-pipeline finalists: " +
-                                   " ".join(_portfolio_trace) +
-                                   " lay=%s chal=%s" % (_lay_def, _chal_def)),
+                                   " ".join(_portfolio_trace) + " | " +
+                                   " ".join("%s=%s" % (lb, d)
+                                            for d, lb, _c, _m in _finalists)),
+                        "trial_gate": "pass"})
+                elif _winner_mode == "off":
+                    # layered-noarc won: keep layered positions, deliver
+                    # without loop arcs
+                    pos_meta = dict(pos_meta)
+                    pos_meta["arc_mode"] = "off"
+                    mode_rules.append({
+                        "tier": 5, "rule": "portfolio:layered-noarc",
+                        "triggered": True,
+                        "reason": ("full-pipeline finalists: " +
+                                   " ".join(_portfolio_trace) + " | " +
+                                   " ".join("%s=%s" % (lb, d)
+                                            for d, lb, _c, _m in _finalists)),
                         "trial_gate": "pass"})
             except Exception:
                 pass
@@ -2160,18 +2241,62 @@ def _layered_placement(core, nodes, edges, deg0, widths, cfg: AutoConfig,
     return pos, y, rows, engine, pos_meta
 
 
+def _loop_arc_sides(nodes_px, edges, loops):
+    """stdraw20 line-style ruling (jacky 2026-11-21): LOOP edges bow
+    OUTWARD as arcs -- an irregular loop-dominant graph then reads as a
+    circle -- everything else stays straight (concise, short).
+    Returns {edge_idx: (+1|-1)} (+1 = left of a->b, the router's arc-side
+    convention) for loop edges whose outward side agrees across every
+    declared loop containing them; conflicting loops get no preference.
+    Aesthetic rule §2.4: same-loop edges bulging outward consistently
+    close the loop visually."""
+    sides = {}
+    if not loops:
+        return sides
+    eidx = {}
+    for i, (a, b) in enumerate(edges):
+        eidx[(a, b)] = i
+        eidx[(b, a)] = i
+    for lp in loops:
+        seq = [v for v in lp.nodes if v in nodes_px]
+        n = len(seq)
+        if n < 3:
+            continue
+        cx = sum(nodes_px[v][0] for v in seq) / n
+        cy = sum(nodes_px[v][1] for v in seq) / n
+        for k in range(n):
+            x, y = seq[k], seq[(k + 1) % n]
+            i = eidx.get((x, y))
+            if i is None:
+                continue
+            ax, ay = nodes_px[x][0], nodes_px[x][1]
+            bx, by = nodes_px[y][0], nodes_px[y][1]
+            # side of the loop centroid relative to the a->b chord
+            cr = (bx - ax) * ((ay + by) / 2.0 - cy) - \
+                 (by - ay) * ((ax + bx) / 2.0 - cx)
+            side = 1 if cr > 0 else -1
+            if sides.get(i) not in (None, side):
+                sides[i] = None          # two loops disagree: no preference
+            else:
+                sides[i] = side
+    return {i: s for i, s in sides.items() if s is not None}
+
+
 def _route_edges(graph, nodes, edges, pos, y, widths, card_h, engine,
-                 constructed, routes_final, manual, cfg: AutoConfig):
+                 constructed, routes_final, manual, cfg: AutoConfig,
+                 arc_pref_override="__compute__"):
     """Thin delegator (W6): the ④ routing stage body lives in _plan_routes
     so the dormant pipeline layer can reuse the SAME delivery machinery
     (candidate pool on preset endpoints + bounded re-enumeration + the
     graph-level legacy probe) without duplication."""
     return _plan_routes(graph, nodes, edges, pos, y, widths, card_h, engine,
-                        constructed, routes_final, manual, cfg)
+                        constructed, routes_final, manual, cfg,
+                        arc_pref_override=arc_pref_override)
 
 
 def _plan_routes(graph, nodes, edges, pos, y, widths, card_h, engine,
-                  constructed, routes_final, manual, cfg: AutoConfig):
+                  constructed, routes_final, manual, cfg: AutoConfig,
+                 arc_pref_override="__compute__"):
     """④ routing: candidate-pool planning + the edge placement rules v1
     wiring (assign/validate, bounded re-enumeration, the graph-level
     legacy probe).  Returns (nodes_px, router, routes, er_kinds,
@@ -2249,7 +2374,18 @@ def _plan_routes(graph, nodes, edges, pos, y, widths, card_h, engine,
                     inv.add(ib)
         return sorted(inv)
 
-    router = Router(nodes_px, edges, cfg.clearance, cfg.pitch, presets=er_presets)
+    # stdraw20 line-style ruling: loop edges bow outward (n > 10; the
+    # n <= 10 domain is frozen at the human level).  arc_pref_override
+    # (from the portfolio's arc_mode decision): None = compute; {} =
+    # disabled (the no-arc finalist won); non-empty dict = use as-is.
+    if isinstance(arc_pref_override, dict):
+        _arc_pref = arc_pref_override or None
+    else:
+        _arc_pref = _loop_arc_sides(nodes_px, edges,
+                                    getattr(graph, "loops", [])) \
+            if len(nodes) > 10 else None
+    router = Router(nodes_px, edges, cfg.clearance, cfg.pitch, presets=er_presets,
+                    arc_pref=_arc_pref)
     routes = router.route_all()
     if er_presets is not None:
         # spec §5 step 7: bounded deterministic local re-enumeration for
@@ -2852,7 +2988,8 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
     (nodes_px, router, routes, er_kinds,
      er_presets, er_report) = _route_edges(
         graph, nodes, edges, pos, y, widths, card_h, engine,
-        constructed, _routes_final, manual, cfg)
+        constructed, _routes_final, manual, cfg,
+        arc_pref_override={} if pos_meta.get("arc_mode") == "off" else None)
     _timing.mark("route_final")
     # manual mode: snapshot the engine's own delivery BEFORE the user-style /
     # user-anchor injections below replace routes.  Injected routes that

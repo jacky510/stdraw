@@ -80,6 +80,8 @@ ARC_NEAR_PENALTY = 25.0
 STRAIGHT_ON_B_PENALTY = 60.0
 ARRIVAL_TARGET_DEG = 10.0   # ref-scrubbed: mutual-lens arrow-normal target (card-suggested; hard-gating pending owner decision)
 MIN_FROZEN_ANCHOR_SEP = 8.0  # ref-scrubbed: fan slots must clear frozen anchors on the same side by at least this (px)
+ARC_PREF_PENALTY = 200.0     # loop-edge line-style ruling (jacky 2026-11-21): a feasible straight/other shape
+                             # must lose to the outward arc even after paying ~1 extra crossing (40) + length delta
 REANCHOR_STEP = 4.0         # ref-scrubbed midband_reanchor ladder-clamping step
 ARC_CTRL_SCALE_LADDER = (1.0, 0.85, 1.15, 0.7, 1.3, 0.55, 1.45, 0.45, 1.6)
 # ref-scrubbed anchor_snap: after snapping an arc endpoint, the departure angle
@@ -302,7 +304,7 @@ class Router:
     """Plan a route for each edge from the node box positions on the canvas. Deterministic: fixed candidate order + fixed scoring."""
 
     def __init__(self, nodes: dict, edges: list, clearance=CLEARANCE, pitch=80,
-                 quality=False, presets=None):
+                 quality=False, presets=None, arc_pref=None):
         """nodes: {id: (x,y,w,h)} center + size; edges: [(a,b)] directed.
 
             quality=False (default): the legacy candidate pool, output byte-for-byte identical to v0.4.x;
@@ -314,6 +316,13 @@ class Router:
             (docs/edge-placement-rules-v1.md: anchors are decided before
             routing; the router still scores honestly between line / arc
             (rule side first) / vg / lane fallbacks).
+            arc_pref: stdraw20 line-style ruling (jacky 2026-11-21) --
+            {edge idx: (+1|-1)} for declared-LOOP edges: the arc bulging
+            OUTWARD (+1 = left of a->b) is preferred over other shapes
+            (an irregular loop-dominant graph then reads as a circle);
+            everything else stays straight (concise, short).  Enforced as
+            a deterministic score penalty in route_all (feasibility gates
+            still dominate: an infeasible arc never wins).
         """
         self.N = {v: (p[0], p[1], p[2] / 2.0, p[3] / 2.0) for v, p in nodes.items()}
         self.edges = list(edges)
@@ -321,6 +330,7 @@ class Router:
         self.pitch = pitch
         self.quality = quality
         self.presets = dict(presets) if presets else None
+        self.arc_pref = dict(arc_pref) if arc_pref else None
         mutual = set()
         for a, b in edges:
             if (b, a) in set(edges) and a < b:
@@ -3770,10 +3780,47 @@ class Router:
                     if self.eidx.get((b, a)) == j:
                         sib = sample_polyline(rpts, step=12)
                 best = None
+                _pside = self.arc_pref.get(i) if self.arc_pref else None
+                _evald = []
+                _has_out_arc = False
                 for cand in self._candidates(a, b, i):
                     sc, info = self._evaluate(cand, a, b, routed_segs, sib,
                                               honest=self.presets is not None)
-                    if info is not None and (best is None or sc < best[0] - EPS):
+                    if info is None:
+                        continue
+                    _out = False
+                    if _pside is not None and cand[0] == "arc" and \
+                            len(cand) >= 5 and \
+                            isinstance(cand[4], (list, tuple)) and \
+                            len(cand[4]) == 2:
+                        # NOTE: a/b here are node-ID strings; chord
+                        # geometry comes from the candidate's own
+                        # pa/pb anchors (cand[2]/cand[3]) and ctrl (cand[4])
+                        pa_c, pb_c, ctrl = cand[2], cand[3], cand[4]
+                        cr = (pb_c[0] - pa_c[0]) * \
+                             (ctrl[1] - (pa_c[1] + pb_c[1]) / 2.0) - \
+                             (pb_c[1] - pa_c[1]) * \
+                             (ctrl[0] - (pa_c[0] + pb_c[0]) / 2.0)
+                        _out = (1 if cr > 0 else -1) == _pside
+                        _has_out_arc = _has_out_arc or _out
+                    _evald.append((sc, cand, info, _out))
+                if _pside is not None and _has_out_arc:
+                    # loop-edge line-style ruling (jacky 2026-11-21): the
+                    # penalty arms ONLY when a feasible OUTWARD arc exists
+                    # -- else the edge routes exactly as before (straight
+                    # preferred over vg/poly detours; arming the penalty
+                    # unconditionally let detours displace straight lines
+                    # and broke regularity gates on best-grade graphs,
+                    # measured groundwater/workforce).  Order: outward arc
+                    # > inward arc > everything else.
+                    _evald = [(sc + (0 if _o else
+                                     (ARC_PREF_PENALTY / 2.0
+                                      if c[0] == "arc" else
+                                      ARC_PREF_PENALTY)),
+                               c, info, _o)
+                              for sc, c, info, _o in _evald]
+                for sc, cand, info, _o in _evald:
+                    if best is None or sc < best[0] - EPS:
                         best = (sc, cand, info)
                 if best is None:
                     cand = self._candidates(a, b, i)[0]
