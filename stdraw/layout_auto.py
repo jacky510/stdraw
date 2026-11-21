@@ -1882,16 +1882,98 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
 
                 best_c, best_score = None, None
                 _portfolio_trace = []
+                _scored = []
                 for _c in cands:
                     try:
                         _sc, _rt = _quick_score(_c["pos"], _c["y"])
                         _portfolio_trace.append("%s=(p%d,c%d,x%d)"
                                                 % (_c["name"], _sc[0], _sc[1],
                                                    _sc[2]))
+                        _scored.append((_sc, _c["name"], _c))
                         if best_score is None or _sc < best_score:
                             best_c, best_score = _c, _sc
                     except Exception:
                         continue
+                # stdraw20 Phase B: FULL-PIPELINE FINALISTS (card B v1) --
+                # the cheap score already runs route_all + repair chain +
+                # gate repair, but the delivered outcome also depends on
+                # crossing polish + anneal, and quick-scores are not
+                # comparable ACROSS families (campaign §7: sweep-hybrid won
+                # the cheap score on 4 graphs and delivered worse).  So the
+                # layered baseline and the best cheap challenger go through
+                # the remaining downstream (polish + anneal) and are
+                # compared on DELIVERED-caliber defects (visual crossings =
+                # world pairs + sibling fan pairs, strict segment count).
+                # The challenger is adopted only on STRICT improvement;
+                # ties keep layered (byte-stable for every currently-
+                # winning layered graph).
+                _layered_c = next((_c for _s, _n, _c in _scored
+                                   if _n == "layered-cpsat"), None)
+                _chal = min((_s, _n, _c) for _s, _n, _c in _scored
+                            if _n != "layered-cpsat")[-1] if any(
+                    _n != "layered-cpsat" for _s, _n, _c in _scored) else None
+
+                def _delivered_defects(_pos, _y, _rows):
+                    _p2, _y2, _cpb, _cpa = _crossing_polish(
+                        nodes, edges, [list(r) for r in _rows],
+                        dict(_pos), dict(_y), widths, card_h, cfg)
+                    _adef = (_cpb if _cpb is not None
+                             else _cpa if _cpa is not None else 99)
+                    _rws = [list(r) for r in _rows]
+                    if 1 <= _adef <= POLISH_PAIRS_CAP:
+                        _p2, _y2, _rws, _ab, _aa = _anneal_crossings(
+                            nodes, edges, _rws, _p2, _y2, widths, card_h,
+                            cfg, fan0=0, vis0=_adef)
+                    _r = Router({v: (_p2[v], _y2[v], widths.get(v, 120),
+                                    card_h) for v in nodes},
+                                edges, cfg.clearance, cfg.pitch)
+                    _rt = _r.route_all()
+                    _rt, _ = _repair_chain(
+                        _r, _rt, None, "cp-sat", cfg, nodes, edges,
+                        {}, {}, {}, {})
+                    from .pipeline import gate_repair as _gr2
+                    _rt, _ = _gr2({v: (_p2[v], _y2[v], widths.get(v, 120),
+                                       card_h) for v in nodes},
+                                  edges, _rt, graph)
+                    _pairs = _r.final_crossing_pairs(_rt)
+                    _sib = sum(_r._sibling_cross(_i, _rt)
+                               for _i in _rt) // 2
+                    # press caliber = certificate's TWO sources: foreign-box
+                    # press (_edge_stats) + OWN-box body intrusion
+                    # (_own_press, the 6px attachment-zone exemption) --
+                    # measured: education-quality neato challenger hid a
+                    # press=1 from the sampled foreign-box check alone and
+                    # the selection picked an uncertified layout.
+                    _press = sum(1 for _i in _rt.values() if _i.get("press", 0))
+                    _press += sum(_r._own_press(_i, _rt) for _i in _rt)
+                    _clr = sum(1 for _i in _rt.values()
+                               if _i.get("min_clear") is not None
+                               and _i["min_clear"] < cfg.clearance - 1e-6)
+                    # HARD GATES FIRST (repo lexicographic philosophy:
+                    # 'on hard-gate conflict keep gates, release
+                    # crossings') -- press/clr dominate visual, else an
+                    # uncertified low-crossing layout beats a certified
+                    # cleaner-gated one.
+                    return ((_press, _clr, _pairs + _sib), _pairs)
+
+                _lay_def = None
+                if _layered_c is not None:
+                    try:
+                        _lay_def, _ = _delivered_defects(
+                            _layered_c["pos"], _layered_c["y"],
+                            _layered_c["rows"])
+                    except Exception:
+                        _lay_def = None
+                _chal_def = None
+                if _chal is not None:
+                    try:
+                        _chal_def, _ = _delivered_defects(
+                            _chal["pos"], _chal["y"], _chal["rows"])
+                    except Exception:
+                        _chal_def = None
+                if (_lay_def is not None and _chal_def is not None and
+                        _chal_def < _lay_def):
+                    best_c = _chal
                 if best_c is not None and best_c["name"] != "layered-cpsat":
                     pos = dict(best_c["pos"])
                     y = dict(best_c["y"])
@@ -1905,8 +1987,9 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                     mode_rules.append({
                         "tier": 5, "rule": "portfolio:%s" % best_c["name"],
                         "triggered": True,
-                        "reason": ("real-geometry portfolio: " +
-                                   " ".join(_portfolio_trace)),
+                        "reason": ("full-pipeline finalists: " +
+                                   " ".join(_portfolio_trace) +
+                                   " lay=%s chal=%s" % (_lay_def, _chal_def)),
                         "trial_gate": "pass"})
             except Exception:
                 pass
