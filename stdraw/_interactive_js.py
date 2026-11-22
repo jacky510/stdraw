@@ -592,6 +592,42 @@ function previewRoute(i) {
   }
   reanchor(i);   // fallback (unreachable): shape-preserving re-anchor
 }
+function arcIntrusion(e, pa, ctrl, pb) {
+  // max penetration depth (px, >= 0) of the sampled arc into unrelated
+  // node boxes; distRect is 0 for on/inside, so intrusion = dist <= 1px
+  // (the same 1px margin caliber as the router's press accounting).
+  var pts = quad(pa, ctrl, pb, 16), worst = 0;
+  Object.keys(nodes).forEach(function (v) {
+    if (v === e.a || v === e.b) return;
+    var nn = nodes[v];
+    for (var q = 0; q < pts.length; q++) {
+      var dd = distRect(pts[q][0], pts[q][1], nn.x, nn.y, nn.w / 2, nHH(nn));
+      if (dd <= 1.0) worst = Math.max(worst, 1.0 + (1.0 - dd));
+    }
+  });
+  return worst;
+}
+function arcReavoid(i) {
+  // stdraw20 (jacky 2026-11-22: "弧线如果能自动躲避节点就好了"): after a
+  // node drag, arcFollow only TRANSLATES the control point -- the arc
+  // keeps its old side/curvature and can end up crossing a moved node.
+  // Rescue: if the current arc intrudes a node and the MIRRORED control
+  // (point-reflected through the chord midpoint) intrudes strictly less,
+  // flip to the mirror.  A clean arc is never touched (the user's chosen
+  // side is respected); flip-flops are impossible (strict improvement).
+  var e = edges[i], A = nodes[e.a], B = nodes[e.b];
+  if (!e.arc || !e.ctrl || !e.pts || e.pts.length < 2) return;
+  var pa = e.pts[0], pb = e.pts[e.pts.length - 1];
+  var cur = arcIntrusion(e, pa, e.ctrl, pb);
+  if (cur <= 0) return;
+  var mir = [(pa[0] + pb[0]) - e.ctrl[0], (pa[1] + pb[1]) - e.ctrl[1]];
+  var alt = arcIntrusion(e, pa, mir, pb);
+  if (alt < cur) {
+    e.ctrl = mir;
+    e.pts = quad(pa, mir, pb, 12);
+    freezeArcBase(e);
+  }
+}
 function arcFollow(i) {
   var e = edges[i], A = nodes[e.a], B = nodes[e.b];
   // v0.7.11 defensive: an arc edge missing its frozen control state (partial
@@ -604,6 +640,7 @@ function arcFollow(i) {
   e.pts = quad(pa, ctrl, pb, 12);
   e.ctrl = ctrl;   // live ctrl: exported for the CLI arc replay (final form)
   e.corners = null;
+  arcReavoid(i);
 }
 // ── v0.7.7 forced geometries (per-edge style cycle; same math caliber as
 // the Python replay in layout_auto._manual_edge_styles/_forced_arc_route) ──
