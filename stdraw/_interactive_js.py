@@ -2360,6 +2360,17 @@ window.addEventListener('load', function () { syncDomGeometry(); });
 // handles scale TOGETHER; the page scrollbars provide the panning.  Runs
 // ONCE here (a previous attempt anchored inside syncDomGeometry and
 // re-attached a wheel listener on every sync).
+  // Ctrl+wheel ANYWHERE zooms the whole page container (graph + certificate
+  // text scale together -- jacky: the certificate text scaled with browser
+  // zoom while the fixed-px SVG did not, which read as 'only fonts zoom').
+  var pageK = 1;
+  document.addEventListener('wheel', function (ev) {
+    if (!ev.ctrlKey) return;
+    ev.preventDefault();
+    var f = ev.deltaY < 0 ? 1.12 : 1 / 1.12;
+    pageK = Math.max(0.5, Math.min(5, pageK * f));
+    document.body.style.zoom = pageK;
+  }, {passive: false});
 (function () {
   var baseW = parseFloat(svg.getAttribute('width')) || VB[2];
   var baseH = parseFloat(svg.getAttribute('height')) || VB[3];
