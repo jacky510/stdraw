@@ -1929,6 +1929,13 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                 _eval_needed = _chal_won_cheap or bool(_las_layered)
 
                 def _delivered_defects(_pos, _y, _rows, _arc_mode="arc"):
+                    # CACHE HYGIENE: the evaluator runs mid-process after
+                    # the main path's routing; stale visibility caches
+                    # poisoned its vg detour generation (measured:
+                    # traffic parking->trips collapsed to a 5-point
+                    # pressing shortcut while the true delivery detours
+                    # in 25 points).  Fresh caches per finalist.
+                    _reset_route_caches()
                     _p2, _y2, _cpb, _cpa = _crossing_polish(
                         nodes, edges, [list(r) for r in _rows],
                         dict(_pos), dict(_y), widths, card_h, cfg)
