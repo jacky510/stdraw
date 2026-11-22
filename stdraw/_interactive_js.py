@@ -1999,6 +1999,24 @@ function buildLayout() {
       wps = freeWps[i].map(function (p) {
         return [Math.round(p[0]), Math.round(p[1])];
       });
+    } else if (st === 'free') {
+      // stdraw20 export-completeness (jacky: the climate round-trip lost
+      // his hand-drawn curves): a free edge WITHOUT explicit fold points
+      // still has a live route the user sees -- export its interior points
+      // (minus anchor-coinciding ends) so the CLI replay reproduces the
+      // same curve instead of degrading to a bare auto route.
+      var ends = [e.pts[0], e.pts[e.pts.length - 1]];
+      var mid = e.pts.slice(1, -1).filter(function (p) {
+        return e.pts.every(function (q) {
+          return Math.hypot(p[0] - q[0], p[1] - q[1]) > 2;
+        });
+      });
+      if (mid.length >= 1 && !(ends[0][0] === ends[1][0] && ends[0][1] === ends[1][1])) {
+        wps = mid.map(function (p) {
+          return [Math.round(p[0]), Math.round(p[1])];
+        });
+      }
+      void ends;
     } else if (pinned[i]) {
       wps = e.pts.slice(1, -1).map(function (p) {
         return [Math.round(p[0]), Math.round(p[1])];
