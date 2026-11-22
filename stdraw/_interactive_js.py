@@ -2372,14 +2372,17 @@ window.addEventListener('load', function () { syncDomGeometry(); });
     document.body.style.zoom = pageK;
   }, {passive: false});
 (function () {
-  var baseW = parseFloat(svg.getAttribute('width')) || VB[2];
-  var baseH = parseFloat(svg.getAttribute('height')) || VB[3];
+  var zx = document.getElementById('stdraw-svg');
+  if (!zx) return;
+  var vb = (zx.getAttribute('viewBox') || '').split(/\s+/);
+  var baseW = parseFloat(vb[2]) || 800;
+  var baseH = parseFloat(vb[3]) || 600;
   var zk = 1;
-  svg.addEventListener('wheel', function (ev) {
+  zx.addEventListener('wheel', function (ev) {
     ev.preventDefault();
     var f = ev.deltaY < 0 ? 1.12 : 1 / 1.12;
     zk = Math.max(0.5, Math.min(5, zk * f));
-    svg.style.width = (baseW * zk).toFixed(0) + 'px';
-    svg.style.height = (baseH * zk).toFixed(0) + 'px';
+    zx.style.width = (baseW * zk).toFixed(0) + 'px';
+    zx.style.height = (baseH * zk).toFixed(0) + 'px';
   }, {passive: false});
 })();"""
