@@ -1962,7 +1962,7 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                         arc_pref_override=_apo)
                     _rt, _ = _repair_chain(
                         _r, _rt, _erp, "cp-sat", cfg, nodes, edges,
-                        {}, {}, {}, {})
+                        {}, {}, {}, {}, _trace_tag="eval")
                     from .pipeline import gate_repair as _gr2
                     _rt, _ = _gr2(_npx, edges, _rt, graph)
 
@@ -1984,10 +1984,18 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                         _cert = certificate_auto(scene_from_auto(_v4),
                                                  layer="2D", graph=graph)
                         _m = _cert["metrics"]
+                        import sys as _sys
+                        print("[measure] clr_min=%s clr_gate=%s vis=%d fan=%d press=%d anchor=%d"
+                              % (_m["edge_box_min_clear"],
+                                 _cert["gates"].get("edge_box_clear_ge_16"),
+                                 _m["visual_crossings"],
+                                 _m["fan_visual_crossings"],
+                                 _m["box_press_1px"],
+                                 _m["anchor_violations"]), file=_sys.stderr)
                         return (_m["box_press_1px"],
                                 _m["anchor_violations"],
                                 0 if _cert["gates"].get(
-                                    "edge_box_clear_ge16") else 1,
+                                    "edge_box_clear_ge_16") else 1,
                                 _m["visual_crossings"],
                                 _m["fan_visual_crossings"])
                     _def = _measure(_r, _rt)
@@ -2033,6 +2041,8 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                 _winner_label = _winner_cand = _winner_mode = None
                 if _finalists:
                     _finalists.sort(key=lambda t: t[0])
+                    import sys as _sys
+                    print("[tuples]", [(lb, d) for d, lb, _c, _m in _finalists], file=_sys.stderr)
                     for _d, _label, _cand, _mode in _finalists:
                         if _label == "layered-arc":
                             _winner_label, _winner_cand, _winner_mode = \
@@ -2457,14 +2467,27 @@ def _plan_routes(graph, nodes, edges, pos, y, widths, card_h, engine,
 
 def _repair_chain(router, routes, er_presets, engine, cfg: AutoConfig,
                     nodes, edges, constructed, manual_wps, manual_styles,
-                    manual_anchors):
+                    manual_anchors, _trace_tag=None):
     """⑤⑥ router repair chain + anchor_snap: frozen-set assembly,
     coincide_reroute, the legacy midband/fan_spread passes (er_presets
     is None), arrival flips, the three-way anchor_snap (v1 by-
     construction skip / dense probe with deferral / low-density probe
     with revert) and the post-snap lens channel.  Returns (routes,
     snap_deferred).
+
+    _trace_tag: B-v2 debug hook (temporary) -- when set, every kind
+    change of the parking->trips edge is logged to stderr so the
+    evaluator-vs-main-path divergence can be diffed stage by stage.
     """
+    if _trace_tag:
+        import sys as _tsys
+        _tidx = next((i for i, (a, b) in enumerate(edges)
+                      if {a, b} == {"parking", "trips"}), None)
+        if _tidx is not None:
+            print("[%s] enter parking->trips kind=%s pts=%d"
+                  % (_trace_tag, routes.get(_tidx, {}).get("kind"),
+                     len(routes.get(_tidx, {}).get("points", []))),
+                  file=_tsys.stderr)
     # ref-scrubbed: directed rerouting for line-line visual coincidence - a backstop fix for fan-out edges hugging the same corridor (stair/lane
     # shared lanes). Constructed routes and user-anchored waypoint edges are untouched; only edges involved in coincident pairs are rerouted,
     # on the condition that the hard gates do not regress (press/clearance/anchor/crossing count).
@@ -2670,6 +2693,12 @@ def _repair_chain(router, routes, er_presets, engine, cfg: AutoConfig,
     if len(nodes) > 10:
         if router.fan_slot_swap(routes, frozen=()):
             _timing.mark("repair:fan_slot_swap")
+    if _trace_tag and _tidx is not None:
+        import sys as _tsys
+        print("[%s] exit  parking->trips kind=%s pts=%d"
+              % (_trace_tag, routes.get(_tidx, {}).get("kind"),
+                 len(routes.get(_tidx, {}).get("points", []))),
+              file=_tsys.stderr)
     return routes, snap_deferred
 
 
@@ -3261,7 +3290,8 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
     # -> anchor_snap (v1 skip / dense probe / low-density probe) -> lens post
     routes, _snap_deferred = _repair_chain(
         router, routes, er_presets, engine, cfg, nodes, edges,
-        constructed, manual_wps, manual_styles, manual_anchors)
+        constructed, manual_wps, manual_styles, manual_anchors,
+    _trace_tag="main")
     router_pairs = router.final_crossing_pairs(routes)
 
     # ⑦ delivery assembly: R/B coloring, edges_out, viewBox shift,
