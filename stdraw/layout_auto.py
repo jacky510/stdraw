@@ -1984,14 +1984,6 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                         _cert = certificate_auto(scene_from_auto(_v4),
                                                  layer="2D", graph=graph)
                         _m = _cert["metrics"]
-                        import sys as _sys
-                        print("[measure] clr_min=%s clr_gate=%s vis=%d fan=%d press=%d anchor=%d"
-                              % (_m["edge_box_min_clear"],
-                                 _cert["gates"].get("edge_box_clear_ge_16"),
-                                 _m["visual_crossings"],
-                                 _m["fan_visual_crossings"],
-                                 _m["box_press_1px"],
-                                 _m["anchor_violations"]), file=_sys.stderr)
                         return (_m["box_press_1px"],
                                 _m["anchor_violations"],
                                 0 if _cert["gates"].get(
@@ -2041,8 +2033,6 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                 _winner_label = _winner_cand = _winner_mode = None
                 if _finalists:
                     _finalists.sort(key=lambda t: t[0])
-                    import sys as _sys
-                    print("[tuples]", [(lb, d) for d, lb, _c, _m in _finalists], file=_sys.stderr)
                     for _d, _label, _cand, _mode in _finalists:
                         if _label == "layered-arc":
                             _winner_label, _winner_cand, _winner_mode = \
