@@ -81,6 +81,8 @@ STRAIGHT_ON_B_PENALTY = 60.0
 ARRIVAL_TARGET_DEG = 10.0   # ref-scrubbed: mutual-lens arrow-normal target (card-suggested; hard-gating pending owner decision)
 MIN_FROZEN_ANCHOR_SEP = 8.0  # ref-scrubbed: fan slots must clear frozen anchors on the same side by at least this (px)
 ARC_PREF_PENALTY = 0.5       # loop-edge line-style ruling, recalibrated per jacky's visual verdict
+ARC_PREF_MIN_CHORD = 260.0   # short chords stay straight (a tiny arc on a
+                             # short edge reads as a glitch, jacky 2026-11-22)
                              # (2026-11-22: the blanket 200 penalty forced arcs onto edges he wanted
                              # straight -- 'many lines became arcs', one huge-bow arc crossed
                              # others, climate grew a long detour).  At 0.5 the penalty is a
@@ -3808,6 +3810,9 @@ class Router:
                              (pb_c[1] - pa_c[1]) * \
                              (ctrl[0] - (pa_c[0] + pb_c[0]) / 2.0)
                         _out = (1 if cr > 0 else -1) == _pside
+                        _d_ch = math.hypot(pb_c[0] - pa_c[0],
+                                           pb_c[1] - pa_c[1])
+                        _out = _out and _d_ch >= ARC_PREF_MIN_CHORD
                         _has_out_arc = _has_out_arc or _out
                     _evald.append((sc, cand, info, _out))
                 if _pside is not None and _has_out_arc:
