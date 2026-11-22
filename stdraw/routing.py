@@ -80,8 +80,14 @@ ARC_NEAR_PENALTY = 25.0
 STRAIGHT_ON_B_PENALTY = 60.0
 ARRIVAL_TARGET_DEG = 10.0   # ref-scrubbed: mutual-lens arrow-normal target (card-suggested; hard-gating pending owner decision)
 MIN_FROZEN_ANCHOR_SEP = 8.0  # ref-scrubbed: fan slots must clear frozen anchors on the same side by at least this (px)
-ARC_PREF_PENALTY = 200.0     # loop-edge line-style ruling (jacky 2026-11-21): a feasible straight/other shape
-                             # must lose to the outward arc even after paying ~1 extra crossing (40) + length delta
+ARC_PREF_PENALTY = 0.5       # loop-edge line-style ruling, recalibrated per jacky's visual verdict
+                             # (2026-11-22: the blanket 200 penalty forced arcs onto edges he wanted
+                             # straight -- 'many lines became arcs', one huge-bow arc crossed
+                             # others, climate grew a long detour).  At 0.5 the penalty is a
+                             # TIE-BREAK: the outward arc wins only when it scores equal
+                             # (clean space -> subtle circular feel), and straight wins whenever
+                             # it is clearly better (shorter / fewer crossings).  Feasibility
+                             # gates still dominate: a pressing arc never wins.
 REANCHOR_STEP = 4.0         # ref-scrubbed midband_reanchor ladder-clamping step
 ARC_CTRL_SCALE_LADDER = (1.0, 0.85, 1.15, 0.7, 1.3, 0.55, 1.45, 0.45, 1.6)
 # ref-scrubbed anchor_snap: after snapping an arc endpoint, the departure angle
