@@ -2353,4 +2353,22 @@ refreshMetrics();
 syncDomGeometry();
 window.addEventListener('load', function () { syncDomGeometry(); });
 })();
-"""
+
+// stdraw20 wheel zoom (jacky 2026-11-22: the browser text-zoom only scaled
+// fonts while the graph stayed put, making precise operation impossible).
+// Zoom = scale the SVG element's rendered size, so geometry, labels and
+// handles scale TOGETHER; the page scrollbars provide the panning.  Runs
+// ONCE here (a previous attempt anchored inside syncDomGeometry and
+// re-attached a wheel listener on every sync).
+(function () {
+  var baseW = parseFloat(svg.getAttribute('width')) || VB[2];
+  var baseH = parseFloat(svg.getAttribute('height')) || VB[3];
+  var zk = 1;
+  svg.addEventListener('wheel', function (ev) {
+    ev.preventDefault();
+    var f = ev.deltaY < 0 ? 1.12 : 1 / 1.12;
+    zk = Math.max(0.5, Math.min(5, zk * f));
+    svg.style.width = (baseW * zk).toFixed(0) + 'px';
+    svg.style.height = (baseH * zk).toFixed(0) + 'px';
+  }, {passive: false});
+})();"""
