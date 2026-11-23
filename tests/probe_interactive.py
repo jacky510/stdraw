@@ -931,7 +931,9 @@ def main():
             chk("floating handle hides off-edge",
                pg.evaluate("window.__stdrawFloating()") is None)
 
-            # floating drag-away >=4px: adopt geometry + create exactly one point
+            # -- stdraw20 bend drag (jacky 2026-11-23): a PLAIN drag of the
+            #    midpoint handle bends the line into an arc whose bow follows
+            #    the pointer -- it must NOT turn the line into a polyline --
             pg.mouse.move(hx, hy)
             pg.wait_for_timeout(100)
             pg.mouse.down()
@@ -942,9 +944,67 @@ def main():
             pg.mouse.up()
             pg.wait_for_timeout(150)
             pg.wait_for_timeout(600)   # clear dblclick window
+            st_b = pg.evaluate("window.__stdrawEdgeStyle(%d)" % EIDX)
+            c_b = pg.evaluate("window.__stdrawEdgeCtrl(%d)" % EIDX)
+            w_b = pg.evaluate("window.__stdrawUserWps()[%d] || []" % EIDX)
+            p_b = pg.evaluate("window.__stdrawEdgePts(%d)" % EIDX)
+            apex = ([(p_b[0][0] + 2 * c_b[0] + p_b[-1][0]) / 4,
+                     (p_b[0][1] + 2 * c_b[1] + p_b[-1][1]) / 4]
+                    if c_b else None)
+            chk("plain midpoint drag BENDS the line into an arc "
+                "(style arc, ctrl set, zero fold points)",
+               st_b == "arc" and c_b is not None and w_b == [],
+               json.dumps([st_b, c_b, w_b]))
+            # the drag above is 55 SCREEN px; the demo is rendered scaled, so
+            # compare against the release point converted to svg units (the
+            # grabbed point of the line must sit exactly under the pointer)
+            rel_svg = pg.evaluate(
+                "([x, y]) => { const s = document.getElementById('stdraw-svg');"
+                " const m = s.getScreenCTM(); const p = s.createSVGPoint();"
+                " p.x = x; p.y = y; const q = p.matrixTransform(m.inverse());"
+                " return [q.x, q.y]; }", [hx, hy - 55])
+            chk("the bow follows the pointer (apex = release point, svg units)",
+               bool(apex) and bool(rel_svg) and
+               picked["mid"]["y"] - rel_svg[1] > 20 and      # a real drag
+               abs(apex[0] - rel_svg[0]) < 3 and
+               abs(apex[1] - rel_svg[1]) < 3,
+               json.dumps([apex, rel_svg, picked["mid"]]))
+            ex = json.loads(pg.evaluate("window.__stdrawExportJSON()"))
+            ex_e = next((x for x in ex.get("edges", [])
+                         if x["a"] + "->" + x["b"] == ek0), None)
+            chk("a bent arc exports its curvature (edges[].ctrl)",
+               bool(ex_e) and ex_e.get("style") == "arc" and
+               ex_e.get("ctrl") is not None and
+               abs(ex_e["ctrl"][0] - c_b[0]) < 0.1 and
+               abs(ex_e["ctrl"][1] - c_b[1]) < 0.1,
+               json.dumps(ex_e))
+            # back to the pristine auto line for the legacy-conversion steps
+            pg.evaluate("window.__stdrawApplyLayout({nodes:{}, waypoints:{}})")
+            pg.wait_for_timeout(120)
+            chk("applyLayout restores the pristine auto line "
+                "(no bent arc left behind)",
+               pg.evaluate("window.__stdrawEdgeStyle(%d)" % EIDX) == "auto" and
+               pg.evaluate("window.__stdrawArcFlag(%d)" % EIDX) is False and
+               pg.evaluate("window.__stdrawEdgeCtrl(%d)" % EIDX) is None,
+               None)
+
+            # floating drag-away >=4px WITH SHIFT: the legacy conversion --
+            # adopt geometry + create exactly one point
+            pg.keyboard.down("Shift")
+            pg.mouse.move(hx, hy)
+            pg.wait_for_timeout(100)
+            pg.mouse.down()
+            pg.wait_for_timeout(40)
+            for t in (0.25, 0.5, 0.75, 1.0):
+                pg.mouse.move(hx, hy - 55 * t)
+                pg.wait_for_timeout(20)
+            pg.mouse.up()
+            pg.keyboard.up("Shift")
+            pg.wait_for_timeout(150)
+            pg.wait_for_timeout(600)   # clear dblclick window
             w1 = pg.evaluate("window.__stdrawUserWps()[%d] || []" % EIDX)
-            chk("floating drag-away adopts geometry + creates exactly one "
-                "fold point (auto -> free)",
+            chk("Shift-drag of the midpoint handle keeps the legacy "
+                "conversion: exactly one fold point (auto -> free)",
                pg.evaluate("window.__stdrawEdgeStyle(%d)" % EIDX) == "free" and
                len(w1) == 1, json.dumps(w1))
             # ref-scrubbed cursor audit: the adopted fold-point handle lives in

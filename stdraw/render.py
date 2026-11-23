@@ -216,7 +216,9 @@ def render_auto_html(v4: dict, graph_name: str = "", cert: dict = None,
     # (byte-pinned consumers pass their own face copy).
     if hint is None:
         hint = ('Drag cards to rearrange · double-click a line to cycle its '
-                'style (auto/straight/arc/free) · in free style click a line '
+                'style (auto/straight/arc/free) · drag a line (or its '
+                'midpoint handle) to bend it into an arc · in free style '
+                'click a line '
                 'to add fold points (max 8) or drag a segment to shift it · '
                 'hover a card to show its 16 standard anchors (toggle) · '
                 'drag an edge endpoint to snap to the nearest anchor · '

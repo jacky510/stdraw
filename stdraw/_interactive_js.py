@@ -53,7 +53,18 @@
 #     intercept every pointerdown and make segment drag unreachable).
 #     Preview-only: hovering never writes user state. Dragging it >=4px
 #     away adopts the edge's current geometry as user fold points (free
-#     mode) and creates exactly one fold point; a plain click is a no-op;
+#     mode) and creates exactly one fold point; a plain click is a no-op
+#     (stdraw20: that conversion now needs Shift -- see the bend drag);
+#   - stdraw20 bend drag (jacky 2026-11-23: dragging a line's midpoint used
+#     to turn the arc into a polyline; it should set the curvature instead):
+#     every line shows the midpoint handle, arcs included (parked at the
+#     arc's apex). Dragging it -- or pressing anywhere on a line without
+#     explicit user fold geometry -- BENDS the line: it becomes a quadratic
+#     arc whose grabbed point follows the pointer (any curvature, either
+#     side; dC = dp / 2t(1-t), t clamped to [0.2, 0.8]). The bow is user
+#     geometry afterwards: exported as edges[].ctrl, translated (never
+#     re-derived) on node drags. Released with < 4px of bow it restores
+#     the previous style. Shift-drag keeps the adopt-as-fold-points path;
 #   - fold-point lifecycle: a fold point released within 6px (svg units)
 #     of the polyline through its neighboring points merges back into the
 #     line (removed; pinned edges whose interior empties fall back to
@@ -140,6 +151,15 @@ var edges = D.edges.map(function (e) {
           corners: (e.via && e.via.length >= 3) ? e.via.map(cp) : null,
           pts: pts, base: pts.map(cp), d0: null};
 });
+// stdraw20: the DELIVERED arc state per edge.  The live e.arc / e.ctrl0
+// follow the live shape once the user bends a line (see bendFollow), so
+// reset restores from these, not from the possibly re-frozen live fields.
+var arcBase = edges.map(function (e) { return !!e.arc; });
+var ctrlBase = edges.map(function (e) { return e.ctrl0 ? cp(e.ctrl0) : null; });
+// stdraw20: edges whose arc curvature the user set by dragging.  Their ctrl
+// is user geometry: exported verbatim, translated (never re-derived) on
+// node drags.
+var userCtrl = {};
 edges.forEach(function (e, i) {
   var g = visG(i);
   if (g) {
@@ -608,7 +628,7 @@ function arcIntrusion(e, pa, ctrl, pb) {
   return worst;
 }
 function arcReavoid(i) {
-  // stdraw20 (jacky 2026-11-22: "弧线如果能自动躲避节点就好了"): after a
+  // stdraw20 (jacky 2026-11-22: arcs should avoid nodes automatically): after a
   // node drag, arcFollow only TRANSLATES the control point -- the arc
   // keeps its old side/curvature and can end up crossing a moved node.
   // Rescue: if the current arc intrudes a node and the MIRRORED control
@@ -716,7 +736,12 @@ function reroute(i) {
   if (st === 'free') { reanchorFree(i); return; }   // user fold points: re-anchor endpoints only
   if (pinned[i]) { reanchor(i); return; }           // user-anchored: re-anchor endpoints only, keep waypoints
   if (st === 'straight') { forcedStraight(i); return; }
-  if (st === 'arc') { forcedArc(i); return; }
+  // stdraw20: a user-bent arc keeps ITS bow on node drags (translated from
+  // the frozen base); only a merely styled arc is re-derived by the rule
+  if (st === 'arc') {
+    if (userCtrl[i] && edges[i].ctrl) arcFollow(i); else forcedArc(i);
+    return;
+  }
   if (edges[i].arc) { arcFollow(i); return; }
   previewRoute(i);
   // v0.7.11 defensive final guard (degenerate geometry after card growth:
@@ -1077,6 +1102,11 @@ var drag = null, rafPending = false;
 // ── v0.7.7 per-edge style cycle: auto -> straight -> arc -> free -> auto ──
 var STYLE_ORDER = ['auto', 'straight', 'arc', 'free'];
 function setStyle(i, st) {
+  // stdraw20: a style change re-derives the geometry -- a user-bent bow
+  // does not survive it, and the live arc flag follows the live shape
+  // (engine-delivered arcs keep theirs)
+  delete userCtrl[i];
+  if (st !== 'arc' && edges[i] && !arcBase[i]) edges[i].arc = false;
   if (st === 'auto') {
     delete styles[i];
     delete freeWps[i];
@@ -1235,6 +1265,73 @@ function effectiveWps(i) {
   if ((styles[i] || 'auto') === 'free') return (freeWps[i] || []).map(cp);
   return pinned[i] ? edges[i].pts.slice(1, -1).map(cp) : [];
 }
+// ── stdraw20 bend drag (jacky 2026-11-23: pulling a line should set its
+// curvature freely, not turn the line into a polyline) ──
+// Pulling a line bends it into a quadratic arc; the control point is user
+// geometry from then on (no curvature ladder, either side, any amount).
+function bendGain(i, p) {
+  // How far the control point must move for the GRABBED point of the line
+  // to follow the pointer 1:1: a quadratic passes only halfway to its ctrl
+  // (B(t) = (1-t)^2 P0 + 2t(1-t) C + t^2 P1), so dC = dp / (2t(1-t)) with
+  // t = the grab position along the line (arc-length fraction).  t is
+  // clamped to [0.2, 0.8]: a grab near an end bends the whole bow instead
+  // of whipping the ctrl off to infinity.
+  var pts = edges[i].pts, sd = segAt(pts, p);
+  if (!sd || pts.length < 2) return 2;
+  var total = 0, upto = 0;
+  for (var s = 0; s < pts.length - 1; s++) {
+    var L = Math.hypot(pts[s + 1][0] - pts[s][0], pts[s + 1][1] - pts[s][1]);
+    total += L;
+    if (s < sd.k) upto += L;
+  }
+  upto += Math.hypot(sd.proj[0] - pts[sd.k][0], sd.proj[1] - pts[sd.k][1]);
+  var t = total > 1e-6 ? upto / total : 0.5;
+  t = Math.max(0.2, Math.min(0.8, t));
+  return 1 / (2 * t * (1 - t));
+}
+function bendFollow(d, p) {
+  var i = d.edge, e = edges[i];
+  if (!d.converted) {
+    // first real movement: an existing arc keeps its bow, any other line
+    // starts from a flat arc on its current endpoints
+    d.converted = true;
+    d.prevStyle = styles[i] || 'auto';
+    d.ctrl0 = e.ctrl ? cp(e.ctrl)
+                     : [(e.pts[0][0] + e.pts[e.pts.length - 1][0]) / 2,
+                        (e.pts[0][1] + e.pts[e.pts.length - 1][1]) / 2];
+    styles[i] = 'arc';
+    delete pinned[i];
+    hideFloat();
+  }
+  var ctrl = [d.ctrl0[0] + (p.x - d.start[0]) * d.gain,
+              d.ctrl0[1] + (p.y - d.start[1]) * d.gain];
+  e.ctrl = ctrl;
+  e.arc = true;          // the live flag follows the live shape
+  e.pts = quad(e.pts[0], ctrl, e.pts[e.pts.length - 1], 12);
+  e.corners = null;
+  freezeArcBase(e);
+  updateEdge(i);
+  rebuildHandles();
+  if (!rafPending) {
+    rafPending = true;
+    requestAnimationFrame(function () { rafPending = false; refreshMetrics(); });
+  }
+}
+function restoreEngineArc(i) {
+  // An engine-delivered arc dragged back to (almost) straight and released
+  // returns to the engine's own arc -- translated from the DELIVERED frame
+  // to wherever its nodes are now (the merge-back counterpart of "a fold
+  // point dropped back onto the line is removed").
+  var e = edges[i];
+  if (!arcBase[i] || !ctrlBase[i] || !e.base || e.base.length < 2) return;
+  e.ctrl0 = cp(ctrlBase[i]);
+  e.pa0 = cp(e.base[0]);
+  e.pb0 = cp(e.base[e.base.length - 1]);
+  arcFollow(i);
+  updateEdge(i);
+  refreshMetrics();
+  fireLayoutChanged();
+}
 function adoptFreeAndInsert(i, pos) {
   // Floating-bendpoint drag-away: adopt the edge's current geometry as
   // user fold points (free mode) and insert exactly one fold point at the
@@ -1282,7 +1379,10 @@ var floatC = null;
 // Last cursor client position seen over an edge (drives the deterministic
 // floating-preview visibility check below)
 var lastFloatPos = null, lastCursor = null;
-function edgeFloatable(i) { return !edges[i].arc; }
+// stdraw20 (jacky 2026-11-23: dragging a line's midpoint used to turn the
+// arc into a polyline; it should set the curvature instead): EVERY line
+// shows the midpoint handle, arcs included -- dragging it bends the line.
+function edgeFloatable(i) { return true; }
 function floatHandle() {
   if (floatC) return floatC;
   floatC = document.createElementNS(NS, 'circle');
@@ -1330,7 +1430,16 @@ function showFloat(i, p) {
   // intercept every pointerdown on the line and make segment drag
   // unreachable. Mid-segment parking splits the intents cleanly — press at
   // mid = create fold point (drag away), press elsewhere = segment drag.
-  var a = edges[i].pts[sd.k], b2 = edges[i].pts[sd.k + 1];
+  var eF = edges[i], a, b2;
+  if (eF.ctrl) {
+    // an arc is ONE segment: the handle parks at its apex (the middle of
+    // the bow) wherever along the arc the cursor hovers -- the bow is
+    // what a drag bends (stdraw20)
+    a = quad(eF.pts[0], eF.ctrl, eF.pts[eF.pts.length - 1], 2)[1];
+    b2 = a;
+  } else {
+    a = eF.pts[sd.k]; b2 = eF.pts[sd.k + 1];
+  }
   var c = floatHandle();
   c.setAttribute('cx', ((a[0] + b2[0]) / 2).toFixed(1));
   c.setAttribute('cy', ((a[1] + b2[1]) / 2).toFixed(1));
@@ -1670,8 +1779,12 @@ function onDown(ev) {
       return;
     }
     var fsd = segAt(edges[fEi].pts, fp);
+    // stdraw20: a plain drag BENDS the line (it becomes an arc whose bow
+    // follows the pointer); Shift-drag keeps the legacy conversion (adopt
+    // the current geometry as user fold points + create exactly one)
     drag = {floatDrag: true, edge: fEi, start: [fp.x, fp.y],
-            proj: fsd ? fsd.proj : [fp.x, fp.y], ev: ev};
+            proj: fsd ? fsd.proj : [fp.x, fp.y], ev: ev,
+            adopt: !!ev.shiftKey, gain: bendGain(fEi, fp)};
     try { hf.setPointerCapture(ev.pointerId); } catch (e0) {}
     hideFloat();
     ev.preventDefault();
@@ -1745,6 +1858,18 @@ function onDown(ev) {
             ev.preventDefault();
           }
         }
+      } else {
+        // stdraw20: a press anywhere on a plain line (auto / straight /
+        // arc -- anything without explicit user fold geometry) arms a bend
+        // drag: pulling the line bends it into an arc whose bow follows the
+        // pointer.  A click without movement writes nothing.
+        var p3 = svgPoint(ev);
+        if (p3) {
+          drag = {floatDrag: true, edge: ei2, start: [p3.x, p3.y],
+                  proj: [p3.x, p3.y], ev: ev, adopt: !!ev.shiftKey,
+                  gain: bendGain(ei2, p3)};
+          ev.preventDefault();
+        }
       }
     }
   }
@@ -1767,6 +1892,14 @@ function onMove(ev) {
     }
     markNearAnchor(drag.end === 0 ? eE.a : eE.b, ptE[0], ptE[1]);
     updateEdge(drag.edge);
+    return;
+  }
+  if (drag.floatDrag && !drag.adopt) {
+    // stdraw20 bend drag: the grabbed point of the line follows the pointer
+    // (the bow grows/shrinks/flips side with it); below 4px = no-op
+    if (!drag.converted &&
+        Math.hypot(p.x - drag.start[0], p.y - drag.start[1]) < 4) return;
+    bendFollow(drag, p);
     return;
   }
   if (drag.floatDrag) {
@@ -1914,6 +2047,30 @@ function onUp(ev) {
     return;
   }
   // floating bendpoint click (no drag): preview only, nothing persisted
+  if (drag.floatDrag && !drag.adopt) {
+    // stdraw20 bend drag release: a real bend (bow >= 4px) persists as a
+    // user arc -- its curvature is user geometry from here on; a drag that
+    // ends (almost) straight restores the previous style (the merge-back
+    // spirit of fold points)
+    var bi = drag.edge, be = edges[bi];
+    if (drag.converted) {
+      var paB = be.pts[0], pbB = be.pts[be.pts.length - 1];
+      var bowB = Math.hypot(be.ctrl[0] - (paB[0] + pbB[0]) / 2,
+                            be.ctrl[1] - (paB[1] + pbB[1]) / 2) / 2;
+      if (bowB < 4 && (drag.prevStyle || 'auto') !== 'arc') {
+        setStyle(bi, drag.prevStyle);
+        if (drag.prevStyle === 'auto') restoreEngineArc(bi);
+      } else {
+        userCtrl[bi] = true;
+        freezeArcBase(be);
+        refreshMetrics();
+        fireLayoutChanged();
+      }
+    }
+    drag = null;
+    hideFloat();
+    return;
+  }
   if (drag.floatDrag) { drag = null; hideFloat(); return; }
   if (drag.insert) {
     var pe = svgPoint(ev);
@@ -2038,6 +2195,14 @@ function buildLayout() {
         it.ctrl = [Math.round(e.ctrl[0] * 10) / 10,
                    Math.round(e.ctrl[1] * 10) / 10];
       }
+      // stdraw20: a user-bent arc's curvature is user geometry -- its ctrl
+      // travels with the export so the CLI replays the exact bow.  (A
+      // merely styled arc keeps exporting without ctrl: the CLI re-derives
+      // the same forced arc.)
+      if (st === 'arc' && e.ctrl && userCtrl[i]) {
+        it.ctrl = [Math.round(e.ctrl[0] * 10) / 10,
+                   Math.round(e.ctrl[1] * 10) / 10];
+      }
       if (wps && wps.length) it.waypoints = wps;
       // ref-scrubbed: explicit standard-anchor designations travel with the
       // export (viewer round-trip via __stdrawApplyLayout edge_anchors)
@@ -2081,6 +2246,7 @@ function reset() {
   styles = {};          // v0.7.7: reset clears pins + forced styles -> auto
   freeWps = {};
   userAnchored = {};    // ref-scrubbed: reset also clears explicit anchor designations
+  userCtrl = {};        // stdraw20: user-bent bows do not survive a reset
   Object.keys(nodes).forEach(function (v) {
     var n = nodes[v];
     n.x = n.bx; n.y = n.by;
@@ -2090,7 +2256,12 @@ function reset() {
     // v0.7.11 per-edge isolation on the restore path as well
     try {
     e.pts = e.base.map(cp);
-    e.ctrl = (e.arc && e.ctrl0) ? cp(e.ctrl0) : null;   // restore live ctrl too
+    // stdraw20: restore the DELIVERED arc state (the live ctrl0 is re-frozen
+    // by every arc drag, so it cannot serve as "initial"), then re-freeze so
+    // the next node drag translates from the restored frame
+    e.arc = arcBase[i];
+    e.ctrl = (e.arc && ctrlBase[i]) ? cp(ctrlBase[i]) : null;
+    if (e.arc && e.ctrl) freezeArcBase(e);
     e.corners = e.via ? e.via.map(cp) : null;
     var g = visG(i);
     if (!g) return;
@@ -2148,6 +2319,10 @@ window.__stdrawApplyLayout = function (spec) {
   styles = {};
   freeWps = {};
   userAnchored = {};
+  // stdraw20: user-bent bows do not survive applyLayout, and the live arc
+  // flag returns to the delivered state (engine-delivered arcs keep theirs)
+  userCtrl = {};
+  edges.forEach(function (e, i) { if (!arcBase[i]) e.arc = false; });
   var ess = spec.edge_styles || {};
   Object.keys(ess).forEach(function (k) {
     var i = edgeIdxByKey(k);
@@ -2187,7 +2362,13 @@ window.__stdrawApplyLayout = function (spec) {
     edges[i].arc = true;
     edges[i].ctrl0 = [+c[0], +c[1]];
     edges[i].ctrl = [+c[0], +c[1]];
+    // translation base = the endpoints the ctrl was authored against (the
+    // live ones here, before the re-anchor round moves them)
+    edges[i].pa0 = cp(edges[i].pts[0]);
+    edges[i].pb0 = cp(edges[i].pts[edges[i].pts.length - 1]);
     if (styles[i] !== 'arc') styles[i] = 'arc';
+    userCtrl[i] = true;   // stdraw20: a replayed ctrl is user geometry --
+                          // the re-anchor round translates it, never re-derives
   });
   edges.forEach(function (e, i) { safeRerouteUpdate(i, 'applyLayout re-anchor'); });
   rebuildAllEndpointHandles();
@@ -2266,6 +2447,11 @@ window.__stdrawDragState = function () {
   return {keys: keys, edge: drag.edge, free: drag.free};
 };
 window.__stdrawArcFlag = function (i) { return !!edges[i].arc; };
+// stdraw20 bend-drag probe hook: the live control point (null = not an arc)
+window.__stdrawEdgeCtrl = function (i) {
+  var e = edges[i];
+  return e && e.ctrl ? [+e.ctrl[0], +e.ctrl[1]] : null;
+};
 // ── ref-scrubbed probe/integration hooks ──
 window.__stdrawAnchors = function (v) {
   return nodes[v] ? stdAnchors(nodes[v]) : null;
