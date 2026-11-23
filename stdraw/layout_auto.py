@@ -1121,6 +1121,257 @@ def _manual_anchors(manual, edges):
 MANUAL_PAIR_SEP_MIN = 4.0
 
 
+# stdraw20 priority model (jacky 2026-11-22): readability first -- a line
+# must not cross or occlude; a user's anchor/shape choice is a constraint
+# at its own layer and is relaxed only when no readable variant exists.
+MANUAL_ARC_NEAR_THR = 12.0     # px: two lines running parallel closer than
+                               # this read as "hugging" (jacky: arcs too near)
+MANUAL_ARC_NEAR_SPAN = 16.0    # px: hugging run length that counts
+MANUAL_ARC_KS = tuple(round(0.10 + 0.02 * s, 2) for s in range(46))
+                               # bow/chord ladder 0.10..1.00, step 0.02: the
+                               # readable window can be narrow (measured on
+                               # traffic: k=0.30 hugs the neighbouring arc
+                               # for 36px, k=0.33 is clear).  Per anchor
+                               # pair and side the sweep stops at the first
+                               # clean non-hugging bow, so the finer ladder
+                               # costs nothing in the common case.
+MANUAL_ARC_GUARD = 0.05        # px / deg: a candidate sitting ON a gate
+                               # boundary is rejected.  Measured: a bow whose
+                               # sample lay exactly on the 1px-inflated own
+                               # box border passed the pre-shift check and
+                               # was flagged by the post-shift certificate
+                               # (the two differ by float noise only).
+
+
+def _arc_readable(nodes_px, edges, routes, i, pts, clearance, canvas=None):
+    """Readability accounting (the top tier) for ONE candidate polyline of
+    edge i against the canvas, in the certificate's own calibers:
+
+      press       own-box body intrusion (1px margin, 6px attachment zone
+                  exempt); foreign-box clearance >= clearance px
+      crossings   strict intersections with EVERY other edge, fan pairs
+                  INCLUDED (the certificate's visual_crossings caliber --
+                  the router caliber exempts fan pairs, the picture does
+                  not)
+      angle       arrival angle >= ANCHOR_MIN_DEG at both ends
+      hug         the longest run the candidate stays within
+                  MANUAL_ARC_NEAR_THR of another line (near-parallel
+                  hugging: not a crossing, but two lines the eye cannot
+                  separate)
+
+    `canvas` (optional): the routes of the OTHER edges to measure against
+    -- pass their delivered-state geometry when `routes` still holds raw
+    pre-repair routes (see _manual_arc_repair).  A candidate sits ON a gate
+    boundary is rejected (MANUAL_ARC_GUARD).
+
+    Returns (ok, info).  Deterministic; pure (routes are only read).
+    """
+    from .metrics import _anchor_tangent_angle, _coincidence_span
+    from .routing import (ANCHOR_MIN_DEG, PRESS_MARGIN, dist_point_rect,
+                          sample_polyline, seg_cross)
+    a, b = edges[i]
+    dense = sample_polyline([(float(p[0]), float(p[1])) for p in pts])
+    worst = None
+    for v, (cx, cy, w, h) in nodes_px.items():
+        if v in (a, b):
+            continue
+        for (px, py) in dense:
+            dd = dist_point_rect(px, py, cx, cy, w / 2.0, h / 2.0)
+            if worst is None or dd < worst:
+                worst = dd
+    q0, q1 = pts[0], pts[-1]
+    press = 0
+    for v in (a, b):
+        cx, cy, w, h = nodes_px[v]
+        for (px, py) in dense[1:-1]:
+            if ((px - q0[0]) ** 2 + (py - q0[1]) ** 2 <= 36.0 or
+                    (px - q1[0]) ** 2 + (py - q1[1]) ** 2 <= 36.0):
+                continue
+            if dist_point_rect(px, py, cx, cy, w / 2.0 + PRESS_MARGIN,
+                               h / 2.0 + PRESS_MARGIN) <= MANUAL_ARC_GUARD:
+                press += 1
+                break
+    # other edges as they will be DELIVERED.  `canvas` is the probe canvas
+    # (the other routes after a trial run of the repair chain); without it
+    # the raw pre-chain routes are used -- measured: raw detours of column
+    # edges "crossed" every right-side candidate and the repair gave up on
+    # 34 readable arcs that exist on the delivered canvas.
+    others = routes if canvas is None else canvas
+    cross = None
+    s1 = list(zip(pts[:-1], pts[1:]))
+    for j, r2 in others.items():
+        if j == i:
+            continue
+        p2 = r2["points"]
+        hit = False
+        for u1 in s1:
+            for u2 in zip(p2[:-1], p2[1:]):
+                if seg_cross(u1[0], u1[1], u2[0], u2[1]):
+                    hit = True
+                    break
+            if hit:
+                break
+        if hit:
+            cross = j
+            break
+    angles = []
+    for v, p_anch, p_next in ((a, dense[0], dense[1]),
+                              (b, dense[-1], dense[-2])):
+        dx, dy = p_next[0] - p_anch[0], p_next[1] - p_anch[1]
+        n = math.hypot(dx, dy)
+        if n < 1e-9:
+            angles.append(0.0)
+            continue
+        cx, cy, w, h = nodes_px[v]
+        angles.append(_anchor_tangent_angle(
+            {"x": cx, "y": cy, "w": w, "h": h}, p_anch, (dx / n, dy / n)))
+    own4 = sample_polyline([(float(p[0]), float(p[1])) for p in pts], step=4)
+    hugs = [_coincidence_span(own4, r2["points"], 4, MANUAL_ARC_NEAR_THR)
+            for j, r2 in others.items() if j != i]
+    hug = max(hugs) if hugs else 0.0
+    ok = (press == 0 and cross is None and worst is not None
+          and worst >= clearance + MANUAL_ARC_GUARD
+          and min(angles) >= ANCHOR_MIN_DEG + MANUAL_ARC_GUARD)
+    return ok, {"press": press, "cross": cross,
+                "clear": None if worst is None else round(worst, 1),
+                "angles": [round(x, 1) for x in angles],
+                "hug": round(hug, 1)}
+
+
+def _manual_arc_repair(nodes_px, edges, routes, manual_styles, manual_anchors,
+                       clearance, canvas=None):
+    """Manual-assist, priority model in action: BEFORE the gate fallback may
+    replace a USER arc with the engine's own route, look for a readable
+    variant of the user's own arc.  Covers every user arc -- with or without
+    designated anchors (a viewer-bent arc carries only a control point).
+
+    Measured (jacky 2026-11-22, traffic): his roads->congest se->ne arc came
+    back as a vg detour crossing congest->cost.  Cause: the replay kept a
+    translated control point whose bow was too small, the arc grazed the
+    neighbouring box, failed the clearance gate, and the fallback -- which
+    checks press/clearance but NOT crossings -- swapped in a detour that
+    crosses.  His anchors were right; only the bow was wrong (a clean bow
+    exists at k=0.40: zero crossings, zero line-hugging).
+
+    Stage 1 keeps the endpoints and sweeps the bow (both sides, ascending
+    curvature): a designated anchor stays, an undesignated end moves to the
+    standard anchor nearest its current point (the certificate's anchor
+    caliber).  Stage 2 runs only when stage 1 finds nothing and relaxes the
+    anchors to any standard pair.  A candidate is accepted only if it passes
+    every readability gate against the current canvas; among clean candidates
+    no-hugging first, then the least bow (line quality outranks anchor
+    fidelity, which only breaks ties).  Arcs that are already readable are
+    never touched (byte-stable).
+
+    Returns {edge_index: record} for repaired edges -- and, for arcs with
+    no readable variant, a record saying so (a residual is never
+    disguised).
+    """
+    from .routing import quad_points
+    out = {}
+    for i, (a, b) in enumerate(edges):
+        sel = manual_anchors.get((a, b)) or {}
+        r = routes.get(i)
+        if r is None or r.get("kind") != "arc":
+            continue
+        if not sel and manual_styles.get((a, b)) != "arc":
+            continue            # an engine arc, not a user's: not ours to touch
+        pts = r["points"]
+        ok, before = _arc_readable(nodes_px, edges, routes, i, pts, clearance,
+                                   canvas)
+        if ok:
+            continue
+        anc = {}
+        for v in (a, b):
+            cx, cy, w, h = nodes_px[v]
+            anc[v] = {p[0]: (p[1], p[2])
+                      for p in _standard_anchors(cx, cy, w / 2.0, h / 2.0)}
+
+        def _nearest_aid(v, p):
+            best = None
+            for aid in sorted(anc[v]):
+                xy = anc[v][aid]
+                d = math.hypot(xy[0] - p[0], xy[1] - p[1])
+                if best is None or d < best[0]:
+                    best = (d, aid)
+            return best[1]
+
+        des_a, des_b = sel.get("src"), sel.get("dst")
+        id_a = des_a or _nearest_aid(a, pts[0])
+        id_b = des_b or _nearest_aid(b, pts[-1])
+        stage1 = [((id_a, anc[a][id_a]), (id_b, anc[b][id_b]))]
+        stage2 = [((ida, pa), (idb, pb)) for ida, pa in anc[a].items()
+                  for idb, pb in anc[b].items()]
+        placed = None
+        # An exported control point fixes the SIDE of the bow too: among
+        # equally clean, equally bent candidates the user's side wins.
+        user_side = None
+        uc = r.get("ctrl")
+        if uc:
+            p0, p1 = pts[0], pts[-1]
+            cr = ((p1[0] - p0[0]) * (uc[1] - (p0[1] + p1[1]) / 2.0)
+                  - (p1[1] - p0[1]) * (uc[0] - (p0[0] + p1[0]) / 2.0))
+            user_side = 1 if cr > 0 else -1
+        for stage, pairs in ((1, stage1), (2, stage2)):
+            clean = []
+            for (ida, pa), (idb, pb) in pairs:
+                d = math.hypot(pb[0] - pa[0], pb[1] - pa[1])
+                if d < 40.0:
+                    continue
+                ux, uy = -(pb[1] - pa[1]) / d, (pb[0] - pa[0]) / d
+                mx, my = (pa[0] + pb[0]) / 2.0, (pa[1] + pb[1]) / 2.0
+                n = max(len(pts) - 1, 2)
+                for side in (1, -1):
+                    # best clean candidate of THIS pair and side: no hugging
+                    # first, then the least bow.  The ladder ascends, so the
+                    # first clean non-hugging bow cannot be beaten here --
+                    # stop as soon as it appears.
+                    best_ps = None
+                    for k in MANUAL_ARC_KS:
+                        ctrl = [mx + ux * k * d * side,
+                                my + uy * k * d * side]
+                        cand = [[float(x), float(y)]
+                                for x, y in quad_points(pa, ctrl, pb, n)]
+                        ok2, info = _arc_readable(nodes_px, edges, routes,
+                                                  i, cand, clearance, canvas)
+                        if not ok2:
+                            continue
+                        key = (1 if info["hug"] >= MANUAL_ARC_NEAR_SPAN
+                               else 0, k * d / 2.0,
+                               0 if user_side in (None, side) else 1,
+                               info["hug"])
+                        if best_ps is None or key < best_ps[0]:
+                            best_ps = (key, ida, idb, cand, ctrl, info)
+                        if key[0] == 0:
+                            break
+                    if best_ps is not None:
+                        clean.append(best_ps)
+            if clean:
+                clean.sort(key=lambda c: c[0])
+                placed = clean[0]
+                break
+        # the user's ask travels with the record (same honesty as the
+        # fallback record: what was requested, what was served instead)
+        asked = {"a": a, "b": b, "user_style": "arc",
+                 "user_ctrl": None if uc is None else [float(uc[0]), float(uc[1])],
+                 "user_anchors": [des_a, des_b]}
+        if placed is None:
+            out[i] = dict(asked, repaired=False, before=before)
+            continue
+        _key, ida, idb, cand, ctrl, info = placed
+        r["points"] = cand
+        r["ctrl"] = [float(ctrl[0]), float(ctrl[1])]
+        r["ctrl_final"] = True
+        ua = r.setdefault("ua_ends", {})
+        if ida is not None:
+            ua[0] = ida
+        if idb is not None:
+            ua[1] = idb
+        out[i] = dict(asked, repaired=True, stage=stage,
+                      bow_px=round(_key[1], 1), anchors=[ida, idb],
+                      after=info, before=before)
+    return out
+
 def _manual_gate_fallback(nodes_px, edges, routes, styled, clearance):
     """Hard-gate evaluation of manual-injected user-styled routes.
 
@@ -1993,7 +2244,7 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                         arc_pref_override=_apo)
                     _rt, _ = _repair_chain(
                         _r, _rt, _erp, "cp-sat", cfg, nodes, edges,
-                        {}, {}, {}, {}, _trace_tag="eval")
+                        {}, {}, {}, {})
                     from .pipeline import gate_repair as _gr2
                     _rt, _ = _gr2(_npx, edges, _rt, graph)
 
@@ -2488,27 +2739,14 @@ def _plan_routes(graph, nodes, edges, pos, y, widths, card_h, engine,
 
 def _repair_chain(router, routes, er_presets, engine, cfg: AutoConfig,
                     nodes, edges, constructed, manual_wps, manual_styles,
-                    manual_anchors, _trace_tag=None):
+                    manual_anchors):
     """⑤⑥ router repair chain + anchor_snap: frozen-set assembly,
     coincide_reroute, the legacy midband/fan_spread passes (er_presets
     is None), arrival flips, the three-way anchor_snap (v1 by-
     construction skip / dense probe with deferral / low-density probe
     with revert) and the post-snap lens channel.  Returns (routes,
     snap_deferred).
-
-    _trace_tag: B-v2 debug hook (temporary) -- when set, every kind
-    change of the parking->trips edge is logged to stderr so the
-    evaluator-vs-main-path divergence can be diffed stage by stage.
     """
-    if _trace_tag:
-        import sys as _tsys
-        _tidx = next((i for i, (a, b) in enumerate(edges)
-                      if {a, b} == {"parking", "trips"}), None)
-        if _tidx is not None:
-            print("[%s] enter parking->trips kind=%s pts=%d"
-                  % (_trace_tag, routes.get(_tidx, {}).get("kind"),
-                     len(routes.get(_tidx, {}).get("points", []))),
-                  file=_tsys.stderr)
     # ref-scrubbed: directed rerouting for line-line visual coincidence - a backstop fix for fan-out edges hugging the same corridor (stair/lane
     # shared lanes). Constructed routes and user-anchored waypoint edges are untouched; only edges involved in coincident pairs are rerouted,
     # on the condition that the hard gates do not regress (press/clearance/anchor/crossing count).
@@ -2714,12 +2952,6 @@ def _repair_chain(router, routes, er_presets, engine, cfg: AutoConfig,
     if len(nodes) > 10:
         if router.fan_slot_swap(routes, frozen=()):
             _timing.mark("repair:fan_slot_swap")
-    if _trace_tag and _tidx is not None:
-        import sys as _tsys
-        print("[%s] exit  parking->trips kind=%s pts=%d"
-              % (_trace_tag, routes.get(_tidx, {}).get("kind"),
-                 len(routes.get(_tidx, {}).get("points", []))),
-              file=_tsys.stderr)
     return routes, snap_deferred
 
 
@@ -3270,6 +3502,32 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
         from_meta["anchor_edges"] = len(manual_anchors)
         from_meta["user_anchors"] = {f"{a}->{b}": dict(sel)
                                      for (a, b), sel in sorted(manual_anchors.items())}
+    # Readability first: look for a readable variant of each USER arc
+    # (designated anchors or merely styled 'arc') BEFORE the gate fallback
+    # may replace it with the engine's own route (_manual_arc_repair).
+    # Residuals are recorded, never hidden.
+    _arc_repairs = {}
+    _user_arcs = [i for i, (a, b) in enumerate(edges)
+                  if routes.get(i, {}).get("kind") == "arc"
+                  and ((manual_anchors.get((a, b)) or {})
+                       or manual_styles.get((a, b)) == "arc")]
+    if _user_arcs:
+        # Candidates are measured against the OTHER edges as they will be
+        # delivered: a trial run of the repair chain on cloned routes gives
+        # that canvas.  (Measured on traffic: against the raw pre-chain
+        # routes, column detours "crossed" every right-side candidate and
+        # the repair gave up on 34 arcs that are clean on delivery.)
+        _probe = {k: _clone_route(r) for k, r in routes.items()}
+        _probe, _ = _repair_chain(
+            router, _probe, er_presets, engine, cfg, nodes, edges,
+            constructed, manual_wps, manual_styles, manual_anchors)
+        _arc_repairs = _manual_arc_repair(
+            nodes_px, edges, routes, manual_styles, manual_anchors,
+            cfg.clearance, canvas=_probe)
+        if _arc_repairs and from_meta is not None:
+            from_meta["arc_repairs"] = {
+                "%s->%s" % (rec["a"], rec["b"]): rec
+                for rec in _arc_repairs.values()}
     # Manual-mode hard-gate fallback (user authority ends where hard gates
     # begin): score every user-styled / user-anchored route with the same
     # accounting as the geometry gates; breaching routes fall back to the
@@ -3319,8 +3577,26 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
     # -> anchor_snap (v1 skip / dense probe / low-density probe) -> lens post
     routes, _snap_deferred = _repair_chain(
         router, routes, er_presets, engine, cfg, nodes, edges,
-        constructed, manual_wps, manual_styles, manual_anchors,
-    _trace_tag="main")
+        constructed, manual_wps, manual_styles, manual_anchors)
+    # stdraw20: a repaired user arc must still be readable on the DELIVERED
+    # canvas -- the chain may have moved other lines since the probe.  If
+    # not, the engine's own route is served for that edge and the record
+    # says so (the same restore the gate fallback performs).
+    if _arc_repairs and _manual_base is not None:
+        for _i, _rec in _arc_repairs.items():
+            if not _rec.get("repaired"):
+                continue
+            _ok, _info = _arc_readable(nodes_px, edges, routes, _i,
+                                       routes[_i]["points"], cfg.clearance)
+            if not _ok:
+                routes[_i] = _clone_route(_manual_base[_i])
+                _rec["repaired"] = False
+                _rec["lost_after_chain"] = _info
+            else:
+                # the delivered-canvas measurements (the probe canvas the
+                # candidate was chosen on is exact for crossings/press/
+                # clearance but only approximate for line hugging)
+                _rec["delivered"] = _info
     router_pairs = router.final_crossing_pairs(routes)
 
     # ⑦ delivery assembly: R/B coloring, edges_out, viewBox shift,

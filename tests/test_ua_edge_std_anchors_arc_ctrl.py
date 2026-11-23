@@ -107,7 +107,7 @@ def test_designated_edge_unspecified_end_lands_on_standard_anchor(tmp_path):
 
 
 @pytest.mark.skipif(not os.path.exists(CORPUS), reason="corpus graph missing")
-def test_exported_arc_ctrl_is_replayed_verbatim(tmp_path):
+def test_exported_arc_ctrl_breaching_gate_is_repaired_not_discarded(tmp_path):
     # baseline arc of the same pair (the base the viewer translates)
     base = tmp_path / "base"
     r = subprocess.run([PY, "-m", "stdraw", "layout", CORPUS, "--outdir",
@@ -137,20 +137,75 @@ def test_exported_arc_ctrl_is_replayed_verbatim(tmp_path):
     lay, cert = _rerender(tmp_path, man, "arc")
     e = next(x for x in lay["edges"]
              if (x["a"], x["b"]) == ("births", "population"))
-    # 2026-11-12 manual hard-gate fallback amendment: the viewer-translated
-    # ctrl breaches a hard gate on replay, so the edge falls back to the
-    # engine's own delivery; the user style + ctrl are preserved in the
-    # record and the served route is byte-equal to the plain re-render of the
-    # same manual placement (engine authority restored).
+    # Amended 2026-11-22 (jacky's priority model: readability first -- a
+    # user's shape/anchor choice is a constraint relaxed only when
+    # infeasible).  The viewer-translated ctrl still breaches a hard gate on
+    # replay, but the engine no longer discards the user's ARC for its own
+    # route: it first looks for a readable variant of the user's own arc
+    # (designated anchors kept when possible, then any standard pair).  The
+    # user style + ctrl travel with the record.  The engine-route fallback
+    # (the 2026-11-12 contract) remains for arcs with no readable variant --
+    # pinned by the next test with the curvature ladder emptied.
     fm = cert.get("from_layout") or {}
     fb = {x["edge"]: x for x in fm.get("manual_fallback") or []}
+    rep = (fm.get("arc_repairs") or {}).get("births->population")
+    assert "births->population" not in fb, fb
+    assert rep and rep["repaired"], rep
+    assert rep["user_style"] == "arc"
+    assert rep["user_ctrl"] == man["edges"][1]["ctrl"]
+    assert rep["user_anchors"][0] == "s-g1"       # what the user designated
+    # the user's arc is what gets served, on standard anchors
+    assert e["route"]["kind"] == "arc"
+    assert _membership(lay, "births", e["route"]["points"][0]) == [rep["anchors"][0]]
+    assert _membership(lay, "population", e["route"]["points"][-1]) == \
+        [rep["anchors"][1]]
+    assert cert["metrics"]["box_press_1px"] == 0
+    assert cert["metrics"]["visual_crossings"] == 0
+
+
+@pytest.mark.skipif(not os.path.exists(CORPUS), reason="corpus graph missing")
+def test_exported_arc_ctrl_falls_back_when_no_readable_bow():
+    # The 2026-11-12 fallback contract, unchanged, for the case the repair
+    # cannot help: no bow on any standard anchor pair is readable (the
+    # curvature ladder is emptied to pin exactly that).  In-process so the
+    # module constant can be patched; the manual is built exactly as in the
+    # CLI test above (viewer-translated ctrl).
+    from unittest import mock
+    from stdraw.dsl import parse
+    from stdraw.layout_auto import layout as _layout
+    with open(CORPUS, encoding="utf-8") as f:
+        g = parse(f.read())
+    base = _layout(g)
+    be = next(x for x in base["edges"]
+              if (x["a"], x["b"]) == ("births", "population"))
+    ctrl0 = be["route"]["ctrl"]
+    pa0, pb0 = be["route"]["points"][0], be["route"]["points"][-1]
+    plain = json.loads(json.dumps(REPRO_MANUAL, ensure_ascii=False))
+    lay0 = _layout(g, manual=plain)
+    re_ = next(x for x in lay0["edges"]
+               if (x["a"], x["b"]) == ("births", "population"))
+    pa, pb = re_["route"]["points"][0], re_["route"]["points"][-1]
+    man = json.loads(json.dumps(REPRO_MANUAL, ensure_ascii=False))
+    man["edges"][1]["style"] = "arc"
+    man["edges"][1]["ctrl"] = [
+        round(ctrl0[0] + ((pa[0] - pa0[0]) + (pb[0] - pb0[0])) / 2.0, 2),
+        round(ctrl0[1] + ((pa[1] - pa0[1]) + (pb[1] - pb0[1])) / 2.0, 2)]
+    with mock.patch("stdraw.layout_auto.MANUAL_ARC_KS", ()):
+        lay = _layout(g, manual=man)
+    fm = lay["meta"].get("from_layout") or {}
+    fb = {x["edge"]: x for x in fm.get("manual_fallback") or []}
+    rep = (fm.get("arc_repairs") or {}).get("births->population")
+    assert rep is not None and rep["repaired"] is False, rep
     assert "births->population" in fb, fb
     assert fb["births->population"]["user_style"] == "arc"
     assert fb["births->population"]["user_ctrl"] == man["edges"][1]["ctrl"]
-    e0 = next(x for x in lay0["edges"]
-              if (x["a"], x["b"]) == ("births", "population"))
-    assert e["route"] == e0["route"]
-    assert cert["metrics"]["box_press_1px"] == 0
+    # the engine's own delivery is served: byte-equal to the plain re-render
+    # of the same manual placement
+    served = next(x for x in lay["edges"]
+                  if (x["a"], x["b"]) == ("births", "population"))["route"]
+    assert served["kind"] == re_["route"]["kind"]
+    assert [list(p) for p in served["points"]] == \
+        [list(p) for p in re_["route"]["points"]]
 
 
 @pytest.mark.skipif(not os.path.exists(CORPUS), reason="corpus graph missing")

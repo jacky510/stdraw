@@ -19,6 +19,15 @@ self-pressing route, which since the 2026-11-12 amendment falls back -- the
 tests therefore pin both sides: the rotated designation exercises the
 fallback contract, a nearest-anchor designation exercises the verbatim
 landing contract.
+
+Amended 2026-11-22 (jacky's priority model: readability first -- crossings
+and occlusion outrank anchors; a user's shape/anchor choice is a constraint
+that is relaxed only when infeasible): the fallback above no longer applies
+to a user ARC straight away.  The engine first looks for a readable variant
+of the user's own arc (designated anchors kept if possible, then any
+standard pair; meta.from_layout.arc_repairs records what was asked and what
+was served).  The engine-route fallback remains for non-arc routes and for
+arcs with no readable variant.
 """
 import copy
 import json
@@ -28,11 +37,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from stdraw.dsl import parse
 from stdraw.layout_auto import layout
 from stdraw.anchors import ANCHOR_IDS, standard_anchors, nearest_anchor
+from stdraw.metrics import certificate_auto, scene_from_auto
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLE = os.path.join(ROOT, "examples", "classic-cld-growth-and-burden.cld")
@@ -195,20 +206,73 @@ class TestManualAnchors(unittest.TestCase):
         self.assertAlmostEqual(user["route"]["ctrl"][0], exp_ctrl[0], delta=0.2)
         self.assertAlmostEqual(user["route"]["ctrl"][1], exp_ctrl[1], delta=0.2)
 
-    # 4b. arc edge + rotated (gate-breaching) designation -> fallback with
-    #     the user style + ctrl preserved in the record
-    def test_arc_edge_breaching_designation_falls_back(self):
+    # 4b. arc edge + rotated (gate-breaching) designation.  Amended
+    #     2026-11-22 (jacky's priority model: readability first; a user's
+    #     shape/anchor choice is a constraint that is relaxed only when
+    #     infeasible).  BEFORE the engine's own route may replace a user
+    #     arc, the engine looks for a readable variant of the user's own
+    #     arc -- stage 1 keeps the designated anchors and sweeps the bow,
+    #     stage 2 relaxes the anchors.  The user style + ctrl travel with
+    #     the record.  The engine-route fallback (the 2026-11-12 contract)
+    #     stays for the case where no readable bow exists.
+    def _breaching_arc_manual(self):
         a, b = self._first_edge()
         e0 = self.auto["edges"][0]
         src = _designated_aid(self.auto, a, e0["anchors"]["a"][0], e0["anchors"]["a"][1])
         dst = _designated_aid(self.auto, b, e0["anchors"]["b"][0], e0["anchors"]["b"][1])
-        user_lay = layout(self.g, manual=self._manual_with(
+        return a, b, src, dst, self._manual_with(
             [{"a": a, "b": b, "style": "arc", "ctrl": [123.4, 5.6],
-              "anchors": {"src": src, "dst": dst}}]))
+              "anchors": {"src": src, "dst": dst}}])
+
+    def test_arc_edge_breaching_designation_is_repaired_within_user_shape(self):
+        a, b, src, dst, man = self._breaching_arc_manual()
+        user_lay = layout(self.g, manual=man)
+        got = user_lay["edges"][0]["route"]
+        name = f"{a}->{b}"
+        rep = ((user_lay["meta"].get("from_layout") or {})
+               .get("arc_repairs") or {})
+        rec = rep.get(name)
+        self.assertIsNotNone(rec, "a breaching user arc must be recorded")
+        self.assertTrue(rec["repaired"])
+        # the user's ARC survives -- the engine's own route is not served
+        self.assertEqual(got["kind"], "arc")
+        self.assertEqual(rec["user_style"], "arc")
+        self.assertEqual(rec["user_ctrl"], [123.4, 5.6])
+        self.assertEqual(rec["user_anchors"], [src, dst])
+        self.assertNotIn(name, self._fallback_edges(user_lay))
+        # the rotated designation admits no readable bow on this placement,
+        # so the anchors were relaxed: stage 2, recorded rather than hidden
+        self.assertEqual(rec["stage"], 2)
+        # ... and what is served is readable by the CERTIFICATE, not merely
+        # by the repair pass's own accounting
+        cert = certificate_auto(scene_from_auto(user_lay), layer="2D",
+                                graph=self.g)
+        m = cert["metrics"]
+        back = f"{b}->{a}"
+        self.assertEqual(
+            [x for x in m["press_details"] if x["edge"] in (name, back)], [])
+        self.assertEqual(
+            [x for x in m["visual_crossing_details"]
+             if set(x["edges"]) & {name, back}], [])
+        self.assertEqual(m["box_press_1px"], 0)
+
+    def test_arc_edge_breaching_designation_falls_back_when_no_readable_bow(self):
+        # the 2026-11-12 fallback contract, unchanged, for the case the
+        # repair cannot help: no bow on any standard anchor pair is
+        # readable (the curvature ladder is emptied to pin exactly that)
+        a, b, src, dst, man = self._breaching_arc_manual()
+        with mock.patch("stdraw.layout_auto.MANUAL_ARC_KS", ()):
+            user_lay = layout(self.g, manual=man)
+        name = f"{a}->{b}"
+        rec = ((user_lay["meta"].get("from_layout") or {})
+               .get("arc_repairs") or {}).get(name)
+        self.assertIsNotNone(rec)
+        self.assertFalse(rec["repaired"])
+        self.assertEqual(rec["user_ctrl"], [123.4, 5.6])
         fb = self._fallback_edges(user_lay)
-        self.assertIn(f"{a}->{b}", fb)
-        self.assertEqual(fb[f"{a}->{b}"]["user_style"], "arc")
-        self.assertEqual(fb[f"{a}->{b}"]["user_ctrl"], [123.4, 5.6])
+        self.assertIn(name, fb)
+        self.assertEqual(fb[name]["user_style"], "arc")
+        self.assertEqual(fb[name]["user_ctrl"], [123.4, 5.6])
         # the engine's own delivery (no user edges) is what gets served
         benign = self._benign()["edges"][0]["route"]
         got = user_lay["edges"][0]["route"]
