@@ -2,7 +2,7 @@
 """Family-scoped scoring (stdraw20 V2 Phase 0 -> Phase 1 bridge).
 
 jacky's design principle (2026-11-20 verbal spec, codified 2026-11-21 in
-docs/stdraw-人工审美规则全集-知识交接.md §0): humans judge a layout by its
+jacky's hand-layout aesthetic rules, knowledge handoff 2026-11-21, section 0): humans judge a layout by its
 TOPOLOGY FAMILY first -- a chain should read as a chain, a star as a
 star, a loop as a recognizable regular polygon -- and each family has
 its own quality emphasis.  One global weight vector for every graph was

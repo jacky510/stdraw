@@ -2,8 +2,8 @@
 """Topology family classifier (stdraw20 V2 Phase 0, P6 evaluation discipline).
 
 Classifies a CLD graph into one of six topology families for benchmark
-reporting and LOSO evaluation splits (V2 plan §14 P6: 评测报告强制拓扑族
-覆盖表；LOSO/验收报告按族汇总).
+reporting and LOSO evaluation splits (V2 plan section 14 P6: reports must carry a topology-family
+coverage table; LOSO/acceptance reports are summarized per family).
 
 Families (V2 plan §14 P6):
   chain            dominated by a degree-<=2 spine, few/no loops

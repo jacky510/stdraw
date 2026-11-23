@@ -4,8 +4,9 @@
 Extracts 21 quantitative features from a delivered layout for the V2
 preference ranker, ε-Pareto normalization, and LOSO evaluation.  Each
 feature has a clear computation definition, a direction (higher/lower is
-better), and a scale — per the V2 plan's landing discipline (§4 附录 A:
-先逐特征确认计算定义/方向/尺度/相关性，再筛选).
+better), and a scale — per the V2 plan's landing discipline (section 4, appendix A:
+confirm each feature's definition/direction/scale/correlation first,
+then select).
 
 Features operate on the DELIVERED layout (v4 dict + graph model) —
 the same coordinates the certificate measures.  Deterministic.
@@ -405,7 +406,7 @@ def _centrality_features(v4, graph, pos):
 
 
 def _anchor_rule_features(v4, graph, pos):
-    """Aesthetic-rules handoff (2026-11-21, docs/stdraw-人工审美规则全集)
+    """Aesthetic-rules handoff (2026-11-21, jacky's hand-layout rules)
     §0/§1/§5 anchors, quantified from jacky's 18 hand layouts:
 
     hub_neighbor_centroid_norm : the unifying law "nodes follow their
@@ -579,7 +580,7 @@ FEATURE_DIRECTIONS = {
     "hub_centrality_correlation": "-",   # jacky 2026-11-20: hubs central
     "leaf_periphery_fraction": "+",      # jacky 2026-11-20: leaves outer
     "loop_shape_regularity": "+",        # jacky 2026-11-20: regular shapes
-    # aesthetic-rules handoff 2026-11-21 (docs/stdraw-人工审美规则全集):
+    # aesthetic-rules handoff 2026-11-21 (jacky's hand-layout rules):
     "hub_neighbor_centroid_norm": "-",   # §0: nodes follow neighbors' centroid
     "alignment_coverage": "+",           # §1.3: +-1px row/column alignment
     "star_azimuth_spread": "~",          # §1.5: rough uniformity WITH openings
