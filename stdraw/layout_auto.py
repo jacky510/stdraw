@@ -3015,7 +3015,10 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
      er_presets, er_report) = _route_edges(
         graph, nodes, edges, pos, y, widths, card_h, engine,
         constructed, _routes_final, manual, cfg,
-        arc_pref_override={} if pos_meta.get("arc_mode") == "off" else None)
+        arc_pref_override={} if (manual is not None or pos_meta.get("arc_mode") == "off") else None)
+    # manual round-trip: the viewer session had no arc rule -- the auto
+    # edges must replay as the straight lines the user saw (jacky
+    # 2026-11-22: the manual render turned his straight lines into arcs)
     _timing.mark("route_final")
     # manual mode: snapshot the engine's own delivery BEFORE the user-style /
     # user-anchor injections below replace routes.  Injected routes that
