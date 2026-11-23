@@ -935,6 +935,37 @@ def _manual_waypoints(manual, edges):
     return out
 
 
+def _manual_align_assist(pos, y, nodes, tol=14.0, min_cluster=3):
+    """Manual-alignment assist (rules doc 1.1/1.3): the viewer's aim
+    precision leaves hand-placed columns/rows slightly ragged -- jacky's
+    traffic column spanned x=401..410 by hand.  Snap near-aligned
+    clusters (>= min_cluster nodes whose consecutive x/y gaps are within
+    tol) to the cluster mean so a hand column reads TRUE vertical and the
+    connecting lines align naturally.  Single-linkage clustering on the
+    sorted coordinate; deterministic; manual path only."""
+    for axis in (0, 1):
+        arr = {v: (pos if axis == 0 else y)[v] for v in nodes}
+        order = sorted(arr, key=lambda v: arr[v])
+        if not order:
+            continue
+        clusters = [[order[0]]]
+        for v in order[1:]:
+            if arr[v] - arr[clusters[-1][-1]] <= tol:
+                clusters[-1].append(v)
+            else:
+                clusters.append([v])
+        for cl in clusters:
+            if len(cl) < min_cluster:
+                continue
+            mean = sum(arr[v] for v in cl) / len(cl)
+            target = round(mean / 2.0) * 2.0
+            for v in cl:
+                if axis == 0:
+                    pos[v] = target
+                else:
+                    y[v] = target
+
+
 def _manual_positions(nodes, widths, manual):
     """--from-layout: consume a manual layout (a layout.json-compatible subset), returns (pos, y, rows, meta).
 
@@ -3001,6 +3032,11 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
     # decision logic below is untouched, so non-hit paths stay byte-identical.
     if manual is not None:
         pos, y, rows, from_meta = _manual_positions(nodes, widths, manual)
+        # Manual-alignment assist (jacky 2026-11-22: precision errors should
+        # be CORRECTED, not preserved -- imitating human placement jitter has
+        # no value): snap near-aligned hand columns/rows to their cluster
+        # mean so the arrangement reads true-vertical/true-horizontal.
+        _manual_align_assist(pos, y, nodes)
         deg0 = []
         engine, pos_meta = "manual", {}
         _timing.mark("manual_positions")
