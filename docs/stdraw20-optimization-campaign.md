@@ -211,3 +211,21 @@ best 保持（带 3 弧）✓、education c/v3 字节稳定 ✓、climate 升档
 （uncert v5→c v3，dot 采纳）✓、fisheries c/v6（改善被证书口径保守
 收回——安全优先）。全语料 A/B 见 w0/dbg4/w2-b-v6/。
 
+
+## 12. J 阶梯基线（2026-11-24，W2 协议重跑）
+
+分级卡（§9 六项拍板落地）后的全语料重测，30 图一次确定性渲染：
+
+| 层 | 图数 | 旧基线 b-v12（hardgates+graded） | **新基线（J 阶梯）** | 北极星目标 |
+|---|---|---|---|---|
+| sparse | 10 | 100%（best 9 / cb 1） | **100%**（best 4 / cb 6） | ≥90% ✓ |
+| typical | 12 | 75%（best 3 / cb 6 / c 3） | **92%**（best 1 / cb 10 / uncert 1） | ≥60% ✓ |
+| dense | 8 | 12.5%（cb 1 / c 7） | **12%**（cb 1 / uncert 7） | ≥25% ✗ |
+| 合计 | 30 | 20/30 = 67% | **22/30 = 73%** | |
+
+等级迁移（30 图逐一对照）：
+- **+2**：education-quality、urban-growth（c → certified_b）——1-2 交叉不再被旧 fan-X 否决/预算帽压住，带 1 诚实认证
+- **7 best → certified_b**：降级项（列吸附 ≥0.60 等）现在真正把 best 与 certified_b 分开——"降为交叉之下的分档项"的裁定本意，B-or-best 计数不受影响
+- **8 c → uncertified**：全部实证 vis ≥3（带 2）——旧口径把带 2 粉饰成"几何健全的 c"，新口径按"≥3 必须修"诚实判 floor 破。无一例误杀（emergency-dept vis=6，距其 1 交叉下界尚远）
+
+dense 12% vs 目标 25% 的缺口 = 纯引擎交叉工作的主战场（侧协调 / sibling 重路由 / dense 交叉消除），是下一张卡。
