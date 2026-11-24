@@ -229,3 +229,27 @@ best 保持（带 3 弧）✓、education c/v3 字节稳定 ✓、climate 升档
 - **8 c → uncertified**：全部实证 vis ≥3（带 2）——旧口径把带 2 粉饰成"几何健全的 c"，新口径按"≥3 必须修"诚实判 floor 破。无一例误杀（emergency-dept vis=6，距其 1 交叉下界尚远）
 
 dense 12% vs 目标 25% 的缺口 = 纯引擎交叉工作的主战场（侧协调 / sibling 重路由 / dense 交叉消除），是下一张卡。
+
+## 13. dense 前沿卡（2026-11-25）：visual 口径交叉消除
+
+**诊断**（7 张 dense uncertified 逐对分类）：
+- fan 交叉对路由器不可见（router 口径豁免共享端点对）——platform 的 5 个 fan X、credit-cycle 的 3 个全源于此盲区
+- "一条坏边×N"形态：water-energy-food 的 pop->enerdem 一条弧压 5 条边
+
+**落地两环**（`e0c6fd2`）：
+- Stage A：joint_reroute 不再跳过 fan 兄弟对（共享节点处相触不算，seg_cross 端点语义两侧一致）
+- Stage B：`_visual_hotspot_reroute`——证书口径 worst-edge 全画布重选，严格降交叉 + floor 门（压框/净距/锚角/互惠间距）全保才接受；零改善图字节不变
+
+**实测**（W2 协议，244 全绿）：sparse 10/10、typical 11/12、dense 1/8——认证数持平 22/30，
+五张 dense 画布实质改善（platform 8→4、water-energy 14→11、burnout 9→7、credit 5→3、
+emergency 6→5）。
+
+**教训：构造引擎冻结**。热点卡第一版在 ring-construct tourism 上把 vis 1→0 却丢了认证——
+重排构造路由后一个浮点边缘交叉在交付舍入下消失，双口径对账诚实拒绝（理论 1 vs 几何 0），
+anchors_standard 同步破。修正：`*-construct` 引擎一律跳过热点卡 + constructed 字典双保险。
+证书"宁拒不发"的设计抓住了越权通道——这是它第一次在实战里咬住真 bug。
+
+**残余定性**：credit-cycle(3)/climate-policy(3) 差 1 步过带 2 边界，但 polish+退火+热点三层
+已收敛在同一 vis=3；water-energy-food 探针证明 pop->enerdem 无免压框候选——**dense 残余是
+placement 决定的**，下一杠杆在布局搜索（组合热点 / 加宽 polish 帽的成本 / placement 宽度），
+不在路由。dense 12% vs 目标 25% 的缺口留给下一张卡拍板。
