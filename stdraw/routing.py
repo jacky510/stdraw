@@ -939,9 +939,14 @@ class Router:
                 i = idx[ii]
                 for jj in range(ii + 1, len(idx)):
                     j = idx[jj]
-                    ea, eb = self.edges[i], self.edges[j]
-                    if ea[0] in eb or ea[1] in eb:
-                        continue
+                    # 2026-11-24 dense-frontier rework: shared-endpoint
+                    # (fan sibling) pairs are NO LONGER skipped -- a fan X
+                    # mid-air is a visual crossing (the certificate's
+                    # caliber, metrics 1a) and the pair is jointly
+                    # re-routable exactly like an independent pair.
+                    # Touching AT the shared node does not count
+                    # (seg_cross excludes endpoint touches), so a
+                    # well-slotted fan stays untouched.
                     pi, pj = out[i]["points"], out[j]["points"]
                     if not self._poly_cross(pi, pj):
                         continue
@@ -1009,6 +1014,31 @@ class Router:
             if not changed:
                 break
         return out
+
+    def visual_crossing_pairs(self, out):
+        """All-edge-pair strict intersections -- the certificate's VISUAL
+        caliber (metrics 1a): shared-endpoint pairs INCLUDED (a fan X
+        mid-air counts; touching AT the shared node does not -- seg_cross
+        excludes endpoint touches, same accounting both sides).  Distinct
+        from final_crossing_pairs, the theory accounting shared with
+        certificate check 11 (dual crossing accounting), which keeps the
+        shared-endpoint exemption.  Returns [(ia, ib)] sorted by edge
+        index; a zero-drift test pins the count to the certificate's.
+
+        stdraw20 dense-frontier rework (2026-11-24): the router used to be
+        fan-blind (graph-theory caliber) -- mid-air fan X's crossed the
+        whole routing/joint/repair stack invisible; the visual caliber is
+        now the elimination target."""
+        items = sorted(out.items())
+        pairs = []
+        for a in range(len(items)):
+            ia, info_a = items[a]
+            pa = info_a["points"]
+            for b in range(a + 1, len(items)):
+                ib, info_b = items[b]
+                if self._poly_cross(pa, info_b["points"]):
+                    pairs.append((ia, ib))
+        return pairs
 
     def _joint_score(self, info):
         """Score for joint evaluation (same weight accounting as _evaluate + the same anchor soft-rejection penalty)."""

@@ -2883,6 +2883,89 @@ def _plan_routes(graph, nodes, edges, pos, y, widths, card_h, engine,
     return nodes_px, router, routes, er_kinds, er_presets, er_report
 
 
+def _visual_hotspot_reroute(router, routes, edges, clearance, skip=(),
+                            max_rounds=8):
+    """Certificate-caliber hotspot reroute (stdraw20 dense frontier,
+    2026-11-24): count every edge's VISUAL crossings on the final canvas
+    (metrics 1a caliber -- fan pairs included, shared-endpoint touches
+    exempt) and re-route the worst edge against the FULL canvas; a
+    candidate is served only when it STRICTLY reduces the total visual
+    crossing count without breaking a floor gate (box press / clearance /
+    anchor angles / mutual-pair separation).  Bounded rounds,
+    deterministic candidate order; an already-optimal canvas stays
+    byte-identical (no reducing candidate -> no change).
+
+    Measured feasibility (water-energy-food pop->enerdem): no candidate
+    removes its 5 crossings without pressing a box -- the pass converges
+    there and the residual belongs to the placement layer; the target
+    shape is climate-policy (one edge x 2 crossings at the band
+    boundary).  Returns (before, after)."""
+    from .routing import (ANCHOR_MIN_DEG, PRESS_MARGIN, dist_point_rect,
+                          sample_polyline, seg_cross)
+    total0 = len(router.visual_crossing_pairs(routes))
+    total = total0
+    for _round in range(max_rounds):
+        pairs = router.visual_crossing_pairs(routes)
+        if not pairs:
+            break
+        cnt = {}
+        for i, j in pairs:
+            cnt[i] = cnt.get(i, 0) + 1
+            cnt[j] = cnt.get(j, 0) + 1
+        improved = False
+        order = sorted(cnt.items(), key=lambda t: (-t[1], t[0]))
+        for i, _c in order:
+            if i in skip:
+                continue
+            a, b = edges[i]
+            base = {}
+            for k, o in routes.items():
+                if k == i:
+                    continue
+                s = list(zip(o["points"][:-1], o["points"][1:]))
+                bb = [(min(p[0], q[0]), min(p[1], q[1]),
+                       max(p[0], q[0]), max(p[1], q[1])) for p, q in s]
+                base[k] = (s, bb)
+            cur_total = len(router.visual_crossing_pairs(routes))
+            best = None
+            for cand in router._candidates(a, b, i):
+                sc, info = router._evaluate(cand, a, b, base, None)
+                if info is None or info.get("press", 1):
+                    continue
+                mc = info.get("min_clear")
+                if mc is not None and mc < clearance - 1e-6:
+                    continue
+                if min(info.get("ang_a", ANCHOR_MIN_DEG),
+                       info.get("ang_b", ANCHOR_MIN_DEG)) \
+                        < ANCHOR_MIN_DEG - 1e-9:
+                    continue
+                # mutual-pair floor (same caliber as the sweeps)
+                j = router.eidx.get((b, a))
+                if j is not None and j in routes and j != i:
+                    from .routing import min_pair_dist
+                    md = min_pair_dist(sample_polyline(info["points"], step=4),
+                                       sample_polyline(routes[j]["points"],
+                                                       step=4))
+                    if md is not None and md < 4.0:
+                        continue
+                trial = dict(routes)
+                trial[i] = info
+                new_total = len(router.visual_crossing_pairs(trial))
+                if new_total >= cur_total:
+                    continue
+                key = (new_total, sc)
+                if best is None or key < best[0]:
+                    best = (key, i, info)
+            if best is not None:
+                routes[best[1]] = best[2]
+                total = best[0][0]
+                improved = True
+                break
+        if not improved:
+            break
+    return (total0, total)
+
+
 def _repair_chain(router, routes, er_presets, engine, cfg: AutoConfig,
                     nodes, edges, constructed, manual_wps, manual_styles,
                     manual_anchors, extra_frozen=()):
@@ -3813,6 +3896,32 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
                 # clearance but only approximate for line hugging)
                 _rec["delivered"] = _info
     router_pairs = router.final_crossing_pairs(routes)
+    # dense-frontier hotspot reroute (2026-11-24): certificate-caliber
+    # single-edge elimination on the final canvas.  AUTO layered path
+    # only, and NEVER on frozen edges -- the manual path's user routes
+    # are frozen contracts, and CONSTRUCTED engines (ring / spine /
+    # comb / ...-construct) deliver rule-built routes whose discipline
+    # (anchor membership, form gates) a generic candidate reroute breaks
+    # -- measured: ring-construct tourism re-routed to vis 1 -> 0 but the
+    # marginal float crossing vanished under delivery rounding, the dual
+    # accounting honestly refused (router 1 vs geometry 0), and
+    # anchors_standard broke (certified_b -> uncertified).  The
+    # constructed-dict skip stays as belt-and-braces.  Strict-improvement
+    # acceptance keeps already-optimal layered canvases byte-identical.
+    _hotspot = (None, None)
+    if manual is None and not str(engine).endswith("-construct"):
+        _hfrozen = set()
+        for _i, (_a, _b) in enumerate(edges):
+            if constructed.get((_a, _b)) is not None:
+                _hfrozen.add(_i)
+        _hotspot = _visual_hotspot_reroute(router, routes, edges,
+                                           cfg.clearance, skip=_hfrozen)
+        if _hotspot[1] < _hotspot[0]:
+            if from_meta is not None:
+                from_meta["visual_hotspot_reroute"] = {
+                    "before": _hotspot[0], "after": _hotspot[1]}
+            print("[stdraw] visual hotspot reroute: %d -> %d crossing(s)"
+                  % _hotspot)
 
     # ⑦ delivery assembly: R/B coloring, edges_out, viewBox shift,
     # vg/waypoint finalize, mode trace, v4 metadata
