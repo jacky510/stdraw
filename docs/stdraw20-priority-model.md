@@ -185,3 +185,24 @@ traffic 手工回放渲染复验，五条判定全部落进引擎（当天完成
   压框与其他边的画布无关，交付 press ≠ 评估 press 时唯一解释是几何被中途改写，不是口径漂移。
 - 交付坐标含 viewBox 边距统一平移（24px 对齐）；对比坐标时必须以同帧主列为基准，否则会把
   正常对齐误判为偏移（roads=454 = 列位 454 的教训）。
+
+## 9. 2026-11-24 六项拍板（§7 全部裁定，全部按推荐采纳）
+
+| # | 裁定 | 内容 | 引擎落点 |
+|---|---|---|---|
+| 1 | **证书门分级** | 锚点角度/CV/列吸附/行距降为交叉之下的分档项；grade 顺序 = J0-J4 顺序 | metrics.py 分级重构：floor（压框/净距/线重合/16锚点集/交叉带 ≤2）破 → uncertified；floor + 0 交叉 + J2-J4 全形制 → best；floor + 窗口内 → certified_b。caliber 更名 `v2-jladder+graded` |
+| 2 | **自身框口径** | 按"锚点内缩平面"判压框 | metrics.py + Router._own_press 双侧同步：样本在膨胀框内且在出发平面内侧才算压框；浅角贴缘（平面外侧）豁免。合成用例三态全过 |
+| 3 | **交叉带规则** | 0 达标；1-2 仅限下界>0 或修则破 J2；≥3 必修 | band 2 = floor 破 = uncertified；band 1 = certified_b + 交叉坐标披露。W1 的 fan-X 专项阻断被带规则取代（退役） |
+| 4 | **贴靠阈值** | 12px 以内 / 持续 16px 以上 | 现有常量恰好即此值（MANUAL_ARC_NEAR_THR=12 / NEAR_SPAN=16），零改动确认 |
+| 5 | **手工权限边界** | 弓可调、锚点必要时放宽；节点只对齐吸附、不重排 | 即现有机制边界（修复链 stage1/2 + 对齐辅助），文档确认 |
+| 6 | **回放契约** | 认可新契约（保锚扫弓→放宽锚→才回退；短弦带弓弧降直线） | 已在 11-23 提交中落地，本轮文档确认 |
+
+**实现中的连带裁定**
+- 窗口语义不动：窗口外（n≤10 / n>20）floor-ok 非 best → uncertified（n≤10 的人 level 门槛不放松）
+- "c" 级退役：旧 c 的两个入口（带内预算未达 / 窗口外 core-ok）分别被 certified_b（带规则）和 uncertified（窗口语义）接管
+- W9 coincidence 换锚点交易退役（ANCHOR_SNAP_COINCIDE_BUDGET 1→0）：新阶梯里线重合在 floor，交易买到的直接是 uncertified——J1 永不被 J4 补偿
+- best 语义收紧：降级四项（含列吸附）现在真正把 best 与 certified_b 分开——合成网格场景因列吸附不足 best→certified_b，是裁定本意
+
+**发布面待同步（解冻后）**：README.md / README_zh-CN.md / AGENTS.md / skills/stdraw/SKILL.md 四处仍写"v2-hardgates 只产 best/uncertified"，按 jacky 的发布冻结约束暂不改，解冻时与本卡一起同步。
+
+**待做**：全语料重跑重定 B-or-best 基线（新分级口径下全图等级重算，covering 11-24 两卡）。

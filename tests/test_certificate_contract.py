@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Certificate caliber-contract tests (WorkBuddy task 2026-11-11, S0-2;
 stdraw20 adaptation: the v1/ortho caliber is RETIRED, the auto caliber is
-v2-hardgates+graded per K4).
+v2-jladder+graded; 2026-11-24 ladder rework: floor/best + crossing bands).
 
 Assertions describe the CURRENT contract only -- no product-code change:
   * the auto certificate emits grade tokens from the documented token
@@ -30,7 +30,7 @@ CORPUS = os.path.join(ROOT, "benchmarks", "corpus", "classic")
 
 # stdraw20 graded token space (K4): best | certified_b | c | uncertified,
 # the two intermediate grades window-bound to 11..20.
-GRADE_TOKENS = {"best", "certified_b", "c", "uncertified"}
+GRADE_TOKENS = {"best", "certified_b", "uncertified"}  # 2026-11-24: the "c" grade retired by the crossing bands
 
 
 def load(name):
@@ -58,7 +58,7 @@ class TestCertificateContract(unittest.TestCase):
         self.assertIn("drag_layer", cert)
         self.assertIn("placement", cert)
         self.assertEqual(cert["recipe"], "auto-v2")
-        self.assertEqual(cert["caliber"], "v2-hardgates+graded")
+        self.assertEqual(cert["caliber"], "v2-jladder+graded")
         self.assertIs(cert["deliverable"], True)
         self.assertTrue(cert["grade_semantics"])
         self.assertEqual(cert["schema_version"], 2)
@@ -101,7 +101,7 @@ class TestCertificateContract(unittest.TestCase):
         values = {n.id: n.value for n in g.nodes if n.value}
         base = render_html(v4, "contract", cert, lr, labels, values, "dark")
         fat = dict(cert)
-        fat["caliber"] = "v2-hardgates+graded"
+        fat["caliber"] = "v2-jladder+graded"
         fat["grade_semantics"] = "x"
         fat["deliverable"] = True
         fat["future_field"] = {"nested": [1, 2, 3]}

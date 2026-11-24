@@ -114,18 +114,23 @@ from .routing import (sample_polyline, dist_point_rect, seg_cross as _rc_seg_cro
                       span_one_way_segs, COINCIDE_THR, COINCIDE_SPAN)
 from .anchors import standard_anchors as _std_anchors
 
-# ── stdraw20 graded-certificate window (W1 / task-book K4) ──────────────────
-# best is byte-semantic unchanged (all hard gates incl. visual crossings
-# zero + 0 crossings + dual accounting).  Two honest intermediate grades open
-# ONLY inside the graded window (JOINT_THRESHOLD < n <= GRADED_N_MAX):
-#   certified_b = geometric hard gates (hard_ok_core) + dual accounting ok
-#                 + fan visual crossings == 0 + visual crossings <= budget
-#   c           = geometric hard gates + dual accounting ok (budget unmet)
-# Outside the window (n <= JOINT_THRESHOLD or n > GRADED_N_MAX) only
-# best / uncertified exist, exactly as before.
-JOINT_THRESHOLD = 10          # n <= JOINT_THRESHOLD: best / uncertified only
-GRADED_N_MAX = 20             # certified_b / c open for JOINT_THRESHOLD < n <= 20
-CERTIFIED_B_MAX_VISUAL = 2    # certified_b budget on visual crossings
+# ── stdraw20 graded-certificate window (W1 / task-book K4; ladder rework
+#    per jacky's 2026-11-24 section-7 ruling: grade order = J0-J4 order) ────
+#   floor  = J0 occlusion (box press 0) + J1 snugness (clearance >= 16,
+#            line coincidence 0) + the attachment standard (16-anchor set)
+#            + the crossing band (visual <= 2) + dual accounting.
+#            Broken floor -> uncertified, never compensated by J2-J4.
+#   best   = floor + 0 visual crossings + the J2/J3/J4 form gates
+#            (anchor angles, spacing CV, column snap, card gap, mutual
+#            separation, placement-mode form).
+#   certified_b = floor + graded window (band-1 crossings disclosed);
+#   c           = floor + outside the window.
+# The four demoted items (anchor angles, CV, column snap, row spacing)
+# no longer withhold certified_b -- the manual-traffic case (0 crossings /
+# 0 press graded uncertified on CV + column snap) is fixed by design.
+JOINT_THRESHOLD = 10          # n <= JOINT_THRESHOLD: best / certified_b / c boundary
+GRADED_N_MAX = 20             # certified_b open for JOINT_THRESHOLD < n <= 20
+CERTIFIED_B_MAX_VISUAL = 2    # crossing band 1 ceiling (= certified_b budget)
 SCHEMA_VERSION = 2            # certificate JSON schema marker
 
 
@@ -380,12 +385,31 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
                                    "why": "anchor off-border"})
                 continue
             q0, q1 = pts[0], pts[-1]
-            interior = any(dist_point_rect(px, py, p["x"], p["y"], hw + PRESS_MARGIN, hh + PRESS_MARGIN) <= 0
-                           for (px, py) in pts[1:-1]
-                           if math.hypot(px - q0[0], py - q0[1]) > 6.0 and
-                           math.hypot(px - q1[0], py - q1[1]) > 6.0)
+            # anchor-plane caliber (jacky 2026-11-24 ruling): a sample inside
+            # the inflated own box counts as press only when it sits on the
+            # INNER side of that endpoint's departure plane (the plane
+            # through the anchor normal to the departure direction).  A
+            # shallow-angle departure legitimately runs ALONG the face --
+            # those samples stay on the outward side of the plane and are
+            # exempt; the body folding BACK over the box crosses to the
+            # inner side and is caught.  Same accounting as
+            # Router._own_press (zero-drift).
+            qi, qn = (pts[0], pts[1]) if end_key == "a" else \
+                     (pts[-1], pts[-2])
+            dep = (qn[0] - qi[0], qn[1] - qi[1])
+            dn = math.hypot(dep[0], dep[1])
+            if dn < 1e-9:
+                dep, dn = (1.0, 0.0), 1.0
+            interior = any(
+                dist_point_rect(px, py, p["x"], p["y"],
+                                hw + PRESS_MARGIN, hh + PRESS_MARGIN) <= 0
+                and (px - qi[0]) * dep[0] + (py - qi[1]) * dep[1] <= 0.0
+                for (px, py) in pts[1:-1]
+                if math.hypot(px - q0[0], py - q0[1]) > 6.0 and
+                math.hypot(px - q1[0], py - q1[1]) > 6.0)
             if interior:
-                press.append({"edge": f"{e['a']}->{e['b']}", "card": v, "why": "own-box"})
+                press.append({"edge": f"{e['a']}->{e['b']}", "card": v,
+                              "why": "own-box"})
         # Anchor smoothness (angle recomputed independently)
         poly = polys[i]
         for end_key, p_idx, nxt_idx in (("a", 0, 1), ("b", len(poly) - 1, len(poly) - 2)):
@@ -846,30 +870,49 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
                            "veto (hand-pulled samples show row_align delta ~= 0)"),
     }
 
+    # stdraw20 certificate ladder (jacky 2026-11-24, section 7 ruling 1 --
+    # "证书门分级：降级+重定基线"): the J0-J4 priority order becomes the
+    # grade order.
+    #   floor = J0 occlusion (box press) + J1 snugness extremes (line
+    #           coincidence) + the attachment standard (16-anchor
+    #           membership) + the crossing band (visual <= 2).  Breaking
+    #           the floor is uncertified -- the lower tiers never
+    #           compensate.
+    #   best  = floor + 0 crossings + the J2/J3/J4 form gates (anchor
+    #           angles, spacing CV, column snap, card gap, mutual
+    #           separation, and the placement mode's form: symmetry /
+    #           spine / ring / column axis / hub straightness ...).
+    # Demoted below the crossing band by the ruling: anchor angles,
+    # spacing CV, column snap, row spacing -- they separate best from
+    # certified_b and can never again withhold certified_b from a
+    # band-clean drawing (the manual traffic case: 0 crossings / 0 press
+    # graded uncertified on CV 0.367 + column snap alone).
+    floor_ok = (g["box_press_zero"] and g["edge_box_clear_ge_16"] and
+                g["anchors_standard"] and g["lines_no_coincidence"] and
+                metrics["visual_crossings"] <= CERTIFIED_B_MAX_VISUAL)
     if ring_mode:
-        hard_ok = (g["box_press_zero"] and g["edge_box_clear_ge_16"] and
-                   g["anchors_smooth"] and g["min_gap_ge_16"] and
-                   g["ring_spacing_cv_le_005"] and g["ring_template_fit_le_005"])
+        form_ok = (g["anchors_smooth"] and g["min_gap_ge_16"] and
+                   g["ring_spacing_cv_le_005"] and g["ring_template_fit_le_005"]
+                   and g["mutual_pairs_separated"])
     elif comb_mode:
-        hard_ok = (g["box_press_zero"] and g["edge_box_clear_ge_16"] and
-                   g["anchors_smooth"] and g["min_gap_ge_16"] and
+        form_ok = (g["anchors_smooth"] and g["min_gap_ge_16"] and
                    g["column_axis_aligned"] and g["column_pitch_uniform"] and
-                   g["hub_symmetry_le_2px"] and g["hub_edges_straight"])
+                   g["hub_symmetry_le_2px"] and g["hub_edges_straight"] and
+                   g["mutual_pairs_separated"])
     elif column_mode:
-        hard_ok = (g["box_press_zero"] and g["edge_box_clear_ge_16"] and
-                   g["anchors_smooth"] and g["min_gap_ge_16"] and
+        form_ok = (g["anchors_smooth"] and g["min_gap_ge_16"] and
                    g["cv_le_035"] and g["column_axis_aligned"] and
-                   g["spine_pitch_uniform"])
+                   g["spine_pitch_uniform"] and g["mutual_pairs_separated"])
     elif sym_mode or bowtie_mode:
-        hard_ok = (g["box_press_zero"] and g["edge_box_clear_ge_16"] and
-                   g["anchors_smooth"] and g["min_gap_ge_16"] and
-                   g["cv_le_035"] and g["symmetry_mirror_le_2px"])
+        form_ok = (g["anchors_smooth"] and g["min_gap_ge_16"] and
+                   g["cv_le_035"] and g["symmetry_mirror_le_2px"] and
+                   g["mutual_pairs_separated"])
     elif spine_mode:
-        hard_ok = (g["box_press_zero"] and g["edge_box_clear_ge_16"] and
-                   g["anchors_smooth"] and g["min_gap_ge_16"] and
+        form_ok = (g["anchors_smooth"] and g["min_gap_ge_16"] and
                    g["cv_le_035"] and g["spine_axis_le_2px"] and
                    g["midline_adherence_le_2px"] and
-                   g["symmetry_mirror_le_2px"])
+                   g["symmetry_mirror_le_2px"] and
+                   g["mutual_pairs_separated"])
     else:
         # jacky 2026-11-15 calibration finding: pitch_uniform is a STYLE
         # preference (grid layouts), not a quality requirement.  Human-
@@ -878,8 +921,9 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
         # this gate on all 6 hand-calibrated samples despite achieving
         # 0 crossings + 0 press.  Demoted from hard gate to report item;
         # the certificate still records the value honestly.
-        hard_ok = (g["box_press_zero"] and g["edge_box_clear_ge_16"] and
-                   g["anchors_smooth"] and g["min_gap_ge_16"] and g["cv_le_035"])
+        form_ok = (g["anchors_smooth"] and g["min_gap_ge_16"] and
+                   g["cv_le_035"] and g["column_snap24_ge_060"] and
+                   g["mutual_pairs_separated"])
     # ref-scrubbed finalize (approved 2026-11-09): honest dense-snap
     # deferral annotation -- the anchors_standard gate value stays MEASURED
     # (False when endpoints remain off-anchor on a deferred dense graph);
@@ -887,50 +931,54 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
     # regressions.  No gate fudging: grade reflects the deferral honestly.
     if scene.get("anchor_snap_deferred"):
         g["anchors_standard_deferred"] = scene["anchor_snap_deferred"]
-    # stdraw20 W1 (K4): the hard-gate conjunction splits in two layers --
-    #   hard_ok_core = placement-mode gates + 16-anchor membership (the
-    #                  geometric facts of the drawing);
-    #   hard_ok_best = core + visual_crossings_zero (the gold standard,
-    #                  semantics byte-identical to the pre-split hard_ok).
-    hard_ok_core = hard_ok and g["anchors_standard"]   # ref-scrubbed: 16-anchor membership
-    hard_ok_best = hard_ok_core and g["visual_crossings_zero"]
+    # stdraw20 grade ladder (supersedes the W1 hard_ok_core/best split,
+    # 2026-11-24 ruling): floor broken -> uncertified; floor + form +
+    # 0 crossings -> best; floor + graded window -> certified_b
+    # (band-1 crossings disclosed); floor + out of window -> c.
     dual_ok = routing_consistent is not False   # dual-accounting mismatch -> refuse the certificate
     n_nodes = len(ids)
     in_graded_window = JOINT_THRESHOLD < n_nodes <= GRADED_N_MAX
-    if metrics["crossings"] == 0 and hard_ok_best and dual_ok:
-        grade = "best"
-        grade_note = ("all hard gates passed (box press 0 / clearance >=16 / "
-                      "anchors smooth / regularity) + 0 line crossings")
-    elif not dual_ok:
+    if not dual_ok:
         grade = "uncertified"
         grade_note = (f"dual crossing accounting mismatch (routing theory "
                       f"{router_pairs} vs geometric recheck {len(crossings)}) "
                       f"— theory and geometry must agree before a certificate "
                       f"is issued")
-    elif in_graded_window and hard_ok_core \
-            and metrics["fan_visual_crossings"] == 0 \
-            and metrics["visual_crossings"] <= CERTIFIED_B_MAX_VISUAL:
-        grade = "certified_b"
-        grade_note = (f"geometric hard gates passed (box press 0 / clearance "
-                      f">=16 / anchors smooth + 16-anchor set / regularity); "
-                      f"{metrics['visual_crossings']} visual crossing(s), none "
-                      f"a fan X — within the certified-B budget "
-                      f"(<= {CERTIFIED_B_MAX_VISUAL}); crossing coordinates in "
-                      f"metrics.visual_crossing_details for human review; "
-                      f"placement and routing are heuristic results, not a "
-                      f"model-level optimality proof")
-    elif in_graded_window and hard_ok_core:
-        grade = "c"
-        grade_note = (f"geometric hard gates passed, but the certified-B "
-                      f"crossing budget is not met ({metrics['visual_crossings']} "
-                      f"visual crossing(s), {metrics['fan_visual_crossings']} "
-                      f"fan X) — honestly graded c: the drawing is "
-                      f"geometrically sound, the crossings are disclosed")
-    else:
+    elif not floor_ok:
+        _broken = [k for k, ok in (("box press", g["box_press_zero"]),
+                                   ("clearance", g["edge_box_clear_ge_16"]),
+                                   ("line coincidence",
+                                    g["lines_no_coincidence"]),
+                                   ("16-anchor set", g["anchors_standard"]))
+                   if not ok]
+        if metrics["visual_crossings"] > CERTIFIED_B_MAX_VISUAL:
+            _broken.append("crossing band 2 (>=3 visual)")
         grade = "uncertified"
-        grade_note = ("hard gates not all passed or crossings > 2 — honestly "
-                      "ungraded; a certificate bought with a relaxed budget "
-                      "never poses as a finished product")
+        grade_note = ("occlusion/snugness floor broken (" +
+                      " / ".join(_broken) + ") — honestly ungraded: the "
+                      "J0/J1 floor is never bought with lower-tier quality")
+    elif floor_ok and form_ok and g["visual_crossings_zero"]:
+        grade = "best"
+        grade_note = ("J0-J4 ladder clean: occlusion 0 / crossings 0 / "
+                      "clearance >=16 / attachment on the 16-anchor set / "
+                      "arrangement form + anchor quality all pass")
+    elif in_graded_window:
+        grade = "certified_b"
+        grade_note = (f"occlusion/snugness floor clean (box press 0 / "
+                      f"clearance >=16 / 16-anchor set); "
+                      f"{metrics['visual_crossings']} visual crossing(s) "
+                      f"within crossing band 1 — disclosed in "
+                      f"metrics.visual_crossing_details for human review; "
+                      f"arrangement/anchor quality items in gates may still "
+                      f"be imperfect (J2-J4 sit below the crossing band)")
+    else:
+        # outside the graded window only best | uncertified exist (the
+        # window semantics are unchanged by the 2026-11-24 ladder ruling:
+        # n <= 10 is held to the human bar, n > 20 has no B-grade contract)
+        grade = "uncertified"
+        grade_note = (f"occlusion/snugness floor clean, but outside the "
+                      f"graded window ({JOINT_THRESHOLD} < n <= "
+                      f"{GRADED_N_MAX}) and not best — honestly ungraded")
 
     out = {
         "schema_version": SCHEMA_VERSION,
@@ -1083,22 +1131,22 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
     out["drag_layer"] = drag_layer
     # Caliber confession (D1=C, WorkBuddy task 2026-11-11): additive
     # self-describing fields; grading implementation untouched.
-    out["caliber"] = "v2-hardgates+graded"
+    out["caliber"] = "v2-jladder+graded"
     out["grade_semantics"] = (
-        "v2-hardgates+graded caliber (schema_version 2): best = 0 line "
-        "crossings AND all placement-specific hard gates AND "
-        "anchors_standard AND visual_crossings_zero AND dual crossing "
-        "accounting. Inside the graded window (joint_threshold < n <= 20, "
-        "threshold recorded on the certificate) two honest intermediate "
-        "grades open on hard_ok_core (the geometric gates without the "
-        "visual-crossing veto): certified_b = core + dual accounting + "
-        "fan visual X == 0 + visual crossings <= 2 (coordinates recorded "
-        "for review, heuristic result); c = core + dual accounting. "
-        "Outside the window only best | uncertified. Soft targets "
-        "(crossings <= 2 below the window, row alignment) are layout "
-        "objective report items, NOT certificate gates. second was removed "
-        "in v0.7.15+ and its v1 branch retired with the ortho recipe. "
-        "Single source: docs/grading-contract.md")
+        "v2-jladder+graded caliber (schema_version 2, jacky 2026-11-24 "
+        "ruling: grade order = J0-J4 priority order): floor = box press 0 "
+        "AND clearance >= 16 AND line coincidence 0 AND anchors_standard "
+        "AND visual crossings <= 2 (crossing band 1) AND dual accounting; "
+        "floor broken -> uncertified (J0/J1 are never bought with J2-J4 "
+        "quality). best = floor + 0 visual crossings + the J2-J4 form "
+        "gates (anchor angles, spacing CV, column snap, card gap, mutual "
+        "separation, placement-mode form). certified_b = floor + graded "
+        "window (joint_threshold < n <= 20, band-1 crossing coordinates "
+        "recorded for review); c = floor + outside the window. The four "
+        "items demoted below the crossing band by the 2026-11-24 ruling "
+        "(anchor angles, spacing CV, column snap, row spacing) separate "
+        "best from certified_b only. Single source: "
+        "docs/grading-contract.md")
     out["blocking_gates"] = [k for k, v in g.items() if v is False]
     out["deliverable"] = bool(deliverable)
     # D3 observability probe (S2-1, WorkBuddy task 2026-11-11): every

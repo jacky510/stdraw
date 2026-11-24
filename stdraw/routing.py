@@ -2295,6 +2295,14 @@ class Router:
             inflated border by construction (the anchor sits ON the border,
             inset 3px), what the gate must catch is the arc/polyline BODY
             stabbing into the box, not the attachment stub.
+
+            Anchor-plane caliber (jacky 2026-11-24 ruling, identical to the
+            certificate's): a sample inside the inflated own box counts as
+            press only when it sits on the INNER side of that endpoint's
+            departure plane (normal = departure direction).  A shallow-angle
+            departure legitimately runs ALONG the face -- outward side of
+            the plane, exempt; the body folding BACK over the box crosses
+            to the inner side and is caught.
         """
         pts = routes[i]["points"]
         a, b = self.edges[i]
@@ -2302,12 +2310,25 @@ class Router:
         samples = [s for s in sample_polyline(pts)[1:-1]
                    if math.hypot(s[0] - p0[0], s[1] - p0[1]) > 6.0 and
                    math.hypot(s[0] - p1[0], s[1] - p1[1]) > 6.0]
+
+        def _plane(idx, nxt):
+            qi, qn = pts[idx], pts[nxt]
+            dep = (qn[0] - qi[0], qn[1] - qi[1])
+            dn = math.hypot(dep[0], dep[1])
+            if dn < 1e-9:
+                dep, dn = (1.0, 0.0), 1.0
+            return dep[0] / dn, dep[1] / dn
+
+        planes = ((0, 1), (len(pts) - 1, len(pts) - 2))
         n = 0
-        for v in (a, b):
+        for (v, (idx, nxt)) in zip((a, b), planes):
             cx, cy, hw, hh = self.N[v]
+            ux, uy = _plane(idx, nxt)
+            qi = pts[idx]
             for (px, py) in samples:
                 if dist_point_rect(px, py, cx, cy, hw + PRESS_MARGIN,
-                                   hh + PRESS_MARGIN) <= ROUND_GUARD:
+                                   hh + PRESS_MARGIN) <= ROUND_GUARD and \
+                        (px - qi[0]) * ux + (py - qi[1]) * uy <= 0.0:
                     n += 1
                     break
         return n

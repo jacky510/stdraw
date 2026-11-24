@@ -9,7 +9,7 @@ sync with this contract.
 
 Canonical facts are the CODE, never the prose:
 - v2 grading: `certificate_auto()` in `stdraw/metrics.py` (caliber
-  `v2-hardgates`, recipe `auto-v2`);
+  `v2-jladder+graded`, recipe `auto-v2`);
 - v1 grading: `certificate()` in `stdraw/metrics.py` (caliber `v1-legacy`,
   recipe `ortho-v1`).
 
@@ -17,12 +17,15 @@ Canonical facts are the CODE, never the prose:
 
 | caliber | recipe | tokens emitted by the 2D pipeline |
 |---|---|---|
-| `v2-hardgates` | `auto-v2` | `best`, `uncertified` |
+| `v2-jladder+graded` | `auto-v2` | `best`, `certified_b`, `uncertified` |
 | `v1-legacy` | `ortho-v1` | `best`, `uncertified` (plus a retained legacy `second` branch, logically near-unreachable) |
 
-`3d` is a **documentation-level tier** describing the 3D delivery path
-(rotate freely; projection crossings solved by the camera): it does not
-appear as a value of the 2D `certificate.json.grade` field.
+`3d` is a **retired tier** (jacky 2026-11-24: the 3D delivery is
+discontinued — nobody reads it, everyone reads the 2D drawing, crossings
+included): the CLI no longer produces `demo-3d.html` / `positions3d.json`,
+and `3d` does not appear as a value of the 2D `certificate.json.grade`
+field. The old tier text ("rotate freely; projection crossings solved by
+the camera") is historical.
 
 `second` is **v1-legacy only**: the branch still exists in the v1 grading
 code for byte-compatible regression, but it was removed from the v2
@@ -35,22 +38,33 @@ Both calibers can emit `grade: "best"`, but the token means different
 things under each. The certificate therefore self-describes (fields are
 additive; consumers read `caliber` **before** interpreting `grade`):
 
-| field | v1-legacy (ortho-v1) | v2-hardgates (auto-v2) |
+| field | v1-legacy (ortho-v1) | v2-jladder+graded (auto-v2) |
 |---|---|---|
 | `recipe` | `ortho-v1` | `auto-v2` |
-| `caliber` | `v1-legacy` | `v2-hardgates` |
+| `caliber` | `v1-legacy` | `v2-jladder+graded` |
 | `placement` | `ortho-v1` | placement mode (ring-cycle / spine-wing / ...) |
 | `grade_semantics` | grading formula, in the certificate | grading formula, in the certificate |
 | `blocking_gates` | list of `false` gate keys | list of `false` gate keys |
 | `deliverable` | always `false` (see §4) | reflects the delivery contract (CLI full deliverable: `true`) |
 | `blocked_reason` / `blocked_by` | set (`D0`) | absent |
-| gate count at `best` | 4 legacy gates | 11+ hard gates (placement-specific) |
+| gate count at `best` | 4 legacy gates | 11+ measured gates (floor + form, placement-specific) |
 
-Grading formulas:
+Grading formulas (v2 ladder rework, jacky 2026-11-24 ruling: the grade
+order IS the J0-J4 priority order):
 
-- **v2-hardgates**: `best` = 0 line crossings AND all placement-specific
-  hard gates AND `anchors_standard` AND `visual_crossings_zero` AND dual
-  crossing accounting; everything else is `uncertified` (honest no-grade).
+- **floor** (broken -> `uncertified`, never compensated by J2-J4):
+  box press 0 AND edge-box clearance >= 16 AND line coincidence 0 AND
+  `anchors_standard` AND visual crossings <= 2 (crossing band 1) AND dual
+  crossing accounting.
+- **`best`** = floor AND 0 visual crossings AND the J2-J4 form gates
+  (anchor angles, spacing CV, column snap, card gap, mutual separation,
+  and the placement mode's form: symmetry / spine / ring / column axis /
+  hub straightness).
+- **`certified_b`** = floor AND the graded window
+  (`joint_threshold < n <= 20`); band-1 crossing coordinates are recorded
+  for human review. The four items demoted below the crossing band by the
+  2026-11-24 ruling (anchor angles, spacing CV, column snap, row spacing)
+  separate `best` from `certified_b` only.
 - **v1-legacy**: `best` = 0 crossings AND min card gap >= 16 AND spacing
   CV <= 0.35; `second` (legacy) = placement ok AND <= 2 crossings; else
   `uncertified`.
@@ -59,16 +73,23 @@ Host rule: **read `caliber` first, then `grade`.** A v1 `best` and a v2
 `best` are not interchangeable claims; and a v1 output is never a
 deliverable at all (§4).
 
-## 3. Soft targets vs certificate gates (the caliber split)
+## 3. The crossing bands (jacky 2026-11-24 ruling) vs the old soft target
 
-"Crossings <= 2 acceptable" and "row alignment" describe the **layout
-objective function** (report items / soft targets: when placement
-regularity holds, <= 2 crossings may be tolerated — order and elegance
-first). They are **not** certificate gates: the certificate-level `best`
-requires 0 crossings under both calibers, and in v2
-`visual_crossings_zero` is a hard gate. A figure laid out under the soft
-target regime with 1-2 crossings is correctly `uncertified` — that is an
-honest result, not a bug, and thresholds must never be tuned to change it.
+"Crossings <= 2 acceptable" was a layout OBJECTIVE soft target. Since the
+2026-11-24 ruling it is certificate semantics — the crossing bands:
+
+- **band 0** (0 crossings): required for `best`;
+- **band 1** (1-2 crossings): `certified_b` inside the graded window —
+  accepted when the graph's own crossing lower bound is > 0, or when
+  eliminating the crossing would break the arrangement (J2); the pairs
+  are always disclosed on the certificate;
+- **band 2** (>= 3 crossings): the floor is broken — `uncertified`, must
+  be fixed upward (anchor -> line shape -> node position -> re-layout).
+
+A lower-tier quality item can never buy back a broken band: the
+priority-model rule "the former criterion is never compensated by the
+latter" is enforced by the grade ladder itself. Row alignment remains a
+report item (hand-pulled samples show its delta ~= 0).
 
 ## 4. D0 — vertical-orthogonal diagrams are banned as deliverables
 

@@ -117,4 +117,13 @@ def test_waypoints_endpoints_in_standard_anchor_set(tmp_path):
     assert _membership(lay, b, p1), f"b-end off the 16-anchor set: {p1}"
     assert cert["gates"]["anchors_standard"] is True
     assert cert["gates"]["anchors_smooth"] is True
-    assert cert["grade"] != "uncertified"
+    # 2026-11-24 grade ladder: this n<=10 scene sits outside the graded
+    # window (only best | uncertified there) and its hand path fails the
+    # DEMOTED column-snap form item, so best is out of reach -- the
+    # waypoint contract is verified by the FLOOR being clean, not by the
+    # grade token (the grade proxy predates the ladder).
+    _floor_keys = ("box_press_zero", "edge_box_clear_ge_16",
+                   "lines_no_coincidence", "anchors_standard")
+    assert all(cert["gates"][k] for k in _floor_keys), \
+        {k: cert["gates"][k] for k in _floor_keys}
+    assert cert["metrics"]["visual_crossings"] <= 2

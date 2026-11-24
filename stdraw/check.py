@@ -351,7 +351,7 @@ def auto_geometry_report(layout: dict) -> dict:
             if any(dist_point_rect(px, py, p["x"], p["y"], hw + PRESS_MARGIN,
                                    hh + PRESS_MARGIN) <= 0 for (px, py) in dense):
                 bad2.append((f"{e['a']}->{e['b']}", v))
-        for v in (e["a"], e["b"]):
+        for end_key, v in (("a", e["a"]), ("b", e["b"])):
             p = nodes[v]
             hw, hh = CW[v] / 2, CARD_H / 2
             # ref-scrubbed: standard anchors sit INSET 3px inside the border, so
@@ -359,9 +359,22 @@ def auto_geometry_report(layout: dict) -> dict:
             # the departure clears the 1px-inflated margin) are exempt -- same
             # accounting as Router._own_press / metrics own-box gate; the
             # check still catches positive-length traversal inside the box.
+            # anchor-plane caliber (jacky 2026-11-24, identical to metrics /
+            # Router._own_press): a sample inside the inflated own box only
+            # counts when it sits on the INNER side of that endpoint's
+            # departure plane -- a shallow-angle departure legitimately runs
+            # ALONG the face (outward side of the plane) and is exempt.
             q0, q1 = pts[0], pts[-1]
+            qi, qn = (pts[0], pts[1]) if end_key == "a" else \
+                     (pts[-1], pts[-2])
+            dep = (qn[0] - qi[0], qn[1] - qi[1])
+            dn = math.hypot(dep[0], dep[1])
+            if dn < 1e-9:
+                dep, dn = (1.0, 0.0), 1.0
             if any(dist_point_rect(px, py, p["x"], p["y"], hw + PRESS_MARGIN,
-                                   hh + PRESS_MARGIN) <= 0 for (px, py) in dense[1:-1]
+                                   hh + PRESS_MARGIN) <= 0
+                   and (px - qi[0]) * dep[0] + (py - qi[1]) * dep[1] <= 0.0
+                   for (px, py) in dense[1:-1]
                    if ((px - q0[0]) ** 2 + (py - q0[1]) ** 2) > 36.0 and
                    ((px - q1[0]) ** 2 + (py - q1[1]) ** 2) > 36.0):
                 bad2.append((f"{e['a']}->{e['b']}", v, "own"))
@@ -383,12 +396,19 @@ def auto_geometry_report(layout: dict) -> dict:
 
     # 4. Anchor smoothness: anchor on box border + departure direction vs
     #    border tangent angle >= 20 deg
+    #    zero-drift: measure at the DELIVERED anchor coordinate (the
+    #    certificate's input) when present -- the rounded route point can
+    #    sit ~0.04px off the anchor, which flips a 20.00 deg arrival to
+    #    19.999 and would disagree with the certificate on a sub-pixel
+    #    rounding artifact (measured limits-to-growth potential->rate).
     bad4 = []
     for pts, e in P:
-        for v, idx, nidx in ((e["a"], 0, 1), (e["b"], len(pts) - 1, len(pts) - 2)):
+        _anc = e.get("anchors") or {}
+        for end_key, v, idx, nidx in (("a", e["a"], 0, 1),
+                                      ("b", e["b"], len(pts) - 1, len(pts) - 2)):
             p = nodes[v]
             hw, hh = CW[v] / 2, CARD_H / 2
-            a0 = pts[idx]
+            a0 = _anc.get(end_key) or pts[idx]
             off_border = dist_point_rect(a0[0], a0[1], p["x"], p["y"], hw, hh) > 0.75
             dx, dy = pts[nidx][0] - a0[0], pts[nidx][1] - a0[1]
             n = (dx * dx + dy * dy) ** 0.5

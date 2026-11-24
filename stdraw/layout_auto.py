@@ -40,14 +40,11 @@ from .anchors import nearest_anchor as _nearest_anchor
 # corpus <= 1.62 (classic-cld snaps clean) -- the probe keeps snapping any
 # dense graph that passes the hard gates with zero regressions.
 ANCHOR_SNAP_DENSE_E_OVER_N = 1.6
-ANCHOR_SNAP_COINCIDE_BUDGET = 1    # W9: same trade for line-line coincidence --
-                                   # one new parallel pair is accepted when it
-                                   # buys anchor membership
-                                   # (lines_no_coincidence is a report gate,
-                                   # NOT in hard_ok_core; measured: startup-
-                                   # engine reverted on 0->1 coincidence and
-                                   # left all 38 endpoints off-anchor =
-                                   # guaranteed uncertified)
+ANCHOR_SNAP_COINCIDE_BUDGET = 0    # W9 trade RETIRED (jacky 2026-11-24 grade
+                                   # ladder: line coincidence sits in the
+                                   # J0/J1 floor -- trading it for anchor
+                                   # membership buys an uncertified grade;
+                                   # J1 is never compensated by J4)
 ANCHOR_SNAP_CROSS_BUDGET = 2       # W9 anchor-for-crossing trade: the snap
                                     # may add up to this many router-pair
                                     # crossings without the outer probe

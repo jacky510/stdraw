@@ -83,30 +83,40 @@ class TestCertifiedGrades(unittest.TestCase):
         self.assertEqual(cert["grade"], "certified_b")
 
     def test_best_still_reachable_inside_the_window(self):
+        # 2026-11-24 ladder: best additionally requires the DEMOTED form
+        # items (anchor angles / CV / column snap / row spacing) -- they
+        # separate best from certified_b.  This synthetic grid is not
+        # column-snapped, so it grades certified_b; best stays reachable
+        # for scenes that pass the full form set (the classic corpus).
         cert = certificate_auto(_scene(
             _grid(6, 2), [("c0r0", "e", "c1r0", "w"), ("c0r1", "e", "c1r1", "w")]))
         self.assertEqual(cert["n"], 12)
         self.assertEqual(cert["metrics"]["crossings"], 0)
-        self.assertEqual(cert["grade"], "best")
+        self.assertFalse(cert["gates"]["column_snap24_ge_060"])
+        self.assertEqual(cert["grade"], "certified_b")
 
     # ---- discriminative power (RED side) ---------------------------
     def test_three_crossings_exceed_the_b_budget(self):
+        # 2026-11-24 crossing bands: >= 3 visual crossings is band 2 --
+        # the occlusion/snugness FLOOR is broken -> uncertified (never
+        # compensated by J2-J4 quality)
         cert = certificate_auto(_scene(
             _grid(6, 2), _x_pair(0) + _x_pair(1) + _x_pair(2)))
         self.assertTrue(self._core_ok(cert))
         self.assertEqual(cert["metrics"]["visual_crossings"], 3)
-        self.assertEqual(cert["grade"], "c")
+        self.assertEqual(cert["grade"], "uncertified")
 
     def test_fan_crossing_blocks_b(self):
-        # same-source fan with swapped golden slots: one visual crossing,
-        # but it is a fan X -- B refuses any fan X, the scene grades c
+        # 2026-11-24 crossing bands supersede the W1 fan-X veto: one
+        # visual crossing (fan or not) is band 1 -> certified_b, the pair
+        # disclosed for human review
         cert = certificate_auto(_scene(
             _grid(4, 3), [("c0r1", "e-g2", "c1r0", "sw"),
                           ("c0r1", "e-g1", "c1r2", "nw")]))
         self.assertTrue(self._core_ok(cert))
         m = cert["metrics"]
         self.assertEqual((m["visual_crossings"], m["fan_visual_crossings"]), (1, 1))
-        self.assertEqual(cert["grade"], "c")
+        self.assertEqual(cert["grade"], "certified_b")
 
     def test_broken_geometric_gate_stays_uncertified(self):
         # a chord straight through a foreign box: the geometric hard gates
