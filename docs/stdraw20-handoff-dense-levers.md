@@ -283,3 +283,44 @@ skew = 骨架交叉下界（CP-SAT + 惰性 Kuratowski 精确解，互惠折叠/
 **Stage 3 第一卡定案**：**planarization 生成器**——上界计算过程给出的
 拓扑画法直接转 placement 初始解（测量工具变身生成器），再走原生路由+
 修复链+finalist 竞争。备选：cp-sat 多解池/FAS 变体、SA/LNS。
+
+## 9.4 ChatGPT 路线图评审（2026-11-25，两处必须修正 + 执行序 v3）
+
+**修正 1（Stage 1 结论过满）**：骨架变换的保交叉数等价性未证明（互惠对
+几何上画两条弧、被剪枝的边仍在原图），骨架下界定位为**诊断指标**而非
+原图数学下界。判决表修正表述：六图有 ≤1 的构造性拓扑上界（强证据）、
+burnout 区间 [2,6] 未定、七图均无已证明拓扑障碍、原图几何可达性待验证。
+判决表增补 reduction_validity / original_graph_gap 字段。
+
+**修正 2（M1 坐标转换断层）**：保相对拓扑序 ≠ 保平面嵌入；只输出节点
+坐标会让旧路由器重解全部边，丢掉插入顺序。采纳 **EmbeddingArtifact**
+（rotation_system / face_structure / skeleton+inserted 边 / 交叉点 /
+edge_corridors / generator_id / embedding_hash），两阶段分验（拓扑嵌入
+恢复 / 几何适配），M1 验收加误差链三指标：C_embedding → C_normalized
+→ C_delivered。
+
+**其余采纳**：M2 拆 M2-A（DeliveredGeometry 单一舍入函数供
+JSON/SVG/证书三消费方；测试半数舍入/负零/浮点格式化/极小曲率/ctrl 量化/
+尺寸量化/序列化重解析）+ M2-B（Crossing 带稳定 event_id，OVERLAP 单独
+建模不塞四类；性质测试六条）；缓存两级化（RouteCandidateCache +
+PairwiseCrossingCache）+ 版本键（metric/router/quantization/obstacle）+
+full_eval_equivalence 必须逐事件一致；M4 切片序插 DeliveredGeometry 为
+②（LayoutState 内部态 ≠ DeliveredGeometry 交付态分离）；修复链 Stage
+加 reads/writes 声明 + 保证四级（must_preserve 回滚 / should_improve 交
+最终协议 / may_change / requires_revalidation）；语料计数修正（22 非
+dense + 1 已认证 dense + 7 dense uncertified——我方"23 非 dense"实为
+"23 非靶图"含 tourism，标签改）；FAS 语义警告（反馈环是 CLD 核心语义，
+FAS 只做行分配工具、回边经外侧通道/弧线恢复）；偏好第一版 6-8 特征 +
+同生成器/跨生成器两类比较分开；三长期指标（Generator Diversity =
+生成器间最终节点序 Kendall tau 距离 / Final Evaluation Cost / Regression
+Cost）；证书四内部状态（VALID_CERTIFIED / VALID_UNCERTIFIED /
+INVALID_GEOMETRY / EVALUATION_INCONSISTENT——tourism 类归最后者）；
+时间估算 = 原型时间 ≠ 验收时间。
+
+**执行序 v3（最终）**：
+M2-A DeliveredGeometry（复现 tourism + 0.04px 事故为测试，验收=量化
+差异全可解释）→ M1-A Planarization 原型（EmbeddingArtifact 从第一天
+在；M1 最终候选评价直接用 M2-A 口径，不二次迁移）→ M2-B Crossing
+Registry → M3-A 增量缓存（先证等价）→ M3-B LNS（dense ≥3/8，非 dense
+不回归）→ M4 切片（逐字节回归）→ M5/M6 独立。
+"可以进入执行阶段。只做上述几项修订，不再开启新一轮大规模架构讨论。"
