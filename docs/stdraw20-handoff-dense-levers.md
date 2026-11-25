@@ -1,5 +1,23 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
 
+> **会话切换点（2026-11-25 深夜，交接给新会话）**
+> 最新提交：`4625b4c`（上游同步卡）← `70d594c` ← `9b128ba`/`ca6be69`（两份外部评审）
+> ← `742cdd6`（Stage 1 判决表）← `e0c6fd2`（dense 卡）← `ed65f4b`（分级卡）。
+> 工作树干净；两份外部评审已全部吸收；执行序 v3 定案（roadmap.md）。
+> **新会话第一动作（按序）**：
+> 1. `python -m pytest tests/ -q -k "not scalability" -p no:cacheprovider`
+>    （4625b4c 同步卡的全量回归尚未跑——loops 奇偶修正可能诚实漂移
+>    loop_kinds，漂移须验证为环修正所致才可重祝福）
+> 2. 重跑语料门比对：
+>    `python -I w0/tools/gate_rerun.py "C:/.../w0/dbg4/gate-rerun2"` 然后
+>    `python -I w0/tools/zero_perturbation_gate.py "C:/.../w0/dbg4/gate-rerun2"`
+>    （gate-rerun2 可能已有上次的部分产物，建议删目录重跑）
+> 3. 全绿后开工 M2-A DeliveredGeometry（roadmap §3 M2-A），随后 M1-A
+>    （移植上游 candidate_planar 构造链 + 生成器缺口探测启用规则，
+>    消融纪律内置——见 §9.5）
+> 已验证：恒等式 30/30、语义往返 112/112、新测试 14/14、零扰动门
+> 23/23（同步前基线）。全盘计划见 `docs/stdraw20-roadmap.md`（v3）。
+
 > 目的：任何会话（含新会话）接手 dense 12%→25% 缺口时，从这里开始。
 > 三杠杆优先级已由 jacky 授权自排（"三杠杆这件事不用再等我拍板"）；
 > 其余需要 jacky 拍板的事项照旧标出（见 §6）。
