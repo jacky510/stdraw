@@ -55,18 +55,25 @@ from .routing import seg_cross
 DECIMALS = 1   # delivered coordinate precision (0.1px), matches the assembly
 
 
-def q(v) -> float:
-    """THE coordinate quantizer: round(v, DECIMALS), -0.0 normalized away.
+def q(v):
+    """THE coordinate quantizer: round(v, DECIMALS), float -0.0 normalized
+    away, INT INPUTS STAY INT.
 
-    Half-way behavior is the float-floor fact of round(v, 1) (banker's
-    rounding over the binary representation, e.g. round(0.05, 1) == 0.1
-    but round(0.15, 1) == 0.1 only because 0.15 is stored as
-    0.1499999...; round(0.25, 1) == 0.2 exactly).  The point of the single
-    function is that these facts are decided HERE once, not re-derived at
-    each call site.
+    Byte-compat rule: the delivered file previously wrote the inline
+    ``round(px, 1)``, which preserves int-ness (a grid-snapped corner at
+    1152 serializes as "1152", not "1152.0" -- measured byte diff on 6/23
+    corpus graphs when the first q() draft forced float(v)).  Half-way
+    behavior is the float-floor fact of round(v, 1) (banker's rounding
+    over the binary representation, e.g. round(0.05, 1) == 0.1 but
+    round(0.15, 1) == 0.1 only because 0.15 is stored as 0.1499999...;
+    round(0.25, 1) == 0.2 exactly).  The point of the single function is
+    that these facts are decided HERE once, not re-derived at each call
+    site.
     """
-    r = round(float(v), DECIMALS)
-    return 0.0 if r == 0.0 else r          # -0.0 -> +0.0 (serialize as "0.0")
+    r = round(v, DECIMALS)
+    if r == 0 and isinstance(r, float):
+        r = 0.0            # float -0.0 -> +0.0 (serialize as "0.0"; int 0 stays int)
+    return r
 
 
 def qpt(p) -> Tuple[float, float]:

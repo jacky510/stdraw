@@ -28,6 +28,8 @@ from .anchors import ANCHOR_IDS, standard_anchors as _standard_anchors
 from .routing import (Router, CLEARANCE, SIDE_MARGIN, PAIR_SEP_W,
                       ANCHOR_MIN_DEG, border_point, ARC_PREF_MIN_CHORD)
 from .anchors import nearest_anchor as _nearest_anchor
+from .delivered import (count_crossing_pairs as _delivered_crossing_pairs,
+                        q as _dq)
 
 # ref-scrubbed finalize (approved 2026-11-09): edge/node density at or
 # above which anchor_snap's revert probe also counts unplaceable endpoints
@@ -3233,18 +3235,35 @@ def _assemble_v4(graph, nodes, edges, routes, pos, y, widths, card_h,
         kinds = sorted(_edge_loops.get((a, b), ()))
         loop_color = (_LOOP_COLORS[kinds[0]] if len(set(kinds)) == 1
                       else None)
+        # M2-A DeliveredGeometry: every delivered coordinate passes through
+        # the single quantizer q (round(v, 1), -0.0 normalized) -- no call
+        # site re-rolls its own rounding.  Byte-identical to the previous
+        # inline round(px, 1) on the measured corpus (negative zero never
+        # occurs: 0/30).
+        #
+        # NOTE (M2-A.2, owner sign-off pending): the delivered-anchor
+        # contract (anchors == delivered route endpoints) is NOT wired
+        # here yet.  Wiring it alone flipped examples/limits-to-growth
+        # uncertified: 4 endpoints whose RAW anchor angle sits at
+        # 20.0deg+epsilon (the exact edge class from the registered
+        # 0.04px incident, check.py gate-4 note) deliver 19.9x deg once
+        # measured at the quantized endpoint -- the router enforces the
+        # anchor gate on raw coordinates that are never delivered.  The
+        # contract must land together with the generator-side fix
+        # (router anchor acceptance measuring delivered coordinates);
+        # corpus razor census on the first 6 gate-rerun3 graphs: 0 hits.
+        _pts = [[_dq(px), _dq(py)] for px, py in info["points"]]
         e = {"a": a, "b": b, "polarity": getattr(graph.edges[i], "polarity", "+"),
              "loop_kinds": kinds,
              "loop_color": loop_color,
              "route": {"kind": info["kind"],
-                       "points": [[round(px, 1), round(py, 1)]
-                                  for px, py in info["points"]]},
+                       "points": _pts},
              "anchors": {"a": list(info["points"][0]), "b": list(info["points"][-1])},
-             "arrow": [round(info["points"][-1][0], 1), round(info["points"][-1][1], 1)],
+             "arrow": [_pts[-1][0], _pts[-1][1]],
              "route_cross_edges": int(info.get("cross_edges", 0))}  # diagnostic value from the evaluation period
         if info["kind"] == "arc":
             e["route"]["arc"] = True
-            e["route"]["ctrl"] = [round(c, 1) for c in info.get("ctrl", info["points"][len(info["points"]) // 2])]
+            e["route"]["ctrl"] = [_dq(c) for c in info.get("ctrl", info["points"][len(info["points"]) // 2])]
         if info["kind"] == "vg":
             # stash raw corner/arc parameters; the SVG path is generated after the dx shift (see finalize below)
             e["_vg"] = ([list(p) for p in info["vg_corners"]],
@@ -3343,11 +3362,11 @@ def _assemble_v4(graph, nodes, edges, routes, pos, y, widths, card_h,
                             center=[f["center"][0] + dx, f["center"][1] + dy])
                        for f in fillets]
             e["route"]["path_d"] = _route_svg_d(corners, fillets)
-            e["route"]["via"] = [[round(px, 1), round(py, 1)] for px, py in corners]
+            e["route"]["via"] = [[_dq(px), _dq(py)] for px, py in corners]
         wp = e.pop("_wp", None)
         if wp:
             # ref-scrubbed: user-anchored bends enter delivery (post-shift coordinates; rendering draws a polyline)
-            e["route"]["via"] = [[round(p[0] + dx, 1), round(p[1] + dy, 1)]
+            e["route"]["via"] = [[_dq(p[0] + dx), _dq(p[1] + dy)]
                                  for p in wp[1:-1]]
 
     if manual is not None:
@@ -3906,7 +3925,17 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
                 # candidate was chosen on is exact for crossings/press/
                 # clearance but only approximate for line hugging)
                 _rec["delivered"] = _info
-    router_pairs = router.final_crossing_pairs(routes)
+    # M2-A quantize-then-measure accounting boundary: the router-theory
+    # crossing count is taken on DELIVERED-precision coordinates, so the
+    # stored router_cross_pairs and the certificate's delivered-geometry
+    # recount agree by construction (registered incident: ring-construct
+    # tourism -- a float-only crossing vanished under delivery rounding
+    # and the honest dual-caliber reconciliation refused the certificate).
+    # Search-time float counts stay float; only this boundary quantizes.
+    router_pairs = _delivered_crossing_pairs(
+        [(edges[_i][0], edges[_i][1],
+          [(_dq(px), _dq(py)) for px, py in routes[_i]["points"]])
+         for _i in sorted(routes)])
     # dense-frontier hotspot reroute (2026-11-24): certificate-caliber
     # single-edge elimination on the final canvas.  AUTO layered path
     # only, and NEVER on frozen edges -- the manual path's user routes

@@ -63,6 +63,20 @@ def test_q_negative_zero_normalized():
     assert "-" not in json.dumps(q(-0.04))
 
 
+def test_q_preserves_int_inputs():
+    """Byte-compat with the previous inline round(px, 1): an int input
+    stays int (grid-snapped vg corners serialize as "1152", never
+    "1152.0" -- measured as a 6/23 corpus layout byte diff when the first
+    q() draft forced float(v))."""
+    assert isinstance(q(1152), int)
+    assert json.dumps(q(1152)) == "1152"
+    assert json.dumps(q(0)) == "0"
+    assert isinstance(q(0), int)
+    # floats stay floats
+    assert isinstance(q(1152.0), float)
+    assert json.dumps(q(1152.0)) == "1152.0"
+
+
 def test_q_float_formatting_round_trip():
     """Delivered values serialize stably: repr -> parse -> same value, no
     long float tails, no scientific notation at corpus magnitudes."""
