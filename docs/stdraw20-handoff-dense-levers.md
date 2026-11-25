@@ -55,22 +55,31 @@ layering/positions (_solve_positions / _detect_mode)
 
 ## 4. 三杠杆成本收益排序（自授权，jacky 可随时改序）
 
-### Rank 1：加宽 polish 帽（L2）← 先做这个
+### ~~Rank 1：加宽 polish 帽（L2）~~ → **实测 wash，已回滚（2026-11-25）**
 
-- **做什么**：`POLISH_PAIRS_CAP` 8 → 16，仅对 gate_ok（压框/净距干净）的
-  图放宽；gate 破且 defects>4 的既有放弃逻辑不动。新入围图：platform
-  (13)、burnout (9)（credit 8 恰在旧帽边界）。
-- **收益理由**：polish 的目标序是 (gate, fan, visual)——fan 降权第一。
-  platform 的缺陷一半是 fan（5 个），fan X 对行内节点位置敏感（buyers 一动
-  全簇 fan 几何重排）。defects>8 的图从未被 polish 摸过——不是证明无效，
-  是从未测量（"绝望帽"更像成本帽）。
-- **成本**：每次试验 = 一次 dense route_all（30-240s）；预算 24 试验 =
-  单图最多 +12-96 分钟。**必须先在 3 张图上实测耗时再全语料**；超
-  1800s 就把预算按层缩（dense 12 试验）。
-- **风险**：语料墙钟膨胀；polish 找到的位移可能被热点卡重复改善（顺序：
-  polish 在路由前、热点在最后，二者见到的画布不同，不算重复）。
+三图实测（帽 8→16，platform/burnout 首次进 polish）：
 
-### Rank 2：placement 搜索宽度（L3）
+| 图 | L2 前最终画布 | L2 后最终画布 | polish 自己阶段的账 |
+|---|---|---|---|
+| platform | vis 4 + fan 2 = 6 | vis 6 + fan 2 = **8（恶化）** | 9→4（自报大幅改善） |
+| burnout | 7 | 6（改善 1） | 15→6 |
+| credit | 3+1 | 3+1（持平） | 未触发 |
+
+**根因**：polish 的改善是它**自己阶段画布**上的账——它把 placement 挪进另一个
+盆地，下游（修复链+热点）在新盆地只恢复到 8，而原管线在原盆地最终到 6。
+**阶段画布的改善不可迁移到最终画布**。帽已回滚 8（platform 复验 4/2），
+常量注释里保留了实测数据。
+
+### Rank 1'（原 L3 精化）：polished placement 作为 finalist
+
+L2 的实测把 L3 的设计精化了：polish 的采纳不该是无条件的，而应是**对比制**——
+polish 触发时，把 polished placement 作为额外 finalist 与原 placement 各自走完
+管线、按最终 visual 缺陷数对比择优。这样 burnout 的 −1 能拿到，platform 的 +2
+会被对比否决。实现面：finalist 枚举处（`_finalists`，layered/challenger ×
+arc/noarc 的现有机制）加 "polished" 维度（仅 polish 真有改善时生成该候选），
+成本 = polish 触发图多一轮 finalist 管线。这是当前推荐的下一步。
+
+### Rank 3：组合热点（L1）
 
 - **做什么**：finalist 组合从 4 个（layered/challenger × arc/noarc）加宽
   （行序变体 / 列序变体 / 旋转起点），visual 缺陷评分择优。

@@ -532,7 +532,18 @@ POLISH_PAIRS_CAP = 8             # despair cap: skip crossing polish when the
                                  # initial VISUAL (fan-inclusive) defect count
                                  # exceeds this -- those graphs cannot reach
                                  # the <=2 budget this pass, and polish is the
-                                 # most expensive stage on dense graphs
+                                 # most expensive stage on dense graphs.
+                                 # MEASURED 2026-11-25 (lever L2): widening to
+                                 # 16 was a WASH -- platform regressed
+                                 # (final 6 -> 8) while its stage canvas
+                                 # "improved" 9 -> 4: the polish stage-canvas
+                                 # count does not transfer to the final
+                                 # canvas, the moved placement lands in a
+                                 # different downstream basin.  Adoption must
+                                 # be finalist-comparison-based (lever L3:
+                                 # polished placement as a finalist), not
+                                 # unconditional.  Burnout -1 / credit 0 did
+                                 # not justify platform +2.
 POLISH_FAN_NEAR_MISS = 64        # budget for near-miss graphs (defects <= 3):
                                  # one fan X from certified_b deserves a
                                  # wider search
