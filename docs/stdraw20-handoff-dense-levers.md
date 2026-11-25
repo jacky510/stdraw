@@ -161,3 +161,32 @@ C = 帽 16。
 neato / circo 作为新 finalist 候选（`w0/gv-eval` 有历史实验痕迹；
 portfolio 接线已存在，finalist 按 visual 缺陷元组择优；对已认证图
 零扰动需确认 portfolio 的触发门）。这是布局生成器卡，规模大于 polish 系。
+
+## 9. 外部评审记录（2026-11-25 起）
+
+### 9.1 ChatGPT 评审（已读，第一遍研判）
+
+核心论点：瓶颈已从路由算法转移到**布局解空间表达能力 + 搜索与最终评价
+的脱节**；建议从"布局规则工程"转向"受约束的组合优化系统"（保留确定性/
+证书/手工回放/构造引擎）。
+
+我方研判：**总体认同，五点强共识**——
+1. Phase 1 先测交叉下界（拓扑/几何/stdraw 可实现三层区分；crossing
+   lemma 在 E/N 1.6-2.1 不适用）——校准 dense 25% 目标可达性，便宜且
+   决定性
+2. "任何代理指标都没有最终交付权限"写成架构契约（L0 筛选/L1 预评估/
+   L2 最终证书三层，权限边界表）
+3. cycle-first 生成器（环是 CLD 视觉组织基本单元）——与 ring-construct
+   的关系是扩展不是新建
+4. certificate-first 的重构切片序 + 三个停止叠加门控的触发条件
+5. preference_lab 独立研究卡（Bradley-Terry 起步、留一图验证、偏好模型
+   只是合格候选间的排序器不是裁判）
+
+需适配：planarization 的难点在几何恢复（16 锚点/扇槽/框尺寸体系）；
+basin_stability 贵（做诊断不做热路径）；dense m=26-33 非 32-42；
+ring-construct 已存在（cycle-first 是扩展）。
+
+他的验收标准草案："至少一张 dense 图 uncertified → certified_b，且 23
+张非 dense 全部保持原认证与字节锚"——与我方纪律一致，采纳。
+
+待 Claude Code 评审到达后做三方合并路线裁决。
