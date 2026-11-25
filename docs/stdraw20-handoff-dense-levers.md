@@ -191,7 +191,7 @@ ring-construct 已存在（cycle-first 是扩展）。
 
 待 Claude Code 评审到达后做三方合并路线裁决。
 
-## 9.2 Claude Code 评审 + 三方合并裁决（2026-11-25，最终路线）
+## 9.2 Claude Code 评审 + 两方合并裁决（2026-11-25，最终路线；输入 = ChatGPT 评审 §9.1 + Claude Code 评审 + 我方实测）
 
 ### Claude Code 评审的独特贡献（采纳）
 
