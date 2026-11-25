@@ -190,3 +190,66 @@ ring-construct 已存在（cycle-first 是扩展）。
 张非 dense 全部保持原认证与字节锚"——与我方纪律一致，采纳。
 
 待 Claude Code 评审到达后做三方合并路线裁决。
+
+## 9.2 Claude Code 评审 + 三方合并裁决（2026-11-25，最终路线）
+
+### Claude Code 评审的独特贡献（采纳）
+
+1. **统计现实**：dense 2/8 的置信区间 3%-65%，不要对 8 张图过拟合；
+   造合成 dense 留出集（E/N 1.6-2.1、环主导、已知平面性）
+2. **交叉下界的正确算法**：欧拉界在此密度为负不可用；**偏斜度 skew
+   ≤ cr**（最大平面子图用 CP-SAT + 惰性 Kuratowski 割精确求解，
+   m≤40 数十次迭代收敛）；预处理链（互惠折叠/度1剪枝/度2串联消减/
+   双连通分量分治）；**vis − 骨架交叉 = 路由层可压缩部分**（漂亮的
+   分解）；判读规则：skew≥3 → 该图 floor≤2 口径下不可认证，剔除出
+   可达目标；planarization 上界 ≤2 → 解存在，缺的是生成器
+3. **生成器性价比重排**（neato 降级——力导向不优化交叉）：
+   ① 直接优化交叉的 SA/禁忌/LNS（n≤20 交叉计数 O(m²)≈1600 次测试，
+   每秒数万次评估；**J1>J2 词典序授权自由形态生成器为消交叉破坏
+   行列排布**——我们自己的模型给的自由）② planarization
+   （OGDF/ogdf-python）③ cp-sat 多解池 + **反馈弧集 FAS 变体**
+   （选哪些边当回边 = 环主导图交叉的最大杠杆 = layered 词汇表最便宜
+   的扩充 = cycle-first 的实现形态）④ 圆形布局+弦交叉最小化
+4. **repair-in-the-loop（Lamarckian/memetic）**：搜索目标 = 快速修复链
+   后的交叉数，不是修复前的——这就是 polish 9→4/最终 6→8 事故的
+   根因解
+5. **增量路由缓存**：缓存键 = (边, 端点位置, 邻域障碍哈希)；局部移动
+   只失效 5-10/40 条边，真评估降一个数量级——先降本再造更好的代理
+6. **quantize-then-measure**：DeliveredGeometry（交付精度舍入后的几何），
+   一切接受/拒绝决策只测它——直接消灭 0.04px 舍入事故类
+7. **单一交叉清单 + 分类枚举**：crossings(geom) -> list[Crossing]，
+   类型标签 PROPER / SHARED_ENDPOINT_FAN / SHARED_ENDPOINT_TOUCH /
+   TANGENT；三个口径面 = 同一清单上的过滤器（理论 = 去掉
+   SHARED_ENDPOINT_*；visual = 保留 PROPER+FAN；自检 = 自有规则）
+   → "理论 + fan = visual" 成为恒等式，对账退化为断言——解决 §7.5
+   三口径维护成本
+8. **架构切片序**（strangler，逐片字节不变）：LayoutState 数据类 →
+   统一 evaluate(state)->Metrics（三视图合一）→ PlacementGenerator
+   接口（新生成器的前置）→ 修复链 Stage 化（floor 不恶化不变量）→
+   portfolio 编排最后
+9. **证书 UX**：先展示实测数字再给等级，等级用陈述事实命名（"0 交叉"
+   / "≤2 交叉已披露"）；等级永不卡交付；tourism 类双口径拒发是引擎
+   内部不一致，应独立状态而非用户可见 uncertified
+
+### 两份评审的分歧裁决
+
+| 分歧点 | ChatGPT | Claude Code | 裁决 |
+|---|---|---|---|
+| neato 优先级 | 并行实验 | 降级（力导向不优化交叉） | **采 Claude**：neato/circo 低优先 |
+| cycle-first 形态 | 独立生成器 | FAS 变体（回边选择为搜索变量） | **合并**：FAS 变体是 cycle-first 最便宜的实现形态，先进 cp-sat 多解池 |
+| 全局消除机制 | CP-SAT 反馈外循环 | SA/LNS repair-in-the-loop | **合并**：增量缓存先行，LNS 邻域按 C 附录设计，接受准则 = 截断链后交叉 |
+| 重构紧迫度 | 接近触发 | 拐点已到 | **采 Claude**：拐点已到，但 strangler 逐片，证书面最先 |
+
+### 合并后的路线（四阶段）
+
+**Stage 1（先做，1-2 天，纯测量零引擎改动）**：七张 dense 的 skew 下界
++ planarization 上界 + vis−骨架拆分 → 判决表（哪些图可达、哪些剔除、
+缺口是生成器还是拓扑）
+**Stage 2（零风险基建）**：quantize-then-measure（证书面先行）+ 单一
+crossings 清单三视图 + Kendall τ 埋点
+**Stage 3（placement 杠杆，依 Stage 1 判决）**：重构切片 1-3 → SA/LNS
+生成器 + cp-sat 多解池/FAS 变体，靶图 climate/credit/platform
+**Stage 4**：合成 dense 留出集 + preference_lab + 证书 UX 分层披露
+
+验收标准（两份评审一致，采纳）：至少一张 dense uncertified → certified_b，
+23 张非 dense 全部保持原认证与字节锚。
