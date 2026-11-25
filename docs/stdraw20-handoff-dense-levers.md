@@ -17,6 +17,14 @@
 >    消融纪律内置——见 §9.5）
 > 已验证：恒等式 30/30、语义往返 112/112、新测试 14/14、零扰动门
 > 23/23（同步前基线）。全盘计划见 `docs/stdraw20-roadmap.md`（v3）。
+>
+> **补充诊断（同步后门跑 21 MISSING 的真相）**：不是同步回归——
+> gate-rerun2 的重跑链死在 beer-supply-chain（第 2 图，已知 >900s 慢图）
+> 的 1800s 超时上（CPU 争抢下被打穿），runner 无 per-graph 异常处理 →
+> 第 3 图起从未运行 → 21 MISSING 是测量装置伪影。进程内复现：beer 的
+> layout 正常推进（anchor_snap 多轮 → polish）。gate_rerun.py 已修
+> （per-graph try/except + flush，超时图跳过并标注单图重跑）。新会话
+> 动作 2 的正确姿势不变（重跑 + 比对），beer 单图超时则单独补跑。
 
 > 目的：任何会话（含新会话）接手 dense 12%→25% 缺口时，从这里开始。
 > 三杠杆优先级已由 jacky 授权自排（"三杠杆这件事不用再等我拍板"）；
