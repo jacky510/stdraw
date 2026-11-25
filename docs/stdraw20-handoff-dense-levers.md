@@ -324,3 +324,40 @@ M2-A DeliveredGeometry（复现 tourism + 0.04px 事故为测试，验收=量化
 Registry → M3-A 增量缓存（先证等价）→ M3-B LNS（dense ≥3/8，非 dense
 不回归）→ M4 切片（逐字节回归）→ M5/M6 独立。
 "可以进入执行阶段。只做上述几项修订，不再开启新一轮大规模架构讨论。"
+
+## 9.5 上游 stdraw 0.9.0 盘点与吸收计划（2026-11-25）
+
+上游（C:/Users/jacky/Projects/stdraw，v0.9.0，fork 后独立演进）已实现：
+**候选池管线**（candidate_contract/orchestrator/sources/selection/rank：
+零评分权来源、预注册预算 MAX_TOTAL=12/每源 2、失败路径全定义、
+v0.8.2 incumbent 兜底）、**planarization 候选源 M1-B**（删边集枚举
+|D|≤2 主环保护 → 嵌入×外面枚举（Even-Tarjan st 编号 + 可视性表示）→
+面约束画法（2px 整数网格）→ 双变体插回（A 交叉字典序 / B 环加权
+J_cross）；v2 消融修正：构造卡高必须取评估口径 ctx——v1 全候选死于
+gap 门的教训）、**降级契约 L0/L1/L2 草案**（witness 标记交叉 +
+crossed-certified 等级）、**loop-reading 层**（环标签/环侧弧默认/@delay
++ 两硬门）、**lens-chain 模式**、**路由提速包**（精确下界剪枝 + 互惠
+间距 memo + bbox 预检；byte-identical；golden 均值 1.63→0.99s）、
+**golden archetype set**（8 原型 + CI phase M + 漂移登记）、
+**aesthetic_score v1/v3**（AUC 筛选 + 正则 logistic + 人工下界，
+M5 邻接）、**DSL/loops 修复**、打包修复。
+
+**同类 bug 核查**（fork 继承，需同步）：DSL 三连（引号注释/转义/
+自环重复边拒绝）+ loops 方向（2 项）——stdraw20 均在；routing 提速
+包仅有局部版。
+
+**对我方路线的影响**：
+1. **M1-A 提速**：candidate_planar 构造链直接移植（含 planar.py 机械
+   一并引入）；消融纪律照搬（删源对照 + 归因分记）
+2. **启用规则适配**：上游=非平面核心；我方=生成器缺口探测（交付 vis >
+   骨架上界）——我方 4/7 骨架平面，上游规则不会触发它们
+3. **口径教训内置**：构造卡高 = 评估口径（ctx 参数化，v2 MAJOR-1）
+4. **M4 片④参考实现**：orchestrator 权力边界/预算/失败路径/兜底模式
+5. **M5 邻接资产**：aesthetic_score v3 与 preference_lab 同构，合并期
+   是资产
+6. **延后**：loop-reading 层 + lens-chain（产品特性，交付字节面大，
+   研究基线会失效）→ 产品合并期
+
+**分叉策略建议**：维持双分支 + 选择性吸收（0.8.1 同步先例）；不 rebase
+（研究分支的分级/手工契约与上游候选池合并面太大，研究稳定后再定产品
+合并点）。
