@@ -135,3 +135,29 @@ python -m stdraw layout <cld> --outdir <out> --skip-3d
 python -I w0/tools/dense_xdiag.py     # 8 图逐对交叉分类
 python -I w0/tools/hotspot_probe.py   # worst-edge 候选可行性
 ```
+
+## 8. polish 盆地家族天花板实验（2026-11-25，判定：全灭）
+
+全管线 A/B/C（七张 dense uncertified，最终证书对比）：
+A = 帽 8（交付态）、B = polish+退火完全关闭（sitecustomize 补丁）、
+C = 帽 16。
+
+| 图 | A | B | C |
+|---|---|---|---|
+| water-energy-food | vis 11 f 2 | 同 | 同 |
+| burnout-quality | vis 7 f 0 | 同 | 同 |
+| platform-ecosystem | vis 4 f 2 | 同 | 同 |
+| world-mini | vis 7 f 0 | 同 | 同 |
+| emergency-dept | vis 5 f 0 | 同 | 同 |
+| credit-cycle | vis 3 f 1 | 同 | 同 |
+| climate-policy | **vis 3** f 0 | vis **5** f 0 | vis 3 f 0 |
+
+**判定**：六张图三臂逐字节一致；climate-policy 反向证明 polish 有值
+（无它 5、有它 3，帽 8 已覆盖）。**没有任何臂翻到 ≤2**——polish 系杠杆
+（L2 帽宽 / L3' 对比采纳 / L1 组合热点）对 dense 认证目标的天花板 = 0。
+
+**结论**：dense 残余不在现有布局的搜索深度，在**布局生成器从不产出
+≤2 交叉的排列**。下一张卡 = portfolio 生成器多样性：graphviz 家族的
+neato / circo 作为新 finalist 候选（`w0/gv-eval` 有历史实验痕迹；
+portfolio 接线已存在，finalist 按 visual 缺陷元组择优；对已认证图
+零扰动需确认 portfolio 的触发门）。这是布局生成器卡，规模大于 polish 系。
