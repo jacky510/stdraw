@@ -2368,6 +2368,30 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                     edges, getattr(graph, "loops", [])) \
                     if _layered_c is not None else {}
                 _eval_needed = _chal_won_cheap or bool(_las_layered)
+                # M1-A generator-gap arm (lazy, part 1): when the layered
+                # incumbent's CHEAP real-geometry score already breaches
+                # the crossing band (router pairs > CERTIFIED_B_MAX_VISUAL)
+                # on a DENSE-profile graph, the placement vocabulary itself
+                # is the suspect -- force the full-pipeline finalist
+                # evaluation so the delivered canvas can decide.  The
+                # dense profile (E/N >= 1.6, the corpus dense definition)
+                # is part of the arm: measured on the W2 corpus, typical
+                # graphs rescued by joint_reroute (groundwater E/N 1.38,
+                # product-adoption 1.46, urban-growth 1.50) armed on the
+                # cheap signal alone and adopted a planarized candidate
+                # whose delivered canvas broke anchors_standard /
+                # pitch_uniform / column_snap24 -- a non-dense regression.
+                # Certified-bound incumbents (cheap pairs <= 2) always
+                # keep the exact historical path.  The cheap pairs value
+                # is ALREADY computed by the portfolio quick-score above
+                # -- no extra route_all is paid here.
+                _dense_profile = bool(nodes) and \
+                    len(edges) / len(nodes) >= 1.6
+                _lay_quick_pairs = next((_s[2] for _s, _n, _c in _scored
+                                         if _n == "layered-cpsat"), None)
+                if (_dense_profile and _lay_quick_pairs is not None
+                        and _lay_quick_pairs > 2):
+                    _eval_needed = True
 
                 def _delivered_defects(_pos, _y, _rows, _arc_mode="arc"):
                     # CACHE HYGIENE: the evaluator runs mid-process after
@@ -2467,6 +2491,40 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                             _finalists.append((_d, _label, _cand, _mode))
                         except Exception:
                             continue
+                    # M1-A generator-gap arm (lazy, part 2 -- the honest
+                    # signal is DELIVERED, not cheap: the §7.2 lesson that
+                    # cheap scores are not comparable across families).
+                    # When the layered family's best delivered outcome
+                    # cannot certify (visual crossings > the band-2
+                    # ceiling), the planarization generator joins the
+                    # comparison.  Adoption stays strict-improvement via
+                    # the shared defect-tuple sort below -- a worse
+                    # planarized canvas (measured: water-energy +2,
+                    # credit +4, emergency +1 on the quick probe) loses
+                    # and costs nothing but its own pipeline.
+                    _lay_vis = min((_f[0][3] for _f in _finalists
+                                    if _f[1].startswith("layered")),
+                                   default=99)
+                    if _dense_profile and _finalists and _lay_vis > 2:
+                        try:
+                            from .planarized import run_planarized
+                            _pc = run_planarized(graph, widths, card_h,
+                                                 cfg, relax_protected=True)
+                        except Exception:
+                            _pc = []
+                        for _pi, _pcand in enumerate(_pc[:2]):
+                            _pc2 = dict(_pcand,
+                                        name="planarized:%d" % _pi)
+                            for _pmode in ("arc", "off"):
+                                try:
+                                    _pd, _ = _delivered_defects(
+                                        _pc2["pos"], _pc2["y"],
+                                        _pc2["rows"], _pmode)
+                                    _finalists.append(
+                                        (_pd, "planar%d-%s" % (_pi, _pmode),
+                                         _pc2, _pmode))
+                                except Exception:
+                                    continue
                 # adoption = the comparison's decision; ties keep
                 # layered-arc (byte-stable for currently-winning layered
                 # graphs).  layered-noarc is only reachable when it is
