@@ -1,5 +1,61 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
 
+> **会话切换点（2026-11-26 凌晨，M2-A.1 + M1-A 验收完成，交接下一会话）**
+> 最新提交：`fe6e5b7`（M1-A planarization 惰性 finalist + dense-profile 门）
+> ← `e527ada`（M2-A.1 DeliveredGeometry 接线，字节中性 23×3=0 差）
+> ← `0092006`（M2-A 模块 + M1-A planar.py/planarized.py 移植，纯新增）
+> ← `61df9a3`（上会话补充诊断）← `4625b4c`（上游同步卡）。
+> 工作树干净。
+>
+> **本夜成果（执行序 v3 的 M2-A + M1-A 主体）**：
+> 1. 同步卡 4625b4c 重祝福：258 全绿 + 零扰动门 23/23 + audit 漂移 13/30 图
+>    全部验证为环修正（折叠双计负边，仅 lint 字段，零回流）+ 证书/对账
+>    0/23 差异。产物：`w0/dbg4/gate-rerun2-syncbless`（=新字节锚基线）
+> 2. M2-A.1 落地：单一舍入函数 q（保型：int 进 int 出——首稿 float 强转
+>    曾把 1152 写成 1152.0，6/23 图字节差，已修+测试钉死）+ 对账边界
+>    quantize-then-measure（router_cross_pairs 交付精度重算，23/23 中性）
+> 3. M1-A 落地：planarization 生成器 = 惰性 finalist（双门武装：
+>    dense-profile E/N≥1.6 + layered cheap pairs>2 强制 finalist +
+>    layered 交付 vis>2 才进 planar 源；采纳仍走共享缺陷元组严格改善）。
+>    **W2 终验收（w0/dbg4/w2-m1a-final）**：world-mini uncertified(vis 7)
+>    → **certified_b(vis 0)**（planarized:0，D=∅ 主线，EmbeddingArtifact
+>    落交付 meta）；dense 1/8 → **2/8 = 25% 北极星达标**；总认证
+>    22/30 → 23/30；**非 dense 23×3 文件 0 字节差**；platform vis 4→3
+>    （采纳 planarized，仍 uncertified）。279 tests 全绿。
+>    诚实缺口：合成双语料留出集 + 误差链三指标仪表未做（M1-A 验收
+>    两个子项 outstanding）。
+>
+> **待 jacky 拍板（两张签核卡，证据均在源码注释+本文件 §10/§11）**：
+> - **M2-A.2 交付锚点契约**：单独接线会让 examples/limits-to-growth
+>   拒证——4 端点原始锚角 20.0°+ε（正是 0.04px 事故原始边类），交付
+>   量化后诚实 19.9x°。根因 = 路由器在永不被交付的坐标上做锚角门。
+>   修法 = 锚点契约 + 路由器侧交付精度锚角验收一起落。语料剃刀普查
+>   前 6 图 0 命中。
+> - **M1-A.2 repair-in-the-loop finalist 测量**：finalist 评估器跑
+>   polish+anneal 无修复链，planarized 画布依赖修复链（dense
+>   anchor_snap）实现平面性——climate-policy 探针 quick x0 但 finalist
+>   元组 (0,0,0,9,2) 落败。与 M2-A.2 同根（三层评价契约 §2），随 M3-B
+>   机制落地。
+>
+> **事件记录**：上会话（11-23 启动）未退场，与本会话竞态重跑同一
+> 验证（20:58 重启 gate rerun + sync-diag 诊断 + 提交 61df9a3）。
+> 经 jacky 授权（睡前的"按你推荐做"）清理了其进程并保护产物。
+> 若上会话仍活着，**先确认没有并发的 stdraw20 python 进程再跑任何
+> 语料验证**（gate 子进程按图 spawn 导入磁盘代码，中途改引擎 =
+> 混合代码产物）。
+>
+> **下一会话第一动作（按序）**：
+> 1. 读本文件 §10（M2-A.2 签核卡）+ §11（M1-A.2 签核卡），两项均需
+>    jacky 过目后落地
+> 2. 全量回归确认 279 绿（工作树应干净，HEAD=fe6e5b7）
+> 3. M2-B Crossing Registry（roadmap §3 M2-B）——前置核对已 30/30
+> 4. 合成双语料留出集（M1-A 验收 outstanding 项）
+>
+> 上一轮切换点内容见下方"2026-11-25 深夜段"存档（其第一动作清单
+> 本夜已全部完成）。
+
+<!-- 以下为 2026-11-25 深夜段（本夜已完成的清单，保留存档） -->
+
 > **会话切换点（2026-11-25 深夜，交接给新会话）**
 > 最新提交：`4625b4c`（上游同步卡）← `70d594c` ← `9b128ba`/`ca6be69`（两份外部评审）
 > ← `742cdd6`（Stage 1 判决表）← `e0c6fd2`（dense 卡）← `ed65f4b`（分级卡）。
@@ -387,3 +443,89 @@ M5 邻接）、**DSL/loops 修复**、打包修复。
 **分叉策略建议**：维持双分支 + 选择性吸收（0.8.1 同步先例）；不 rebase
 （研究分支的分级/手工契约与上游候选池合并面太大，研究稳定后再定产品
 合并点）。
+
+## 10. M2-A.2 签核卡：交付锚点契约 + 路由器交付精度锚角门（待 jacky）
+
+**状态**：契约已实现（stdraw/delivered.py + 测试 14/14 绿），引擎接线已
+写好并回退——单独接线会产生一个真实等级回归，需与生成侧修复绑定落地。
+
+**证据（全部可复现）**：
+1. 接线实验（layout_auto 装配处 anchors = 交付端点）：冒烟图
+   customer-service-erosion 完美——layout.json 唯一差异面 = anchors
+   字段（634.62 → 634.6 类），证书逐字节一致，等级保持 certified_b。
+   **30/30 基线图都存在 anchors ≠ points 端点的分歧**（实测最大
+   0.05px，如 628.0360000000001 vs 628.0）——这是普遍内部不一致，
+   不是怪例。
+2. 金丝雀：examples/limits-to-growth 拒证。4 个端点
+   （potential->rate / adopters->potential，**正是 0.04px 事故的原始
+   边类**，check.py 门 4 注释里记着）原始锚角 ≥20.0° 仅 ±0.05px 余量，
+   交付量化后 19.9x° → 诚实违例 → 桥接测试 3 个红
+   （test_delivery_contract ×2 + test_auto_viewbox）。
+3. 根因：路由器锚点门（惩罚 + 硬门散布在 routing.py 803/1050/1165/
+   1700/2264/2390）全部在**原始坐标**上测量，交付舍入对短弦出发角的
+   扰动可达 ±0.3°。路由器构造出"交付即违例"的锚点，测量侧如实报告——
+   这是三层评价契约（roadmap §2）的正确行为，缺陷在生成侧。
+4. 语料剃刀普查：gate-rerun3（锚点契约态）前 6 图证书 anchor_violations
+   全 0——语料非 dense 侧大概率无剃刀边（普查未跑完即裁决回退，
+   M2-A.2 落地时须跑完整 23 图普查）。
+
+**修法选项（jacky 选）**：
+- A（推荐）：路由器最终路线验收加交付精度锚角硬门——`_cert_angle_ok`
+  已存在（routing.py:2366，注释明说 "the delivered gate is the
+  certificate's"），改其测量为量化坐标 + 从诊断日志升格为最终候选
+  验收过滤器。风险：全部语料重验证（锚点重选的漂移面）。
+- B：路由器全部门判定点逐个量化（6 处），侵入大、漂移面不可控，不推荐。
+- C：维持现状（原始锚点双真相），仅把契约写进文档——放弃 M2-A 的
+  "一个几何"目标，不推荐。
+
+**落地清单**：q 化 anchors（layout_auto 装配，注释里已留位）+
+选项 A + 全量 pytest + 语料普查 + 零扰动门。预计一个标准卡日。
+
+## 11. M1-A.2 签核卡：planarized finalist 的 repair-in-the-loop 测量（待 jacky）
+
+**状态**：M1-A 已按最小切口交付（world-mini 翻认证 + dense 25% 达标 +
+非 dense 零漂移），但 finalist 评估器的口径缺口限制了额外收益。
+
+**证据（climate-policy，w2-m1a-final 证书 mode trace 原文）**：
+```
+full-pipeline finalists: ... | chal-arc=(0,0,0,3,0) [胜，交付 vis 3]
+layered-arc=(0,0,0,5,0) planar0-arc=(0,0,0,9,2) [败]
+```
+而可行性探针同候选 quick-score = (p0,c0,**x0**)（route_all + 修复链 +
+gate_repair）。**机制**：可见性布局的干净画布依赖修复链（dense 图 66
+端点 anchor_snap 把端点吸附到标准锚位）；finalist 评估器
+（_delivered_defects）只跑 polish+anneal 不跑修复链 → planarized 在
+评估画布上裸露 9 交叉。世界-mini 是运气好（其 route_all 画布本身就
+近干净），platform 采纳后交付 vis 3 = 3（无增益）。
+
+**同根性**：与 M2-A.2 完全同构——"决策画布 ≠ 交付画布"。roadmap §2
+三层评价契约 + §9.4 ChatGPT 修正 2（M1 候选评价直接用 DeliveredGeometry
+口径）+ M3-B repair-in-the-loop 的汇总入口。
+
+**修法**：planarized 家族的 finalist 测量 = 完整主路径
+（route_all + 修复链 + gate_repair + polish + anneal + joint_reroute
++ 热点）后重测——即 M3-B 的"搜索目标 = 快速修复链后的交叉数"。
+注意 joint_reroute/热点在 champion 产生前不跑（现有 finalist 架构），
+最小修 = 评估器对 planar 家族追加修复链 + gate_repair 段（flag 参数，
+不影响 layered/challenger 既有字节）。预期：climate-policy 翻认证
+（planarized x0 vs 现役 3）；water-energy/credit/emergency 可能仍是
+负收益（探针 13/6/6），由严格改善采纳兜底。
+**风险**：评估器口径变化 → planarized 家族采纳面扩大 → 每个采纳图
+需交付级复核；不改 layered/challenger 路径 → 非 dense 零影响保持。
+
+## 12. 夜间会话执行档案（2026-11-26 凌晨，存档）
+
+- 第一动作清单按序执行完毕：258 全绿（28m43s）→ 语料门 23/23 PASS
+  （gate-rerun2-syncbless 为重祝福产物，gate-rerun2 旧目录曾被污染
+  重建）→ ②b audit 漂移验证（w0/tools/audit_old_vs_new.py，折叠模拟
+  复现旧 neg 数，13/30 图全 VERIFIED）→ M2-A 开工。
+- 并发事件：上会话残留进程 5 个（2 个 gate rerun、1 个 pytest、
+  1 个 sync-diag、1 个 run_full_gates 属上游 worktree 不动），清理时
+  发现其 agent 重试行为；jacky 睡前授权"按你推荐做"后执行了保护产物
+  → 清场 → 接线的顺序。后续语料验证前应复查进程表。
+- 提交链：0092006（模块+移植）→ e527ada（M2-A.1 接线）→
+  fe6e5b7（M1-A 接线 + dense-profile 门）。
+- 产出工具（w0/tools，workspace 侧不入库）：audit_old_vs_new.py、
+  planar_probe.py、delivered_wire_diff.py。
+- W2 数字（w2-m1a-final vs w2-hotspot2）：sparse 10/10；typical
+  11/12（持平）；dense 2/8（+1，25% 北极星达标）；总 23/30（77%）。
