@@ -20,6 +20,9 @@ from collections import defaultdict
 from . import visibility as _vis
 from . import gates as _gates
 from .anchors import standard_anchors as _std_anchors
+from .delivered import q as _dq   # M2-A.2: gate measurements on delivered
+# coordinates (delivered.py imports routing.seg_cross lazily inside its
+# function body, so this module-level import is cycle-free)
 
 CLEARANCE = 16          # minimum edge-box clearance (v0.2 hard-gate accounting)
 PRESS_MARGIN = 1        # box-press detection margin px
@@ -818,10 +821,28 @@ class Router:
         return (score, info)
 
     def _anchor_angle(self, v, anchor, p_in, p_out):
-        """Angle (degrees) between the route direction at the anchor and the box-border tangent."""
+        """Angle (degrees) between the route direction at the anchor and the box-border tangent.
+
+            M2-A.2: measured at DELIVERED precision -- the three input
+            points pass through the single quantizer q, matching exactly
+            what the delivery will write.  Rationale: the certificate
+            measures the delivered canvas; a candidate that would deliver
+            < ANCHOR_MIN_DEG must lose here, not after adoption.  The
+            LIMITS canary (examples/limits-to-growth potential->rate):
+            anchors constructed at raw 20.0048 / 20.0022 deg delivered
+            19.9991 deg and the honest certificate refused.  Byte-safety
+            on the certified corpus is constructive: every chosen route
+            had raw margin >= 0.05 deg (852-endpoint census, zero razor),
+            and the angle enters the score only through the clamped
+            deficit max(0, ANCHOR_MIN_DEG - ang) -- candidates with
+            margin see no score change at all.
+        """
         cx, cy, hw, hh = self.N[v]
+        a0 = (_dq(anchor[0]), _dq(anchor[1]))
+        p_in = (_dq(p_in[0]), _dq(p_in[1]))
+        p_out = (_dq(p_out[0]), _dq(p_out[1]))
         dx, dy = norm(p_out[0] - p_in[0], p_out[1] - p_in[1])
-        on_x = abs(abs(anchor[0] - cx) - hw) < abs(abs(anchor[1] - cy) - hh)
+        on_x = abs(abs(a0[0] - cx) - hw) < abs(abs(a0[1] - cy) - hh)
         # Box-border tangent: vertical edge -> (0,1); horizontal edge -> (1,0)
         tx, ty = (0.0, 1.0) if on_x else (1.0, 0.0)
         c = abs(dx * tx + dy * ty)
@@ -2373,8 +2394,11 @@ class Router:
             nw: router 50.2 deg vs certificate 0.0 deg.  A snap candidate is
             feasible only when BOTH accountings pass (the delivered gate is
             the certificate's).
+
+            M2-A.2: the inputs are quantized first -- the certificate
+            measures the delivered canvas, so the mirror check must too.
         """
-        pts = routes[i]["points"]
+        pts = [(_dq(px), _dq(py)) for px, py in routes[i]["points"]]
         for v, idx, nidx in ((self.edges[i][0], 0, 1),
                              (self.edges[i][1], len(pts) - 1, len(pts) - 2)):
             cx, cy, hw, hh = self.N[v]

@@ -2393,7 +2393,8 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                         and _lay_quick_pairs > 2):
                     _eval_needed = True
 
-                def _delivered_defects(_pos, _y, _rows, _arc_mode="arc"):
+                def _delivered_defects(_pos, _y, _rows, _arc_mode="arc",
+                                       _skip_placement_search=False):
                     # CACHE HYGIENE: the evaluator runs mid-process after
                     # the main path's routing; stale visibility caches
                     # poisoned its vg detour generation (measured:
@@ -2401,16 +2402,32 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                     # pressing shortcut while the true delivery detours
                     # in 25 points).  Fresh caches per finalist.
                     _reset_route_caches()
-                    _p2, _y2, _cpb, _cpa = _crossing_polish(
-                        nodes, edges, [list(r) for r in _rows],
-                        dict(_pos), dict(_y), widths, card_h, cfg)
-                    _adef = (_cpb if _cpb is not None
-                             else _cpa if _cpa is not None else 99)
-                    _rws = [list(r) for r in _rows]
-                    if 1 <= _adef <= POLISH_PAIRS_CAP:
-                        _p2, _y2, _rws, _ab, _aa = _anneal_crossings(
-                            nodes, edges, _rws, _p2, _y2, widths, card_h,
-                            cfg, fan0=0, vis0=_adef)
+                    if _skip_placement_search:
+                        # M1-A.2: embedding-bearing families (planarized)
+                        # deliver their placement AS GENERATED -- polish /
+                        # anneal are row-vocabulary placement searches and
+                        # would erase the planar embedding the generator
+                        # emitted (measured: climate-policy planarized
+                        # probed at 0 crossings pre-polish but the polished
+                        # finalist canvas showed 9; the delivered path
+                        # never re-polishes an adopted finalist, so the
+                        # no-search measurement IS the delivery-honest
+                        # one).  The downstream stages (plan_routes /
+                        # repair chain / gate repair / joint_reroute /
+                        # hotspot) still run below, exactly as delivery.
+                        _p2, _y2 = dict(_pos), dict(_y)
+                        _rws = [list(r) for r in _rows]
+                    else:
+                        _p2, _y2, _cpb, _cpa = _crossing_polish(
+                            nodes, edges, [list(r) for r in _rows],
+                            dict(_pos), dict(_y), widths, card_h, cfg)
+                        _adef = (_cpb if _cpb is not None
+                                 else _cpa if _cpa is not None else 99)
+                        _rws = [list(r) for r in _rows]
+                        if 1 <= _adef <= POLISH_PAIRS_CAP:
+                            _p2, _y2, _rws, _ab, _aa = _anneal_crossings(
+                                nodes, edges, _rws, _p2, _y2, widths,
+                                card_h, cfg, fan0=0, vis0=_adef)
                     # THE REAL DELIVERY PIPELINE, not a re-implementation:
                     # _plan_routes (edge placement rules v1 / lane machinery
                     # / er_presets) + repair chain + gate repair.  The
@@ -2517,9 +2534,14 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                                         name="planarized:%d" % _pi)
                             for _pmode in ("arc", "off"):
                                 try:
+                                    # M1-A.2: no placement search for
+                                    # embedding-bearing candidates (see
+                                    # _delivered_defects docstring) --
+                                    # delivery-honest by construction.
                                     _pd, _ = _delivered_defects(
                                         _pc2["pos"], _pc2["y"],
-                                        _pc2["rows"], _pmode)
+                                        _pc2["rows"], _pmode,
+                                        _skip_placement_search=True)
                                     _finalists.append(
                                         (_pd, "planar%d-%s" % (_pi, _pmode),
                                          _pc2, _pmode))
@@ -3299,24 +3321,22 @@ def _assemble_v4(graph, nodes, edges, routes, pos, y, widths, card_h,
         # inline round(px, 1) on the measured corpus (negative zero never
         # occurs: 0/30).
         #
-        # NOTE (M2-A.2, owner sign-off pending): the delivered-anchor
-        # contract (anchors == delivered route endpoints) is NOT wired
-        # here yet.  Wiring it alone flipped examples/limits-to-growth
-        # uncertified: 4 endpoints whose RAW anchor angle sits at
-        # 20.0deg+epsilon (the exact edge class from the registered
-        # 0.04px incident, check.py gate-4 note) deliver 19.9x deg once
-        # measured at the quantized endpoint -- the router enforces the
-        # anchor gate on raw coordinates that are never delivered.  The
-        # contract must land together with the generator-side fix
-        # (router anchor acceptance measuring delivered coordinates);
-        # corpus razor census on the first 6 gate-rerun3 graphs: 0 hits.
+        # M2-A.2 delivered-anchor contract (landed with the generator-side
+        # fix, routing._anchor_angle measuring at delivered precision):
+        # the delivered anchor IS the delivered route endpoint.  The raw
+        # router anchor was a routing-stage artifact whose ~0.04px
+        # divergence from the rounded endpoint is the registered
+        # anchor-gate flip incident class (examples/limits-to-growth
+        # potential->rate: raw 20.0048/20.0022 deg delivered 19.9991).
+        # The router now rejects delivered-violating candidates itself,
+        # so the file carries one truth per coordinate.
         _pts = [[_dq(px), _dq(py)] for px, py in info["points"]]
         e = {"a": a, "b": b, "polarity": getattr(graph.edges[i], "polarity", "+"),
              "loop_kinds": kinds,
              "loop_color": loop_color,
              "route": {"kind": info["kind"],
                        "points": _pts},
-             "anchors": {"a": list(info["points"][0]), "b": list(info["points"][-1])},
+             "anchors": {"a": list(_pts[0]), "b": list(_pts[-1])},
              "arrow": [_pts[-1][0], _pts[-1][1]],
              "route_cross_edges": int(info.get("cross_edges", 0))}  # diagnostic value from the evaluation period
         if info["kind"] == "arc":

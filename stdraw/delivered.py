@@ -50,8 +50,6 @@ measured and explained.
 from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
 
-from .routing import seg_cross
-
 DECIMALS = 1   # delivered coordinate precision (0.1px), matches the assembly
 
 
@@ -165,6 +163,9 @@ def count_crossing_pairs(edge_pts) -> int:
     """
     items = list(edge_pts)
     total = 0
+    from .routing import seg_cross   # lazy: routing imports delivered.q at
+    # module level (M2-A.2) -- the dependency points one way only at load
+    # time, and the crossing predicate is routing's shared implementation.
     for i in range(len(items)):
         ai, bi, pi = items[i]
         for j in range(i + 1, len(items)):
