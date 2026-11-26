@@ -1,13 +1,43 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
 
-> **会话切换点（2026-11-26 凌晨，M2-A.1 + M1-A 验收完成，交接下一会话）**
-> 最新提交：`fe6e5b7`（M1-A planarization 惰性 finalist + dense-profile 门）
-> ← `e527ada`（M2-A.1 DeliveredGeometry 接线，字节中性 23×3=0 差）
-> ← `0092006`（M2-A 模块 + M1-A planar.py/planarized.py 移植，纯新增）
-> ← `61df9a3`（上会话补充诊断）← `4625b4c`（上游同步卡）。
-> 工作树干净。
+> **会话切换点（2026-11-26 早，M2-A.2 + M1-A.2 签核卡已按"按你推荐做"
+> 落地，交接下一会话）**
+> 最新提交：`c76a81f`（M2-A.2 交付精度锚角门 + anchors 契约 + M1-A.2
+> 嵌入保持评估）← `efdcc2e`（交接文档）← `fe6e5b7`（M1-A 惰性
+> finalist + dense-profile 门）← `e527ada`（M2-A.1 DeliveredGeometry
+> 接线）← `0092006`（M2-A 模块 + M1-A 移植）。
+> 工作树干净；279 tests 全绿。
 >
-> **本夜成果（执行序 v3 的 M2-A + M1-A 主体）**：
+> **签核卡落地结果**（详见 §10/§11，含修正后的诊断）：
+> - **M2-A.2 落地**：路由器 `_anchor_angle` + `_cert_angle_ok` 交付
+>   精度测量（单 helper 全门点生效）+ anchors 契约（anchors = 交付
+>   端点）。普查 852 端点 0 剃刀先证字节安全；实测 22/23 几何哈希
+>   恒等，1/23（housing-market）同级同带重排（cb→cb，vis 1→1），
+>   8/23 证书值级差异全部 benign（wire_diff："no gate/grade shifts"）。
+>   **LIMITS 事故闭合：grade BEST rc=0**（原 19.9991° 拒证类）。
+> - **M1-A.2 落地（诊断修正）**：finalist 评估器本就跑完整交付管线
+>   （原"缺修复链"诊断有误）；真凶 = polish/anneal 是行结构词汇表的
+>   placement 搜索，会擦掉 planarized 的平面嵌入。修复 =
+>   `_skip_placement_search`（嵌入承载家族跳过 placement 搜索，与
+>   交付自洽——采纳者不会被重抛光）。实测 climate 不变（polish 本是
+>   no-op，其 9 交叉来自生产路由管线重解嵌入——**走廊感知路由**
+>   （roadmap M1-A 相位②几何适配）才是真缺口，见 §11 修正版）；
+>   world-mini 翻认证保持。
+> - 最终 W2（w2-m1a2-final）数字见 §12 追加段。
+>
+> **下一会话第一动作（按序）**：
+> 1. M2-B Crossing Registry（roadmap §3 M2-B）——前置核对已 30/30
+> 2. 合成双语料留出集（M1-A 验收 outstanding 项）
+> 3. **走廊感知路由卡**（新，见 §11 修正版）：EmbeddingArtifact 的
+>    edge_corridors 约束生产路由器（两阶段验收相位②），climate/
+>    platform 的 planarized 收益在那一卡兑现
+> 4. 发布面解冻等 §6 旧待拍板项照旧
+>
+> **上一切换点（凌晨段）内容保留于下方存档。**
+
+<!-- 以下为 2026-11-26 凌晨段存档（其两张签核卡已于当日落地，结果见顶部） -->
+
+> **会话切换点（2026-11-26 凌晨，M2-A.1 + M1-A 验收完成）**
 > 1. 同步卡 4625b4c 重祝福：258 全绿 + 零扰动门 23/23 + audit 漂移 13/30 图
 >    全部验证为环修正（折叠双计负边，仅 lint 字段，零回流）+ 证书/对账
 >    0/23 差异。产物：`w0/dbg4/gate-rerun2-syncbless`（=新字节锚基线）
@@ -25,17 +55,12 @@
 >    诚实缺口：合成双语料留出集 + 误差链三指标仪表未做（M1-A 验收
 >    两个子项 outstanding）。
 >
-> **待 jacky 拍板（两张签核卡，证据均在源码注释+本文件 §10/§11）**：
+> 签核卡（已落地，见顶部与 §10/§11）：
 > - **M2-A.2 交付锚点契约**：单独接线会让 examples/limits-to-growth
 >   拒证——4 端点原始锚角 20.0°+ε（正是 0.04px 事故原始边类），交付
 >   量化后诚实 19.9x°。根因 = 路由器在永不被交付的坐标上做锚角门。
->   修法 = 锚点契约 + 路由器侧交付精度锚角验收一起落。语料剃刀普查
->   前 6 图 0 命中。
-> - **M1-A.2 repair-in-the-loop finalist 测量**：finalist 评估器跑
->   polish+anneal 无修复链，planarized 画布依赖修复链（dense
->   anchor_snap）实现平面性——climate-policy 探针 quick x0 但 finalist
->   元组 (0,0,0,9,2) 落败。与 M2-A.2 同根（三层评价契约 §2），随 M3-B
->   机制落地。
+> - **M1-A.2 repair-in-the-loop finalist 测量**（诊断后经落地修正：
+>   真凶是 polish 擦嵌入，见 §11 修正版）。
 >
 > **事件记录**：上会话（11-23 启动）未退场，与本会话竞态重跑同一
 > 验证（20:58 重启 gate rerun + sync-diag 诊断 + 提交 61df9a3）。
@@ -43,13 +68,6 @@
 > 若上会话仍活着，**先确认没有并发的 stdraw20 python 进程再跑任何
 > 语料验证**（gate 子进程按图 spawn 导入磁盘代码，中途改引擎 =
 > 混合代码产物）。
->
-> **下一会话第一动作（按序）**：
-> 1. 读本文件 §10（M2-A.2 签核卡）+ §11（M1-A.2 签核卡），两项均需
->    jacky 过目后落地
-> 2. 全量回归确认 279 绿（工作树应干净，HEAD=fe6e5b7）
-> 3. M2-B Crossing Registry（roadmap §3 M2-B）——前置核对已 30/30
-> 4. 合成双语料留出集（M1-A 验收 outstanding 项）
 >
 > 上一轮切换点内容见下方"2026-11-25 深夜段"存档（其第一动作清单
 > 本夜已全部完成）。
@@ -444,10 +462,26 @@ M5 邻接）、**DSL/loops 修复**、打包修复。
 （研究分支的分级/手工契约与上游候选池合并面太大，研究稳定后再定产品
 合并点）。
 
-## 10. M2-A.2 签核卡：交付锚点契约 + 路由器交付精度锚角门（待 jacky）
+## 10. M2-A.2 签核卡：交付锚点契约 + 路由器交付精度锚角门
 
-**状态**：契约已实现（stdraw/delivered.py + 测试 14/14 绿），引擎接线已
-写好并回退——单独接线会产生一个真实等级回归，需与生成侧修复绑定落地。
+**状态：已落地（提交 c76a81f，jacky 授权"按你推荐做"选 A）。**
+
+**落地结果**：
+- 事前普查 852 端点（23 图全量）0 剃刀边 → 字节安全构造性证明
+  （角度仅以钳位亏缺进分数，余量 ≥0 候选分数零变化）
+- gate-rerun5 vs syncbless：22/23 几何哈希恒等；1/23（housing-market，
+  E/N 1.54）同级同带重排（certified_b→certified_b，vis 1→1）——剃刀
+  候选在交付精度门下由次优上位，机制已明；8/23 证书值级差异
+  （锚角细节值），delivered_wire_diff 判定全部 benign
+  （"values only, no gate/grade shifts"）
+- **LIMITS 事故闭合**：grade BEST rc=0（raw 20.0048/20.0022° 构造的
+  锚点不再交付 19.9991°——路由器直接拒绝交付违例候选）
+- 279 tests 全绿（LIMITS 契约三连恢复）
+
+（原卡内容存档如下）
+
+**契约已实现（stdraw/delivered.py + 测试 14/14 绿），引擎接线曾写好并
+回退——单独接线会产生一个真实等级回归，需与生成侧修复绑定落地。**
 
 **证据（全部可复现）**：
 1. 接线实验（layout_auto 装配处 anchors = 交付端点）：冒烟图
@@ -481,10 +515,40 @@ M5 邻接）、**DSL/loops 修复**、打包修复。
 **落地清单**：q 化 anchors（layout_auto 装配，注释里已留位）+
 选项 A + 全量 pytest + 语料普查 + 零扰动门。预计一个标准卡日。
 
-## 11. M1-A.2 签核卡：planarized finalist 的 repair-in-the-loop 测量（待 jacky）
+## 11. M1-A.2 签核卡：嵌入保持的 planarized finalist 评估（已落地）+
+### 11b. 走廊感知路由（新卡，climate/platform 收益的真正所在）
 
-**状态**：M1-A 已按最小切口交付（world-mini 翻认证 + dense 25% 达标 +
-非 dense 零漂移），但 finalist 评估器的口径缺口限制了额外收益。
+**M1-A.2 状态：已落地（提交 c76a81f），但原诊断有误，修正如下。**
+
+**修正后的机制**（落地时实测推翻了原卡诊断）：
+- ~~"finalist 评估器跑 polish+anneal 无修复链"~~ —— 错。细读代码：
+  `_delivered_defects` 早已跑完整交付管线（`_plan_routes` + 修复链 +
+  gate_repair，早年手搓 shortcut 已被修正过）。
+- 真凶：**polish/anneal 是行结构词汇表的 placement 搜索，跑在
+  可见性布局上会擦掉平面嵌入**。修复 = `_skip_placement_search` 参数
+  （planarized 家族跳过 placement 搜索；交付自洽——采纳的 finalist
+  不会被主路径重抛光，因为 polish/退火在 portfolio 之前已跑过）。
+- 实测：climate 的 planar 元组**不变**（(0,0,0,9,2)——polish 对它本
+  是 no-op）；world-mini 翻认证保持；platform 不变。
+
+**因此 climate 的 9 交叉真缺口 = 生产路由管线在纯位置输入下重解全部
+边，丢失插入顺序与走廊结构**（外部评审修正 2 的预言精确兑现）：
+- 可行性探针的 quick x0 来自裸 `Router.route_all`（无 er/lane 机制）
+- 交付管线 `_plan_routes`（er 规则 + lane 机制）+ 修复链在同一嵌入上
+  产出 9 交叉——不是路由器"算错"，是**走廊信息从未传给它**
+
+**11b 走廊感知路由卡（新）**：EmbeddingArtifact 已落交付 meta
+（edge_corridors 未导出——移植时 artifacts 里有列结构 RXe，补导出即可）；
+路由器对 planarized 家族的边按走廊约束出线（竖直线 + 指定列），其余图
+零触碰（触发门复用 dense-profile + planarized 采纳态）。这是 roadmap
+M1-A 两阶段验收的相位②几何适配的正式实现，预计 climate/platform 的
+planarized 收益（探针 0/2 交叉）在该卡兑现。立项材料：本节 + §11 原始
+探针数据。
+
+（原卡内容存档如下，诊断保留错误版本以存真）
+
+**M1-A 已按最小切口交付（world-mini 翻认证 + dense 25% 达标 +
+非 dense 零漂移），但 finalist 评估器的口径缺口限制了额外收益。**
 
 **证据（climate-policy，w2-m1a-final 证书 mode trace 原文）**：
 ```
@@ -529,3 +593,28 @@ gate_repair）。**机制**：可见性布局的干净画布依赖修复链（de
   planar_probe.py、delivered_wire_diff.py。
 - W2 数字（w2-m1a-final vs w2-hotspot2）：sparse 10/10；typical
   11/12（持平）；dense 2/8（+1，25% 北极星达标）；总 23/30（77%）。
+
+## 13. 白天会话档案（2026-11-26 早，M2-A.2 + M1-A.2 落地）
+
+- jacky 醒后授权"按你推荐做" → 两张签核卡当日落地（提交 c76a81f）
+- **M2-A.2**：852 端点剃刀普查先证字节安全 → `_anchor_angle`/
+  `_cert_angle_ok` 交付精度测量 + anchors 契约接线 → LIMITS 事故
+  闭合（grade BEST rc=0）→ gate-rerun5：22/23 几何恒等，1/23
+  （housing-market）同级同带重排（cb→cb，vis 1→1，机制=剃刀候选
+  重排），8/23 证书值级差异全部 benign（delivered_wire_diff：
+  "no gate/grade shifts"）
+- **M1-A.2**：落地时推翻原卡诊断——finalist 评估器本就跑完整交付
+  管线，真凶 = polish/anneal 擦掉平面嵌入 → `_skip_placement_search`
+  （嵌入承载家族不跑 placement 搜索）→ 实测 climate planar 元组不变
+  （polish 本是 no-op，9 交叉来自生产路由管线重解嵌入）；world-mini
+  翻认证保持
+- **新缺口定案 → 走廊感知路由卡（§11b）**：可见性嵌入的位置只进
+  方式让生产路由器重解全部边；edge_corridors 约束路由（roadmap
+  M1-A 相位②几何适配）是 climate/platform planarized 收益的真正所在
+- 最终 W2（w2-m1a2-final，提交树 c76a81f）：sparse 10/10 + typical
+  11/12 + dense 2/8 = **23/30（77%）**；world-mini certified_b(vis 0)
+  保持；beer certified_b 保持；非 dense 几何门同 gate-rerun5 面
+  （22 恒等 + housing 同级重排）；279 tests 全绿
+- 基线指针更新：非 dense 字节级基线 = gate-rerun2-syncbless（M2-A.1
+  面）；几何哈希 + 证书基线 = gate-rerun5（M2-A.2 面）；W2 表 =
+  w2-m1a2-final
