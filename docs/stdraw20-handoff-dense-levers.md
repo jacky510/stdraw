@@ -15,6 +15,14 @@
 >   恒等，1/23（housing-market）同级同带重排（cb→cb，vis 1→1），
 >   8/23 证书值级差异全部 benign（wire_diff："no gate/grade shifts"）。
 >   **LIMITS 事故闭合：grade BEST rc=0**（原 19.9991° 拒证类）。
+> - **jacky 裁定（2026-11-26 午，"按你推荐做"）：housing-market 这条
+>   1/23 几何漂移接受**——z.code 状态会话并排复核两版渲染：改前
+>   expect→spec（涨价预期→投机购房）沿最右侧上去、再贴顶行向左，与
+>   spec→demand 首尾相接成一条贯穿顶行的直线；改后为右上方大弧，顶行
+>   只剩一条短箭头。代价 = 整图下移 80px、viewBox 880×504 → 864×584、
+>   渲染缩放 1.349 → 1.164（约小 14%）。等级 certified_b / vis 1 不变。
+>   几何基线自此 = gate-rerun5（`w0/tools/zero_perturbation_gate.py`
+>   的 BASE 已由 w2-hotspot2 改指；验证见 §13 午后复核）。
 > - **M1-A.2 落地（诊断修正）**：finalist 评估器本就跑完整交付管线
 >   （原"缺修复链"诊断有误）；真凶 = polish/anneal 是行结构词汇表的
 >   placement 搜索，会擦掉 planarized 的平面嵌入。修复 =
@@ -32,6 +40,7 @@
 >    edge_corridors 约束生产路由器（两阶段验收相位②），climate/
 >    platform 的 planarized 收益在那一卡兑现
 > 4. 发布面解冻等 §6 旧待拍板项照旧
+> 5. 小修（不急）：画布为弧预留的顶部余量过大（见 §13 午后复核）
 >
 > **上一切换点（凌晨段）内容保留于下方存档。**
 
@@ -474,6 +483,9 @@ M5 邻接）、**DSL/loops 修复**、打包修复。
   候选在交付精度门下由次优上位，机制已明；8/23 证书值级差异
   （锚角细节值），delivered_wire_diff 判定全部 benign
   （"values only, no gate/grade shifts"）
+- **jacky 裁定 2026-11-26：这条漂移接受**（并排渲染复核后，"按你
+  推荐做"）——改前后的对比与几何基线追认见顶部切换点；零扰动门的
+  BASE 已改指 gate-rerun5
 - **LIMITS 事故闭合**：grade BEST rc=0（raw 20.0048/20.0022° 构造的
   锚点不再交付 19.9991°——路由器直接拒绝交付违例候选）
 - 279 tests 全绿（LIMITS 契约三连恢复）
@@ -618,3 +630,19 @@ gate_repair）。**机制**：可见性布局的干净画布依赖修复链（de
 - 基线指针更新：非 dense 字节级基线 = gate-rerun2-syncbless（M2-A.1
   面）；几何哈希 + 证书基线 = gate-rerun5（M2-A.2 面）；W2 表 =
   w2-m1a2-final
+- **午后复核（z.code 状态会话，2026-11-26 14:10–14:30）**
+  - jacky 裁定 housing-market 漂移**接受**（并排渲染复核，见顶部
+    切换点）；`w0/tools/zero_perturbation_gate.py` 的 BASE 由
+    w2-hotspot2 改指 gate-rerun5——对 w2-m1a2-final 判 PASS 23/23，
+    对 w2-m1a-final（旧代码）仍报 housing DRIFT，门没有失敏
+  - **W2 的 elapsed 读数受机器负载污染**：w2-m1a2-final 逐图合计
+    3h18m，w2-m1a-final 为 2h02m（中位 1.81×，26/30 图 ≥1.5×），
+    **不是代码变慢**。同机交替计时 3 轮（机器负载 56–65%）：
+    rural-migration 旧 48.3s / 新 50.2s，tech-debt 旧 59.1s /
+    新 61.9s——差 4–5%，在同一侧三轮的波动内；旧代码自身也比
+    夜间读数慢 1.8×。跨时段的 elapsed 不可比，长验证挑空闲时段
+    跑。耗时长的图未重测。
+  - 小瑕疵（不急）：housing-market 的画布为 expect→spec 的弧在顶部
+    多留了 80px——`_edge_geom_bounds`（layout_auto.py ~3364）把弧的
+    ctrl 点计入外沿（注释自述"conservative"），而这条弧的实际曲线
+    峰并没有高过顶行，于是顶部空出一条带、整图缩小约 14%
