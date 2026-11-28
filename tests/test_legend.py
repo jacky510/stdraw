@@ -14,11 +14,15 @@ Coverage:
      measured clearance;
   4. gate: legend_clear is a live boolean -- the shipped rect passes, a rect
      pushed into a dense area fails, and the failure blocks the certificate;
+     the segment/rect distance under it is exact: a line crossing the rect
+     measures 0 (not the gap to the nearest corner), checked against a dense
+     walk of the segment;
   5. CLI face: a Chinese figure carries the Chinese names and no English
      ones (and vice versa); no per-loop pill is drawn any more.
 """
 import io
 import json
+import math
 import os
 import subprocess
 import sys
@@ -171,6 +175,83 @@ def test_certificate_gate_blocks_a_tampered_legend():
     assert bad["gates"]["legend_clear"] is False
     assert "legend_clear" in bad["blocking_gates"]
     assert bad["grade"] != "best"
+
+
+# ── 4b. segment/rect distance (the clearance gate's own math) ──
+
+def test_seg_rect_dist_catches_a_crossing_segment():
+    """A segment through the rect reads 0, not the distance to its nearest corner.
+
+    The endpoint/corner minima alone report 5.0 for a 10x10 rect and 9.0 for a
+    162x18 chip when a line runs straight through it -- 9.0 clears CLEAR_GAP, so
+    the gate would pass a legend that a delivered line crosses.  The disjoint
+    negative controls keep the exact distance, so a blanket "return 0" cannot
+    satisfy this test.
+    """
+    r10 = (0.0, 0.0, 10.0, 10.0)
+    chip = (0.0, 0.0, 162.0, 18.0)
+    # was 5.0: a horizontal line through the middle of the 10x10 rect
+    assert lg._seg_rect_dist(-5.0, 5.0, 15.0, 5.0, r10) == 0.0
+    # was 9.0 (> CLEAR_GAP): a line along the legend chip's centre line
+    assert lg._seg_rect_dist(-10.0, 9.0, 172.0, 9.0, chip) == 0.0
+    # vertical and diagonal crossings, and a segment ending exactly on the edge
+    assert lg._seg_rect_dist(5.0, -20.0, 5.0, 20.0, r10) == 0.0
+    assert lg._seg_rect_dist(-5.0, -5.0, 15.0, 15.0, r10) == 0.0
+    assert lg._seg_rect_dist(-5.0, 5.0, 0.0, 5.0, r10) == 0.0
+    # an endpoint inside the rect keeps the legacy 0.0
+    assert lg._seg_rect_dist(5.0, 5.0, 50.0, 50.0, r10) == 0.0
+    # disjoint segments keep the exact distance (no blanket zero)
+    assert lg._seg_rect_dist(-5.0, -20.0, 15.0, -20.0, r10) == 20.0
+    assert lg._seg_rect_dist(-50.0, -5.0, 230.0, -5.0, chip) == 5.0
+    assert lg._seg_rect_dist(-50.0, 25.0, 230.0, 25.0, chip) == 7.0
+    assert lg._seg_rect_dist(-50.0, 9.0, -10.0, 9.0, chip) == 10.0
+
+
+def test_seg_rect_dist_matches_dense_sampling():
+    """Brute-force cross-check: the exact value bounds a dense walk of the segment.
+
+    Distance to a convex set is convex along the segment, so the sampled minimum
+    is an upper bound whose error is bounded by one sample step.  A crossing has
+    to come out at 0 because the walk hits the inside; a near miss has to keep
+    its true gap.
+    """
+    import random
+
+    rnd = random.Random(20261128)
+    rect = (0.0, 0.0, 120.0, 40.0)
+    n = 400
+    for _ in range(200):
+        x1, y1 = rnd.uniform(-200.0, 320.0), rnd.uniform(-200.0, 240.0)
+        x2, y2 = rnd.uniform(-200.0, 320.0), rnd.uniform(-200.0, 240.0)
+        dist = lg._seg_rect_dist(x1, y1, x2, y2, rect)
+        step = math.hypot(x2 - x1, y2 - y1) / n
+        sampled = min(lg._point_rect_dist(x1 + (x2 - x1) * i / n,
+                                          y1 + (y2 - y1) * i / n, rect)
+                      for i in range(n + 1))
+        assert dist <= sampled + 1e-9
+        assert sampled - dist <= step + 1e-9
+        # a walk that touches or enters the rect forces 0; a disjoint one keeps a gap
+        if sampled == 0.0:
+            assert dist == 0.0
+        if not lg._seg_hits_rect(x1, y1, x2, y2, rect):
+            assert dist > 0.0
+
+
+def test_gate_refuses_a_line_crossing_the_legend():
+    """End to end: a delivered line through the chip fails legend_clear.
+
+    The shipped rect is clear on its own; the crossing line is what must flip
+    the gate.  Both the gap and the problem string are pinned -- the gate has to
+    name the clearance, not silently pass.
+    """
+    W, H = 400, 300
+    nodes = {"a": {"x": 200, "y": 200, "w": 120}}
+    rec = lg.place_legend(nodes, [], 44, W, H, "zh")
+    y = rec["y"] + rec["h"] / 2.0
+    polys = [[(rec["x"] - 40.0, y), (rec["x"] + rec["w"] + 40.0, y)]]
+    ok, problems, gap = lg.legend_clear(nodes, polys, rec, 44, W, H)
+    assert not ok and gap == 0.0
+    assert any("clearance" in p for p in problems)
 
 
 # ── 5. CLI face ──────────────────────────────────────────────────────

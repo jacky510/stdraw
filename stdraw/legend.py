@@ -162,13 +162,43 @@ def _point_rect_dist(px, py, r):
     return math.hypot(dx, dy)
 
 
+def _seg_hits_rect(x1, y1, x2, y2, r):
+    """True when the closed segment touches or crosses the closed rect.
+
+    Liang-Barsky parametric clipping: keep the sub-interval of t inside each
+    of the four half-planes (x >= x0, x <= x1, y >= y0, y <= y1); an empty
+    interval means the two shapes are disjoint.  This is the case the
+    endpoint/corner minima below cannot see: a segment crossing the rect
+    leaves on the side opposite its entry, so both endpoints are outside and
+    every corner is farther than 0 from the segment, yet the ink runs through
+    the rect.  Reporting that positive gap would let the clearance gate pass
+    a legend a delivered line runs straight through.
+    """
+    dx, dy = x2 - x1, y2 - y1
+    lo, hi = 0.0, 1.0
+    for p, q in ((-dx, x1 - r[0]), (dx, r[2] - x1),
+                 (-dy, y1 - r[1]), (dy, r[3] - y1)):
+        if p == 0.0:
+            if q < 0.0:
+                return False        # parallel to this side and outside it
+            continue
+        t = q / p
+        if p < 0.0:
+            lo = max(lo, t)
+        else:
+            hi = min(hi, t)
+        if lo > hi:
+            return False
+    return True
+
+
 def _seg_rect_dist(x1, y1, x2, y2, r):
     """Exact distance between a segment and an axis-aligned rect (0 = touch)."""
-    # segment inside / crossing the rect -> 0
-    if (_point_rect_dist(x1, y1, r) == 0.0 or _point_rect_dist(x2, y2, r) == 0.0):
+    # a crossing touches the rect exactly like an endpoint inside it does
+    if _seg_hits_rect(x1, y1, x2, y2, r):
         return 0.0
-    # both concrete shapes are convex: the minimum is attained at a vertex of
-    # one against an edge of the other
+    # both concrete shapes are convex and now disjoint: the minimum is
+    # attained at a vertex of one against an edge of the other
     d = min(_point_rect_dist(x1, y1, r), _point_rect_dist(x2, y2, r))
     for cx, cy in ((r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3])):
         d = min(d, _point_seg_dist(cx, cy, x1, y1, x2, y2))
