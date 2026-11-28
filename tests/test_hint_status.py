@@ -11,8 +11,8 @@ that did. This module pins the fix:
     no-effect-measured);
   * the status is MEASURED by ablation on the delivered artifacts — re-run
     the same delivery with exactly one declaration removed and diff node
-    centers + route points (@main / @pair) or the delivered loop-label
-    sequence (@order, whose effect IS the reading order). It is never
+    centers + route points (@main / @pair) or the delivered loop order in
+    loops_audit.json (@order, whose effect IS the reading order). It is never
     asserted from "the engine reads this field";
   * a hints-free graph keeps its certificate bytes byte-for-byte (the block
     only exists when hints are declared);
@@ -172,22 +172,54 @@ def test_main_unapplied_and_mode_not_eligible_on_template_placement():
 
 def test_order_status_measured_on_the_delivered_loop_sequence():
     """@order declares a reading order, not a geometry: its delivered
-    observable is the loop-label sequence in layout.json. Reordering the
-    sequence measures applied even though node coordinates do not move."""
+    observable is the loops[].id sequence of the shipped loops_audit.json.
+    (It used to read the per-loop label capsules, retired with the corner
+    legend in 0.10.1 — which made every @order measure a phantom change and
+    honestly report unapplied.) Reordering that sequence measures applied
+    even though node coordinates do not move."""
+    from stdraw.hints import apply_hints
+    from stdraw.loops import loops_audit
     from stdraw.model import Hints
+
+    def audit_ids(g):
+        return [lp["id"] for lp in loops_audit(apply_hints(g)[0])["loops"]]
+
     pristine = parse(COLUMN_TXT)
     pristine.hints = Hints(order=["B1", "R1", "B2"])
     g, v4 = _deliver(COLUMN_TXT, pristine.hints)
-    ablated = layout(without_entry(pristine, "order", None), AutoConfig())
+    ablated_g = without_entry(pristine, "order", None)
+    ablated = layout(ablated_g, AutoConfig())
     # geometry (node centers + routes) is IDENTICAL -- the honest diff line
     assert [v4["nodes"][k] for k in sorted(v4["nodes"])] == \
         [ablated["nodes"][k] for k in sorted(ablated["nodes"])]
     assert [e["route"] for e in v4["edges"]] == [e["route"] for e in ablated["edges"]]
+    # the delivered observable: with @order the audit lists the declared
+    # sequence, without it the declaration order -- the ablation has a real diff
+    assert audit_ids(g) == ["B1", "R1", "B2"]
+    assert audit_ids(ablated_g) == ["R1", "B1", "B2"]
+    assert audit_ids(ablated_g) != audit_ids(g)
     status = measure_status(pristine, v4,
-                            lambda alt: layout(alt, AutoConfig()))
+                            lambda alt: layout(alt, AutoConfig()),
+                            delivered_loop_ids=audit_ids(g),
+                            loop_order_of=audit_ids)
     rec = status["order"]
     assert rec["ids"] == ["B1", "R1", "B2"]
     assert rec["status"] == APPLIED
+    assert "reason" not in rec
+    # negative control: an @order equal to the declared sequence changes
+    # nothing, so the same measurement must report unapplied. A carrier that
+    # can only ever say "applied" would pass the positive control alone.
+    same = parse(COLUMN_TXT)
+    same.hints = Hints(order=["R1", "B1", "B2"])
+    _, same_v4 = _deliver(COLUMN_TXT, same.hints)
+    neg = measure_status(same, same_v4,
+                         lambda alt: layout(alt, AutoConfig()),
+                         delivered_loop_ids=audit_ids(same),
+                         loop_order_of=audit_ids)
+    nrec = neg["order"]
+    assert nrec["ids"] == ["R1", "B1", "B2"]
+    assert nrec["status"] == UNAPPLIED
+    assert nrec["reason"] == REASON_NO_EFFECT
 
 
 def test_status_is_not_self_certified_by_the_declaration():
@@ -215,7 +247,12 @@ def test_certificate_carries_the_measured_status_block():
     blk = cert["hints"]["status"]
     assert blk["main"][0]["status"] == UNAPPLIED
     assert blk["main"][0]["reason"] == REASON_MODE_NOT_ELIGIBLE
+    assert blk["order"]["ids"] == ["B1", "R1", "B2"]
     assert blk["order"]["status"] == APPLIED
+    # the caliber names the delivery carrier the @order status is read from
+    assert blk["measurement"]["signature"] == (
+        "delivered node centers + every route point (0.1px); @order "
+        "additionally the delivered loop order (loops_audit.json loops[].id)")
     assert blk["pairs"][0]["status"] == UNAPPLIED
     assert blk["pairs"][0]["reason"] == REASON_CROSS_ROW
     assert blk["measurement"]["method"] == "delivery-ablation"
@@ -279,6 +316,21 @@ def test_cli_hinted_delivery_is_deterministic_and_reports_status(tmp_path):
     assert blk["pairs"][0]["status"] == UNAPPLIED
     # the CLI transcript names the measured statuses
     assert "[hints]" in ra.stdout and "applied" in ra.stdout
+    # @order's status is read off the SHIPPED loops_audit.json: the file on
+    # disk carries the declared sequence and the certificate measures applied
+    # (the per-loop label capsules it used to diff no longer exist).
+    ord_src = tmp_path / "ordered.cld"
+    ord_src.write_text(COLUMN_TXT + "\n@order B1,R1,B2\n", encoding="utf-8")
+    ro = _run_cli(str(ord_src), str(tmp_path / "ord"))
+    assert ro.returncode == 0, ro.stderr
+    audit = json.loads((tmp_path / "ord" / "loops_audit.json")
+                       .read_text(encoding="utf-8"))
+    assert [lp["id"] for lp in audit["loops"]] == ["B1", "R1", "B2"]
+    ocert = json.loads((tmp_path / "ord" / "certificate.json")
+                       .read_text(encoding="utf-8"))
+    assert ocert["hints"]["status"]["order"]["status"] == APPLIED
+    assert ocert["hints"]["status"]["order"]["ids"] == ["B1", "R1", "B2"]
+    assert "@order B1,R1,B2 applied" in ro.stdout
 
 
 def test_cli_hints_free_certificate_has_no_status_block(tmp_path):

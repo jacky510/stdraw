@@ -50,8 +50,9 @@ class Hints:
 
     - main:  loop ids the engine should center ("@main R1");
     - order: loop ids in reading order ("@order R1,B1,R2") — the pipeline
-      reorders graph.loops to this sequence at entry (audit listing, loop-arc
-      scope and annotation order follow);
+      reorders graph.loops to this sequence at entry (the loop audit listing
+      order follows; the delivered observable of the status measurement is
+      loops_audit.json loops[].id);
     - pairs: variable id pairs that should sit adjacent ("@pair a,b").
     """
 

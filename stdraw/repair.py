@@ -177,8 +177,8 @@ def hints_block(graph, status=None) -> dict:
                         "main-ring selection (ring)")
     if h.order:
         mech["order"] = ("loops reordered to the reading sequence at pipeline "
-                         "entry (loop audit listing, loop-arc scope, "
-                         "annotation order follow)")
+                         "entry (the loop audit listing order follows -- "
+                         "delivered observable: loops_audit.json loops[].id)")
     if h.pairs:
         mech["pair"] = ("placement objective adjacency term for same-row "
                         "pairs (cp-sat) / adjacent packing (construct) / "
@@ -193,6 +193,7 @@ def hints_block(graph, status=None) -> dict:
         "status": status_block(graph, status),
         "note": ("DSL semantic hints (T14); the pixel parameters --pitch / "
                  "--hub-side / --column-order are deprecated; status is "
-                 "measured on the delivered geometry (one ablation run per "
-                 "declaration)"),
+                 "measured by ablation on the delivered artifacts -- node "
+                 "centers + route points, and loops_audit.json loops[].id for "
+                 "@order (one ablation run per declaration)"),
     }

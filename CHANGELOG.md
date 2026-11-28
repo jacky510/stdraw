@@ -6,6 +6,28 @@ reproduced here; the engineering version history lives in
 
 ## 0.10.1 (unreleased)
 
+- **`@order`'s delivered status is measured on the loop order it actually
+  ships** — the T14 status block diffed `@order` on the per-loop label
+  capsules in `layout.json.annotations.loop_labels`, and those capsules were
+  retired in favour of the corner legend, so the observable vanished and
+  every `@order` declaration honestly measured `unapplied` /
+  `no-effect-measured` even though the delivered loop order did change.
+  The carrier is now the `loops[].id` sequence of `loops_audit.json` (still
+  shipped, still byte-pinned by the golden gate): the ablation re-runs the
+  same delivery with the one declaration removed and compares that sequence,
+  so `@order R3,B1,B2` on `shifting-the-burden` measures `applied` (order
+  `['R3','B1','B2']` vs `['B1','B2','R3']` without it) while still paying
+  the same one extra run and still never inferring a status from "the engine
+  read the field". Semantics unchanged, judgment no longer false-negative;
+  the drawing is untouched (measured: the delivered `layout.json` of a graph
+  with and without `@order` is byte-identical, because the legend rework left
+  no per-loop identity on the drawing), and hints-free graphs keep their
+  bytes (the golden set stays 8/8 baseline identical). `tests/test_hint_status.py`
+  pins the carrier's discrimination in both directions: a differing `@order`
+  measures `applied`, an `@order` equal to the declared sequence measures
+  `unapplied` / `no-effect-measured`. Docs: `docs/dsl-spec-v0.1.md`
+  appendix B (zh/en), `docs/agent-interface.md` T14.
+
 - **a rejected `@anchors` designation is now named on the certificate** —
   a DSL anchor designation is a request, not a guarantee: hard gates outrank
   it, so a designation whose delivery would press a box falls back to the

@@ -341,8 +341,8 @@ def _report_internal(exc):
         traceback.print_exc()
 
 
-def _measure_hint_status(a, delivered, cfg):
-    """Per-hint delivered status: ablation on the DELIVERED geometry.
+def _measure_hint_status(a, delivered, cfg, delivered_loop_ids=None):
+    """Per-hint delivered status: ablation on the DELIVERED artifacts.
 
     The pristine graph (hints as declared, loops in their declared order)
     comes from a fresh parse of the input — @order has already reordered the
@@ -351,10 +351,15 @@ def _measure_hint_status(a, delivered, cfg):
     recipe: one extra layout run per declared hint, paid only by hinted
     graphs. Progress lines printed by the ablated runs are swallowed so the
     CLI transcript still describes the single delivered run.
+
+    delivered_loop_ids: the ``loops[].id`` sequence of the loops_audit.json
+    this run shipped — @order's delivered observable. The ablated side is
+    re-derived with the same apply_hints -> loops_audit recipe
+    (``hints.delivered_loop_order``).
     """
     import contextlib
     import io
-    from .hints import measure_status
+    from .hints import delivered_loop_order, measure_status
 
     pristine = load_graph(a.input)
 
@@ -363,7 +368,9 @@ def _measure_hint_status(a, delivered, cfg):
         with contextlib.redirect_stdout(buf):
             return _run_layout_request(a, g2, cfg)
 
-    return measure_status(pristine, delivered, run)
+    return measure_status(pristine, delivered, run,
+                          delivered_loop_ids=delivered_loop_ids,
+                          loop_order_of=delivered_loop_order)
 
 
 def _hint_status_line(status: dict) -> str:
@@ -436,10 +443,13 @@ def _run_pipeline(a):
     # contract; `interactive` is true only when --interactive opted in.
     v4 = stamp_cli_deliverable(v4, interactive=a.interactive)
     # T14 delivered-status measurement: one ablation run per declared hint,
-    # diffed against the delivered geometry (hinted graphs only).  The
-    # certificate carries the result; a hints-free graph pays nothing and
-    # keeps its bytes.
-    hint_status = (_measure_hint_status(a, v4, cfg)
+    # diffed against the delivered artifacts -- node centers + route points,
+    # and for @order the loops_audit.json loops[].id sequence (hinted graphs
+    # only).  The certificate carries the result; a hints-free graph pays
+    # nothing and keeps its bytes.
+    hint_status = (_measure_hint_status(
+                       a, v4, cfg,
+                       delivered_loop_ids=[lp["id"] for lp in lr["loops"]])
                    if has_hints(g) else None)
     p = w("layout.json", v4)
     meta = v4["meta"]

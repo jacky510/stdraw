@@ -18,8 +18,11 @@ enters any hinted code path):
 
     @order  graph.loops is reordered to the declared sequence (loops not
             listed keep their relative order, appended after). The loop
-            audit listing, the loop-arc scope and the annotation layer all
-            follow this sequence, so this is the reading-order effect.
+            audit listing (``loops_audit.json`` ``loops[].id``) follows this
+            sequence: @order is a MODEL-level reading order. After the 0.10.1
+            legend rework the delivered drawing carries no per-loop identity,
+            so the order effect moves no coordinate (measured: the delivered
+            layout.json is byte-identical with and without @order).
     @main   recorded on AutoConfig.hints_main; the placement objective adds
             a centering term pulling the main-loop nodes toward the canvas
             center (cp-sat path) / a centering shift (construct path); ring
@@ -35,7 +38,8 @@ certificate therefore carries a per-hint ``status`` — ``applied`` or
 asserted: :func:`measure_status` re-runs the same delivery with exactly one
 hint entry removed and diffs the delivered artifacts against the delivered
 layout: node centers + every route point for @main / @pair, and the
-delivered loop-label sequence (the reading order itself) for @order. A hint
+delivered loop order (the ``loops[].id`` sequence of the shipped
+``loops_audit.json``) for @order. A hint
 the engine reads but that does not move the delivery reports ``unapplied``
 with ``no-effect-measured`` — the honest answer an agent needs in order to
 stop retrying it. Cross-row ``@pair`` declarations (the two variables are
@@ -64,7 +68,8 @@ HINT_ENGINES = ("cp-sat", "construct", "ring-construct")
 
 #: Measurement caliber recorded in the certificate status block.
 STATUS_SIGNATURE = ("delivered node centers + every route point (0.1px); "
-                    "@order additionally the delivered loop-label sequence")
+                    "@order additionally the delivered loop order "
+                    "(loops_audit.json loops[].id)")
 STATUS_METHOD = "delivery-ablation"
 
 
@@ -161,30 +166,45 @@ def geometry_signature(v4: dict) -> dict:
             "viewBox": tuple(v4.get("viewBox") or ())}
 
 
-def loop_sequence_signature(v4: dict) -> tuple:
-    """Delivered loop-label sequence: [(id, x, y)] in DELIVERED order.
+def loop_order_signature(loop_ids) -> tuple:
+    """Delivered loop order: the ``loops[].id`` sequence as shipped.
 
     @order declares a reading order, not a geometry: its delivered observable
-    is the order (and nudged placement) of the loop-label annotation layer in
-    the shipped layout.json. Empty when the delivery carries no loop-label
-    annotation — then there is no ordering observable in the artifacts and the
-    hint honestly measures unapplied.
+    is the order of the loop listing in ``loops_audit.json`` — the artifact
+    the pipeline writes AFTER :func:`apply_hints` reordered ``graph.loops``.
+    (The per-loop label capsules this used to read were retired in 0.10.1 in
+    favour of the corner legend, so reading them measured nothing and every
+    @order honestly came out ``unapplied``.) The sequence is passed in, never
+    re-derived from the declaration, so the status stays a measurement of the
+    delivered artifact.
     """
-    labels = ((v4.get("annotations") or {}).get("loop_labels") or [])
-    return tuple((lb.get("id"), int(round(lb.get("x", 0))),
-                  int(round(lb.get("y", 0)))) for lb in labels)
+    return tuple(str(lid) for lid in (loop_ids or ()))
 
 
-def delivery_signature(v4: dict, kind: str = "") -> dict:
+def delivered_loop_order(graph: Graph) -> tuple:
+    """The ``loops[].id`` sequence ``loops_audit.json`` ships for this graph.
+
+    The audit is written from the pipeline graph — i.e. after
+    :func:`apply_hints` reordered ``graph.loops`` — so the shipped order is
+    that same apply_hints -> loops_audit sequence. The CLI passes the ids it
+    actually wrote; this default serves callers that measure off the model.
+    """
+    from .loops import loops_audit
+    g2, _applied = apply_hints(graph)
+    return tuple(str(lp["id"]) for lp in loops_audit(g2)["loops"])
+
+
+def delivery_signature(v4: dict, kind: str = "", loop_ids=None) -> dict:
     """Delivered observable the given hint kind is measured against.
 
     @main / @pair: the delivered geometry (node centers + route points).
-    @order:      the delivered geometry AND the delivered loop-label
-                 sequence (the reading order itself is @order's effect).
+    @order:      the delivered geometry AND the delivered loop order
+                 (``loops_audit.json`` ``loops[].id``; the reading order
+                 itself is @order's effect).
     """
     sig = {"geometry": geometry_signature(v4)}
     if kind == "order":
-        sig["loop_labels"] = loop_sequence_signature(v4)
+        sig["loops"] = loop_order_signature(loop_ids)
     return sig
 
 
@@ -200,28 +220,37 @@ def _unapplied_reason(kind, engine, rows, value):
     return REASON_NO_EFFECT
 
 
-def measure_status(graph: Graph, delivered: dict, run_layout) -> dict:
-    """Measure each declared hint against the DELIVERED geometry.
+def measure_status(graph: Graph, delivered: dict, run_layout,
+                   delivered_loop_ids=None, loop_order_of=None) -> dict:
+    """Measure each declared hint against the DELIVERED artifacts.
 
     graph:      the pristine graph (hints as declared, loops as declared) —
                 the ablation needs the as-declared state, not the
                 @order-reordered pipeline state;
     delivered:  the delivered v4 layout (the artifact that ships);
     run_layout: callable(graph) -> v4, running the SAME delivery recipe the
-                caller used (auto-v2 / candidate-v1 / manual replay).
+                caller used (auto-v2 / candidate-v1 / manual replay);
+    delivered_loop_ids: the ``loops[].id`` sequence of the shipped
+                ``loops_audit.json`` — @order's delivered observable.
+                Defaults to :func:`delivered_loop_order` of the declared
+                graph;
+    loop_order_of: callable(graph) -> that same sequence for an ablated run.
+                Defaults to :func:`delivered_loop_order`.
 
-    For every entry the layout is re-run with that single entry removed; the
+    For every entry the delivery is re-run with that single entry removed; the
     entry is ``applied`` iff the delivered observable changes — node centers
-    or route points for @main / @pair, or the delivered loop-label sequence
-    for @order (see :func:`delivery_signature`). Returns the certificate
-    status block (see :func:`status_block`), including the measurement
-    caliber.
+    or route points for @main / @pair, or the delivered loop order for @order
+    (see :func:`delivery_signature`). Returns the certificate status block
+    (see :func:`status_block`), including the measurement caliber.
     """
     entries = hint_entries(graph)
     if not entries:
         return {}
+    order_of = loop_order_of or delivered_loop_order
+    if any(kind == "order" for kind, _v in entries) and delivered_loop_ids is None:
+        delivered_loop_ids = order_of(graph)
     base = {"main": delivery_signature(delivered, "main"),
-            "order": delivery_signature(delivered, "order"),
+            "order": delivery_signature(delivered, "order", delivered_loop_ids),
             "pairs": delivery_signature(delivered, "pairs")}
     engine = (delivered.get("meta") or {}).get("position_engine")
     rows = {v: int(round(p["y"]))
@@ -232,9 +261,13 @@ def measure_status(graph: Graph, delivered: dict, run_layout) -> dict:
                            "ablation_runs": 0}}
     applied = unapplied = 0
     for kind, value in entries:
-        ablated = run_layout(without_entry(graph, kind, value))
+        ablated_graph = without_entry(graph, kind, value)
+        ablated = run_layout(ablated_graph)
         out["measurement"]["ablation_runs"] += 1
-        changed = delivery_signature(ablated, kind) != base[kind]
+        ablated_loop_ids = (order_of(ablated_graph)
+                            if kind == "order" else None)
+        changed = (delivery_signature(ablated, kind, ablated_loop_ids)
+                   != base[kind])
         if kind == "main":
             rec = {"loop": value}
         elif kind == "order":

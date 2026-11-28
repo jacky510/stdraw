@@ -119,9 +119,10 @@ docs/agent-interface.md):
 @main R1          # main loop(s): the engine centers the declared structure
                   # (ring mode: forces the main-ring selection; layered mode:
                   # centering term in the placement objective)
-@order R1,B1,R2   # loop reading order (the pipeline reorders the loop
-                  # sequence; the loop audit listing, the loop-arc scope and
-                  # the annotation order follow)
+@order R1,B1,R2   # delivered loop order (the pipeline reorders the loop
+                  # sequence; the loop audit listing follows --
+                  # loops_audit.json loops[].id; the drawing does not: the
+                  # legend rework left no per-loop identity on it)
 @pair a,b         # two variables that should sit adjacent (ring mode:
                   # consecutive ring slots; layered mode: adjacency term in
                   # the placement objective / adjacent packing)
@@ -143,8 +144,10 @@ docs/agent-interface.md):
   not move). The status is measured by ablation on the delivered artifacts —
   the same delivery is re-run with exactly one declaration removed and the
   delivered node centers + route points are diffed (`@order` is diffed on
-  the delivered loop-label sequence instead: the reading order itself is its
-  effect). It is never inferred from the code path reading the field. Each
+  the delivered loop order instead — the `loops[].id` sequence of the
+  shipped `loops_audit.json`: the reading order itself is its effect, and
+  it moves no coordinate). It is never inferred from the code path reading
+  the field. Each
   declaration therefore costs one extra layout run; only hinted graphs pay
   it, and a certificate built outside the CLI delivery path reports
   `unmeasured` / `measurement-not-run` rather than a fabricated status;
