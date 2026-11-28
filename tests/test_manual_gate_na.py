@@ -71,7 +71,10 @@ def test_manual_structural_gates_na(tmp_path):
     assert cert["gates_passed"] == "11/11", cert["gates_passed"]
     assert "cv_le_035" not in cert["gates"]
     assert isinstance(cert["reports"]["cv_le_035"], bool)
-    assert cert["gates"]["loop_labels_clear"] is True
+    # the loop-label layer is retired: its criterion is an explicit N/A slot
+    # and the corner legend carries the (live) annotation gate now
+    assert cert["gates"]["loop_labels_clear"] == "N/A"
+    assert cert["gates"]["legend_clear"] is True
     assert cert["blocking_gates"] == [], cert["blocking_gates"]
     assert cert["metrics"]["crossings"] == 0
     assert cert["metrics"]["visual_crossings"] == 0
@@ -83,13 +86,21 @@ def test_manual_structural_gates_na(tmp_path):
 
 def test_auto_path_keeps_boolean_gates(tmp_path):
     # caliber leakage guard: the auto certificate must keep measured
-    # booleans (and its full gate count), never "N/A".
+    # booleans (and its full gate count), never "N/A" -- the ONE documented
+    # exception is a retired criterion, which must appear as an explicit
+    # "N/A" slot plus the replaced-by note (never silently deleted).
+    RETIRED = {"loop_labels_clear": "annotation layer replaced by legend"}
     out = _render(str(tmp_path / "a"), AUTO_LAYERED, [])
     cert = _cert(out)
     g = cert["gates"]
-    assert isinstance(g["pitch_uniform"], bool), g["pitch_uniform"]
-    assert isinstance(g["column_snap24_ge_060"], bool), g["column_snap24_ge_060"]
-    assert "N/A" not in (str(v) for v in g.values())
+    notes = " ".join(cert["honest_notes"])
+    for k, note in RETIRED.items():
+        assert g[k] == "N/A", (k, g[k])
+        assert note in notes, notes
+    live = {k: v for k, v in g.items() if k not in RETIRED}
+    assert isinstance(live["pitch_uniform"], bool), live["pitch_uniform"]
+    assert isinstance(live["column_snap24_ge_060"], bool), live["column_snap24_ge_060"]
+    assert "N/A" not in (str(v) for v in live.values())
     # honest grading on this random fixture: rc/grade not asserted here (a
     # random dense graph may legitimately grade uncertified); the guard is
     # about the gate VALUE caliber, not the grade.

@@ -593,6 +593,34 @@ geometrically equivalent (mirror images).
 | lens-chain | uniform row pitch + 24px column snap >= 60% + the lens contract (every mutual pair = two Q arcs, bulge >= 0.15, opposite sides, arcs >= 12px apart) |
 | layered | uniform row pitch + 24px column snap >= 60% (simple graphs) |
 
+### Annotation face (corner legend, 2026-11-28)
+
+- Loop identity is no longer drawn per loop (`annotations.loop_labels` is
+  retired): a **corner legend** names the two loop families only --
+  reinforcing (`loop_r`, red) and balancing (`loop_b`, blue); each entry is a
+  22px line sample (2.6px stroke, arrowhead) plus its name. The wording
+  follows the drawing (Chinese names for a CJK figure, `Reinforcing loop` /
+  `Balancing loop` otherwise; `stdraw/legend.py::figure_lang` uses the same
+  CJK class as the language gate `tests/check_language_policy.py`).
+- Placement is deterministic: corners are tried TL, TR, BL, BR in that fixed
+  order and the first corner keeping the legend rect >= 8px from every card,
+  edge polyline and other annotation -- and >= 12px inside the viewBox --
+  wins; when no corner qualifies the largest-clearance corner is kept and the
+  measured clearance lands in the certificate (the gate is then false and
+  blocks the grade). A canvas too small for the legend at that inset (a tiny
+  figure) grows by exactly the shortfall on the right / bottom -- content
+  coordinates never move, nothing re-routes -- and the record carries
+  `canvas_grown` (`[dw, dh]`, absent when no growth happened). The rect is
+  recorded in `layout.json`
+  `annotations.legend` (`corner` / `x` / `y` / `w` / `h` / `lang`) and is
+  replayed verbatim by `--from-layout` and the interactive page.
+- Certificate: `legend_clear` replaces `loop_labels_clear`; the old slot
+  stays as an explicit `"N/A"` (note: `annotation layer replaced by legend`),
+  excluded from the `gates_passed` denominator and never blocking; geometry
+  report check 14 turns N/A and check 14b is new. `delay_marks_clear` is
+  always measured (`--no-loop-labels` is a deprecated no-op, removed in
+  0.11.0).
+
 ## Standard box anchor set (16 points, ref-scrubbed; default snap caliber since ref-scrubbed)
 
 - **Caliber**: each box gets 16 discrete standard connection points = 4 edge

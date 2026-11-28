@@ -71,10 +71,11 @@ GATE_HINTS = {
         "open loop",
     "lens_pair_min_sep_ge_12":
         "two lenses closer than 12px: split the graph by loops",
-    "loop_labels_clear":
-        "a loop label collides with drawing: shorten the loop label, or "
-        "re-run with --no-loop-labels (annotation layer off, gate recorded "
-        "N/A honestly)",
+    "legend_clear":
+        "the corner legend collides with the drawing: no canvas corner has "
+        "8px of clearance around the legend rect, which is a layout defect "
+        "rather than a content one -- re-run, and if it persists report the "
+        "graph (the certificate records the measured clearance)",
     "delay_marks_clear":
         "a delay mark collides with drawing: move the @delay tag to a "
         "different edge of the loop",

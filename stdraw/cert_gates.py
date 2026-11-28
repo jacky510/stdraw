@@ -724,48 +724,52 @@ def _overlay_visual_crossings(c, g):
 
 
 def _overlay_annotations(c, g):
-    # annotation layer hard gates (single source stdraw/annotations.py): the
-    # loop-label and delay-mark geometry is re-read from the delivered
-    # coordinates and tested against the delivered boxes and lines.  Each key
-    # is written only when the drawing carries the annotation (trigger writes
-    # the key -- corpus bytes stay identical); hard_ok folds both in below.
-    # annotation_layer=False (the CLI --no-loop-labels request): the identity
-    # marks are not part of the delivered face, so their gates honestly read
-    # "N/A" (same caliber as the manual-mode N/A slots: excluded from
-    # gates_passed, never blocking, grade semantics unchanged).  The metrics
-    # rows stay measured -- they describe layout.json, which still carries
-    # the placed annotations.
+    # annotation gates.  The per-loop label layer was replaced by the corner
+    # legend: its criterion no longer applies and is recorded as an EXPLICIT
+    # N/A slot (same caliber as every other N/A slot: excluded from the pass
+    # count, never blocking) -- never silently deleted.  The legend rect and
+    # the @delay mark geometry are live hard gates: both are re-read from the
+    # delivered coordinates and tested against the delivered boxes and lines.
     from . import annotations as _ann
-    _lbls = c.scene.get("loop_labels") or []
-    if _lbls:
+    from . import legend as _lg
+    g["loop_labels_clear"] = N_A
+    c.notes.append("annotation layer replaced by legend")
+    _lgrec = c.scene.get("legend") or None
+    if _lgrec:
         _vw = c.scene.get("viewBox") or [0, 0, 0, 0]
         _chh = float(next(iter(c.nodes.values())).get("h", 44))
-        _lok, _lbad = _ann.labels_clear(c.nodes, list(c.scene["polylines"].values()),
-                                        _lbls, _chh, _vw[2], _vw[3])
-        g["loop_labels_clear"] = _lok if c.annotation_layer else N_A
-        c.metrics["loop_labels"] = [
-            {k: l.get(k) for k in ("id", "kind", "placed", "x", "y", "offset",
-                                   "dir")}
-            for l in _lbls]
-        c.metrics["loop_labels_unplaced"] = sum(1 for l in _lbls if not l.get("placed"))
+        _others = []
+        for _i in (c.scene.get("delay_edges") or []):
+            _poly = c.scene["polylines"].get(_i) or []
+            _mk = _ann.delay_mark(_poly)
+            if _mk:
+                _xs = [s[0] for s in _mk] + [s[2] for s in _mk]
+                _ys = [s[1] for s in _mk] + [s[3] for s in _mk]
+                _others.append((min(_xs), min(_ys), max(_xs), max(_ys)))
+        _lok, _lbad, _lmin = _lg.legend_clear(
+            c.nodes, list(c.scene["polylines"].values()), _lgrec, _chh,
+            _vw[2], _vw[3], _others)
+        g["legend_clear"] = _lok
+        c.metrics["legend"] = {k: _lgrec.get(k) for k in
+                               ("corner", "x", "y", "w", "h", "lang")}
+        c.metrics["legend_min_gap"] = _lmin
         if _lbad:
-            c.notes.append("loop labels overlapping cards/lines: " + ", ".join(_lbad))
+            c.notes.append("legend overlapping cards/lines/annotations: "
+                           + ", ".join(_lbad))
     _dly = c.scene.get("delay_edges") or []
     if _dly:
         _dok, _dbad, _dmin = _ann.delays_clear(
             c.nodes, [c.scene["polylines"][i] for i in range(len(c.edges))], _dly,
             [f"{e['a']}->{e['b']}" for e in c.edges],
             float(next(iter(c.nodes.values())).get("h", 44)))
-        g["delay_marks_clear"] = _dok if c.annotation_layer else N_A
+        # @delay marks are always part of the delivered face now (the retired
+        # --no-loop-labels switch no longer suppresses them), so the gate is
+        # always live -- no N/A branch.
+        g["delay_marks_clear"] = _dok
         c.metrics["delay_mark_min_box"] = _dmin
         c.metrics["delay_mark_count"] = sum(1 for _ in _dly)
         for _p in _dbad:
             c.notes.append("delay mark: " + _p)
-    if not c.annotation_layer and (_lbls or _dly):
-        c.notes.append("annotation layer suppressed by request "
-                       "(--no-loop-labels): loop_labels_clear / "
-                       "delay_marks_clear recorded N/A (excluded from the "
-                       "pass count, never blocking; grade semantics unchanged)")
 
 
 def _overlay_routing_consistent(c, g):

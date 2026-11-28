@@ -3335,27 +3335,56 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
         # stay identical to the pre-feature engine -- a no-op never writes.
         if _reposition_rec is not None:
             _mode_trace["post_layout_reposition"] = _reposition_rec
-    # annotation layer (single source stdraw/annotations.py): loop labels
-    # (id + name + direction glyph at the loop centroid, nudged onto the
-    # first collision-free slot) are placed ONCE here on the delivered
-    # geometry and shipped in layout.json under "annotations" -- the export
-    # draws them, the interactive layer re-places them on drag, and the
-    # self-check + certificate re-read the shipped positions (check.py /
-    # metrics.py; geometry hard gate).  A graph without loops writes no
-    # annotations key (layout.json bytes unchanged).
+    # corner legend (single source stdraw/legend.py): the two-entry loop-kind
+    # key that replaced the per-loop pills.  Its rect is computed ONCE here on
+    # the delivered geometry and shipped in layout.json under
+    # "annotations" -> "legend" -- the export draws the shipped rect verbatim,
+    # the interactive layer re-places it on drag, and the self-check +
+    # certificate re-read it (check.py / metrics.py; geometry hard gate).
+    # Placement is a real 4-corner search (TL, TR, BL, BR) against the
+    # delivered boxes, lines and other annotations; no corner-scan shortcut,
+    # no hard-coded position.
     from . import annotations as _ann
-    _loop_labels = _ann.place_loop_labels(
+    from . import legend as _legend
+    _legend_others = []
+    for _e in edges_out:
+        if _e.get("delay"):
+            _mk = _ann.delay_mark(_e["route"]["points"])
+            if _mk:
+                _xs = [s[0] for s in _mk] + [s[2] for s in _mk]
+                _ys = [s[1] for s in _mk] + [s[3] for s in _mk]
+                _legend_others.append((min(_xs), min(_ys), max(_xs), max(_ys)))
+    _legend_lang = _legend.figure_lang(
+        [str(getattr(_n, "label", "") or "") for _n in graph.nodes] +
+        [str(getattr(_n, "value", "") or "") for _n in graph.nodes])
+    # A legend wider/taller than the canvas minus the 12px inset cannot be
+    # delivered at any corner without either breaking the contract or failing
+    # the gate on a tiny figure.  Grow the canvas by exactly the shortfall
+    # (right/bottom only -- content coordinates are untouched, so nothing
+    # re-routes), and record the growth honestly on the shipped record.  A
+    # canvas that already fits keeps its bytes.
+    _lg_w, _lg_h = _legend.legend_size(_legend_lang)
+    _grown = [0.0, 0.0]
+    if W < _lg_w + 2 * _legend.EDGE_INSET:
+        _grown[0] = round(_lg_w + 2 * _legend.EDGE_INSET - W, 1)
+        W = round(W + _grown[0], 1)
+    if H < _lg_h + 2 * _legend.EDGE_INSET:
+        _grown[1] = round(_lg_h + 2 * _legend.EDGE_INSET - H, 1)
+        H = round(H + _grown[1], 1)
+    _legend_rec = _legend.place_legend(
         {v: {"x": pos[v], "y": y[v], "w": widths[v]} for v in nodes},
         [[tuple(p) for p in e["route"]["points"]] for e in edges_out],
-        graph.loops, card_h, W, H,
-        edges=[(e["a"], e["b"]) for e in edges_out])
+        card_h, W, H, _legend_lang, others=_legend_others)
+    if _grown[0] or _grown[1]:
+        _legend_rec["canvas_grown"] = _grown
     v4 = {
         "viewBox": [0, 0, W, H],
         "nodes": {v: {"x": pos[v], "y": y[v], "w": widths[v]} for v in nodes},
         "edges": edges_out,
         "bars": {},
-        # loop labels ride the layout (key absent when the graph has no loop)
-        **({"annotations": {"loop_labels": _loop_labels}} if _loop_labels else {}),
+        # the corner legend rides the layout (always present: the two-color
+        # key describes the loop ink of every drawing)
+        "annotations": {"legend": _legend_rec},
         "meta": {
             "rows": len(row_y_out),
             "rowY": row_y_out,

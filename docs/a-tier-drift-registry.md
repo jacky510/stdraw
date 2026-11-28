@@ -913,3 +913,66 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 
 - `layout.json` 与 `geometry_report.json` 逐字节不变（14 图皆然）——消费方若 pin 的是布局/几何产物，本变更**零影响**。
 - 消费方若把 `certificate.json` 整文件做字节 pin 且样本落在上述 14 图的族里，需按本条登记重取（差分为新增 `edge` 键，语义上只增信息、不减任何字段）。0.10.1 补丁版发布说明须与此口径一致：`edge` 在两条几何门上是**必出**字段。
+
+## 12. 登记 #12：回路编号药丸 → 画布角落图例（2026-11-28，并入 0.10.1）
+
+### 12.1 批准来源与变更内容
+
+- **批准**：owner 2026-11-28 当面定稿（口径冻结）：「去掉回路编号标注，改为角落『色线 + 名称』图例（增强/调节，中英随图，不得遮挡）」，并要求金标准按已批准流程 re-bless、本册新增条目、附逐字段 diff。
+- **变更内容**：① 逐回路药丸标签层（`annotations.loop_labels`，含方向 glyph 与四圈候选位搜索）整体退役，改为**画布角落图例**：两项固定文案（增强回路 / 调节回路；英文 `Reinforcing loop` / `Balancing loop`），每项 22px × 2.6px 带箭头线样，墨色取主题 `loop_r` / `loop_b`；② 图例落位由几何计算确定（左上→右上→左下→右下固定顺序，取第一个与所有卡片 / 连线折线 / 其它标注 ≥8px、距 viewBox ≥12px 的角；四角均不满足时取实测间隙最大者并记录实测值），记录写入 `layout.json` `annotations.legend`（corner/x/y/w/h/lang），`--from-layout` 与交互页原样回放；③ 证书门 `loop_labels_clear` → 显式 `"N/A"`（note：`annotation layer replaced by legend`），新增 live 门 `legend_clear`，`delay_marks_clear` 改为恒实测；④ geometry report check 14 转 N/A、新增 14b；若画布小到装不下图例（12px 内缩放不下），画布按缺口在右/下精确加宽并在 `annotations.legend` 写 `canvas_grown`（内容坐标不动、不重路由；金标准 8 图均不触发，故重 bless 后的哈希不受影响——本条为小图兜底，用例 `tests/test_anchor_slots.py::test_dsl_designation_gate_clean_is_honored` 的 2 节点图实测触发：viewBox 192→262，间隙 40.0px，`legend_clear` true、geometry fail 0）；⑤ `--no-loop-labels` 保留接受但变 no-op（帮助标 Deprecated，0.11.0 移除）；⑥ demos / gallery / README 双语 / grading-contract / layout-modes 双语 / SKILL 同步重渲重写。
+- **阈值**：无放宽。`legend_clear` 是新门（≥8px 障碍间隙、≥12px viewBox 内缩），旧门阈值一个没动；`gates_passed` 分母语义不变（N/A 字符串不进分母）。
+
+### 12.2 两腿口径
+
+- 基线腿 = 基点 `6a8c30e`（`git archive` 解包后按同参数渲染）；改后腿 = 分支 `stdraw/legend-corner`（同一 worktree）。同一解释器（Python 3.12 + ortools）、同机、逐图单飞。
+- 比对面：`layout.json` / `certificate.json` / `geometry_report.json` / `loops_audit.json`（JSON 叶子级 diff）+ `demo-2d.html`（字节）。金标准 8 图逐图跑完。
+
+### 12.3 逐字段 diff（8 金标准，叶子级，程序现读 2026-11-28）
+
+变化集合**只**落在这 5 组路径（合计叶子数，跨 8 图）：
+
+| 路径组 | 叶子数 | 变化形态 |
+|---|---|---|
+| `layout.json:/annotations/legend/*` | +56（8×7） | 新增全量键（corner/x/y/w/h/lang + min_gap） |
+| `layout.json:/annotations/loop_labels/*` | −247 | 药丸层整体消失（位置 / 名称 / dir / dir_source / placed） |
+| `certificate.json:/gates/legend_clear` | 8 | 新增，8/8 = `true` |
+| `certificate.json:/gates/loop_labels_clear` | 8 | `true` → `"N/A"` |
+| `certificate.json:/metrics/legend/*` + `/metrics/legend_min_gap` | +48 +8 | 新增（角落与实测间隙） |
+| `certificate.json:/metrics/loop_labels/*` + `/metrics/loop_labels_unplaced` | −126 / −8 | 药丸层 metrics 消失 |
+| `certificate.json:/honest_notes/[0..6]` | 8×7 | 仅**索引整体后移一位**（新 note `annotation layer replaced by legend` 插到首位；字符串集合不变，7 条原文逐字一致） |
+| `geometry_report.json:/checks/[14]` | 16 | 旧 check 14 文案转 `(N/A: annotation layer replaced by legend)`（pass 字段同步） |
+| `geometry_report.json:/checks/[15]` | 24 | 新增 14b（legend 间隙检查） |
+| `loops_audit.json` | **0** | 逐字节不变（8/8）——回路语义审计与图例无关 |
+
+**零变化的证据**（同一脚本输出，未出现在任何 diff 组里）：`nodes` / `edges` / `viewBox` / `meta` / `crossings` / `visual_crossings` / `component_crossings` / `min_gap` / `CV` / 其余全部门与 metrics 全部逐叶一致；`demo-2d.html` 之外无产物受影响。即**布局与路由零漂移**，漂移纯在标注面与证书表征。
+
+### 12.4 汇总（8 图）
+
+| 图 | 旧 gates | 新 gates | grade | 图例角落 | 实测最小间隙 px |
+|---|---|---|---|---|---|
+| eroding-goals | 13/13 | 13/13 | best → best | tl | 16.0 |
+| escalation | 13/13 | 13/13 | best → best | tl | 51.3 |
+| fixes-that-fail | 13/13 | 13/13 | best → best | tl | 18.0 |
+| growth-and-underinvestment | 14/14 | 14/14 | best → best | tl | 96.0 |
+| limits-to-growth | 13/13 | 13/13 | best → best | tl | 18.0 |
+| shifting-the-burden | 13/13 | 13/13 | best → best | tl | 30.0 |
+| success-to-the-successful | 15/15 | 15/15 | best → best | tl | 44.5 |
+| tragedy-of-the-commons | 13/13 | 13/13 | best → best | tl | 30.0 |
+
+- 门计数：8/8 **完全不变**（一换一：`loop_labels_clear` 退出分母、`legend_clear` 进入分母）；grade 0 升降；丢门 / 删门行 **0**（旧门以 N/A 行保留，`repair.GATE_HINTS` 由 `loop_labels_clear` 改键为 `legend_clear`，旧键对应门已无 live 语义）。
+- 图例 8/8 落在左上角（12,12；w=162 h=18，中文面），实测最小间隙 16.0–96.0px，全部 ≥8px 合同、全部 ≥12px viewBox 内缩。
+
+### 12.5 冻结基线处置
+
+- `tests/golden/baseline.json`（金标准 8/8）：**按本卡批准重 bless 一次**，命令 `python tests/golden_gate.py --update-baseline`；重 bless 后 `python tests/golden_gate.py` = **8/8 ALL GREEN（baseline identical）**。重 bless 前的漂移只含 `sha256.layout` 与 `sha256.certificate` 两类（16 条失败行 = 8×2），`sha256.loops_audit` 一条都没有 —— 即哈希面漂移同样是「仅 layout + certificate」。
+- `tests/baselines/`（ortho-v1 冻结）：`docs/dsl-spec` 与 `tests/baselines/` 均未触碰；ortho-v1 冻结行为不在本卡范围（本卡只动 auto 标注面），`tests/test_frozen_baselines*` 全绿。
+
+### 12.6 byte-pinned 消费方（STDRAW_PIN）
+
+- 8777 消费方若 pin 了 `layout.json` / `certificate.json` / `demo-2d.html` 的 sha256：**需重生成**（本次三面都变）。提示：`loop_labels` 键消失、`legend` 键新增、`gates.loop_labels_clear` 变 `"N/A"`、`gates.legend_clear` 新增。
+- 本卡不改 8777，也不推任何远端。
+
+### 12.7 明写不解决项
+
+- 图例文案判定用「可见文本是否含 CJK」这一条规则（`stdraw/legend.py::figure_lang`），**仓库原本没有运行时语言字段**（`Graph` 无 lang、DSL 无语言声明），因此不是「复用既有判定」而是「把语言门的 CJK 类接过来当唯一判据」——CJK 类与 `tests/check_language_policy.py` 的 `CJK` 正则**同一集合**（`tests/test_legend.py::test_cjk_class_matches_the_language_gate` 逐样本对拍）。若将来引入显式语言字段，应改为优先读字段。
+- 四角全失败时的降级路径只有单测覆盖（构造全阻塞画布），真实语料未触发；降级语义是「如实判假 + 记录实测间隙」，不做「缩字号 / 换行」等次级策略（避免图例形态漂移）。

@@ -62,8 +62,12 @@ class TestCertificateContract(unittest.TestCase):
         self.assertTrue(cert["grade_semantics"])
         self.assertIsInstance(cert["blocking_gates"], list)
         passed, total, gates = _gate_tally(cert)
-        self.assertEqual(total, len(gates))
-        self.assertEqual(passed, sum(1 for v in gates.values() if v))
+        # "N/A" slots (retired criteria, manual coordinates) are excluded from
+        # the denominator by caliber; metadata records (dicts) never count.
+        live = [k for k, v in gates.items() if not isinstance(v, dict)]
+        na = [k for k, v in gates.items() if v == "N/A"]
+        self.assertEqual(total, len(live) - len(na))
+        self.assertEqual(passed, sum(1 for v in gates.values() if v is True))
         self.assertEqual(cert["blocking_gates"],
                          [k for k, v in gates.items() if v is False])
 

@@ -191,13 +191,13 @@ def scene_from_auto(v4: dict) -> dict:
             "from_layout": v4["meta"].get("from_layout"),
             # line-kind statistics (arc > straight > polyline hierarchy report)
             "line_kinds": [e["route"].get("kind") for e in v4["edges"]],
-            # annotation layer pass-through: loop-label positions shipped in
-            # layout.json (re-verified in certificate_auto; empty when the
-            # graph declares no loop) + the canvas they must sit inside, and
-            # the indices of the @delay links (mark geometry is re-verified)
-            "loop_labels": (v4.get("annotations") or {}).get("loop_labels") or [],
+            # annotation pass-through: the corner legend rect shipped in
+            # layout.json (re-verified in certificate_auto; always present),
+            # the canvas it must sit inside, and the indices of the @delay
+            # links (mark geometry is re-verified)
+            "legend": (v4.get("annotations") or {}).get("legend"),
             # .get: caller-built minimal scenes (unit fixtures) carry no
-            # canvas; the label gate reads it only when labels exist.
+            # canvas; the legend gate reads it only when a rect exists.
             "viewBox": v4.get("viewBox"),
             "delay_edges": [i for i, e in enumerate(v4["edges"]) if e.get("delay")],
             }
@@ -1388,8 +1388,10 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
         hard_ok = (hard_ok and g["anchors_standard"]       # on-border + angle-met
                    and g["visual_crossings_zero"])
         # annotation gates (present only on drawings that carry the
-        # annotation; absent keys are neutral)
-        hard_ok = (hard_ok and g.get("loop_labels_clear", True)
+        # annotation; absent keys are neutral).  The loop-label layer is
+        # retired (its criterion is an explicit N/A slot in the registry);
+        # the corner legend gate and the @delay mark gate are live.
+        hard_ok = (hard_ok and g.get("legend_clear", True)
                    and g.get("delay_marks_clear", True))
     dual_ok = routing_consistent is not False   # dual-accounting mismatch -> refuse the certificate
     if plz_l1:

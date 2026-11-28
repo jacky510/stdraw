@@ -88,6 +88,41 @@ def find_cjk(text):
     return out
 
 
+# Corner legend wording (one rule, shared with the engine): the legend must
+# speak the drawing's language. Chinese figures carry the Chinese names, every
+# other figure the English ones -- never both, never the wrong one.
+LEGEND_ZH = ("\u589e\u5f3a\u56de\u8def", "\u8c03\u8282\u56de\u8def")
+LEGEND_EN = ("Reinforcing loop", "Balancing loop")
+
+
+def _legend_block(text):
+    m = re.search(r'<g id="stdraw-legend".*?</g>', text, flags=re.S)
+    return m.group(0) if m else None
+
+
+def check_legend_language(text, rel):
+    """The corner legend must follow the figure's language (one definition).
+
+    The figure language is read from the drawing's own visible text (CJK
+    anywhere outside the legend block = a Chinese figure), i.e. the same rule
+    the engine applies when it picks the wording.
+    """
+    block = _legend_block(text)
+    if block is None:
+        return []
+    zh_fig = bool(CJK.search(text.replace(block, " ")))
+    want, other = (LEGEND_ZH, LEGEND_EN) if zh_fig else (LEGEND_EN, LEGEND_ZH)
+    lang = "zh" if zh_fig else "en"
+    problems = []
+    for w in want:
+        if w not in block:
+            problems.append(f"{rel}: legend missing {w!r} for a {lang} drawing")
+    for w in other:
+        if w in block:
+            problems.append(f"{rel}: legend carries {w!r} in a {lang} drawing")
+    return problems
+
+
 def check_en_text_file(rel):
     """EN face text file: zero CJK outside whitelisted labels / regions."""
     path = os.path.join(ROOT, rel)
@@ -97,6 +132,12 @@ def check_en_text_file(rel):
     # region exemptions: md code fences
     if rel.endswith(".md"):
         text = re.sub(r"```.*?```", " ", text, flags=re.S)
+    # the legend block is graded by its own language rule (above) and is not
+    # model text: drop it before the CJK scan
+    block = _legend_block(text)
+    if block is not None:
+        problems += check_legend_language(text, rel)
+        text = text.replace(block, " ")
     # whitelist known model labels (longest first so no label eats another)
     for w in sorted(DEMO_LABEL_WHITELIST + LANGUAGE_SWITCH_LABELS,
                     key=len, reverse=True):

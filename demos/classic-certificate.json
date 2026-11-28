@@ -308,63 +308,15 @@
   "symmetry_mirror_err": 0,
   "spine_axis_deviation": 0,
   "midline_deviation": 0,
-  "loop_labels": [
-   {
-    "id": "R1",
-    "kind": "R",
-    "placed": true,
-    "x": 260,
-    "y": 371,
-    "offset": 160.4,
-    "dir": "ccw"
-   },
-   {
-    "id": "B1",
-    "kind": "B",
-    "placed": true,
-    "x": 222,
-    "y": 107,
-    "offset": 144.3,
-    "dir": "ccw"
-   },
-   {
-    "id": "B2",
-    "kind": "B",
-    "placed": true,
-    "x": 500,
-    "y": 107,
-    "offset": 144.3,
-    "dir": "cw"
-   },
-   {
-    "id": "B3",
-    "kind": "B",
-    "placed": true,
-    "x": 642,
-    "y": 109,
-    "offset": 95.9,
-    "dir": "ccw"
-   },
-   {
-    "id": "B4",
-    "kind": "B",
-    "placed": true,
-    "x": 528,
-    "y": 440,
-    "offset": 128.0,
-    "dir": "cw"
-   },
-   {
-    "id": "R2",
-    "kind": "R",
-    "placed": true,
-    "x": 692,
-    "y": 357,
-    "offset": 144.3,
-    "dir": "cw"
-   }
-  ],
-  "loop_labels_unplaced": 0
+  "legend": {
+   "corner": "tl",
+   "x": 12,
+   "y": 12,
+   "w": 162,
+   "h": 18,
+   "lang": "zh"
+  },
+  "legend_min_gap": 144.7
  },
  "gates": {
   "box_press_zero": true,
@@ -380,7 +332,8 @@
   "mutual_pairs_closed": true,
   "lines_no_coincidence": true,
   "visual_crossings_zero": true,
-  "loop_labels_clear": true,
+  "loop_labels_clear": "N/A",
+  "legend_clear": true,
   "routing_consistent": true
  },
  "gates_passed": "15/15",
@@ -414,6 +367,7 @@
   "dominant": "symmetry_axis_alignment"
  },
  "honest_notes": [
+  "annotation layer replaced by legend",
   "Hard-gate caliber: box press = 0 (1px margin), edge-box clearance >= 16px, smooth anchors, simple-graph regularity",
   "Mutual pairs (a<->b bidirectional edges): two-line minimum distance >= 4px (lens double-arc / parallel offset / outer detour; merging back into a double-arrowhead line is forbidden; card-piercing counting deduped per edge x card)",
   "Line-line visual coincidence pairs = 0 (any two lines running in parallel within <1px over >8px count as coincident; momentary meetings at endpoint anchors excluded; machine-checkable metric)",

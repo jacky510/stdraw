@@ -34,9 +34,8 @@ pip install stdraw        # or inside the repo: pip install -e .
 stdraw layout model.cld --outdir out --pitch 62
 # Arc-prefixed lines (auto recipe)
 stdraw layout model.cld --outdir out --linestyle arc
-# Suppress the annotation layer in the demo (loop-center labels AND @delay
-# marks, one switch); the certificate then records the two annotation gates
-# as N/A (grade semantics unchanged)
+# Deprecated no-op (accepted for compatibility, removed in 0.11.0): the
+# per-loop label layer was replaced by the corner legend
 stdraw layout model.cld --outdir out --no-loop-labels
 # Exact crossing-number layer (proven-optimal cr(G), needs stdraw[solver])
 stdraw layout model.cld --outdir out --exact
@@ -57,20 +56,27 @@ pip install "stdraw[solver]"
   mode-aware arrangement regularity (bowtie-vertex / spine-wing / vertical-column /
   ring / mirror-symmetric / lens-chain / layered auto-selected by structure with trial gates; crossings and row
   alignment are reported soft targets since v0.6.0).
-- Loop-reading aids (default on): every declared loop carries a loop-center
-  label (id + name + direction glyph; `Loops: on/off` toggle on the demo page);
-  loop-member edges (loops of >= 3 nodes) default to an arc bending along
+- Loop-reading aids (default on): the loop families are named by a **corner
+  legend** - two entries only, each a 22px line sample in the theme's loop
+  ink (`loop_r` / `loop_b`) plus its name; the wording follows the drawing's
+  language (Chinese names for a CJK drawing, `Reinforcing loop` /
+  `Balancing loop` otherwise). The legend is placed in the first canvas
+  corner that fits (TL, TR, BL, BR) keeping >= 8px from every card, line and
+  annotation and >= 12px inside the viewBox, recorded in `layout.json`
+  `annotations.legend` (corner/x/y/w/h/lang) so `--from-layout` and the
+  demo's drag replay reproduce it; it is hard-gated as `legend_clear`
+  (the retired `loop_labels_clear` slot stays in the certificate as an
+  explicit `N/A` with the note `annotation layer replaced by legend`).
+  Loop-member edges (loops of >= 3 nodes) default to an arc bending along
   their loop - straight / polyline fallbacks are recorded with measured
-  reasons in `certificate.json` -> `loop_arcs.fallbacks`; `@delay` edges carry
-  a double-tick delay mark. All hard-gated (`loop_labels_clear`,
-  `delay_marks_clear`). The whole annotation layer (labels + delay marks,
-  one switch) can be suppressed at render time with the CLI flag
-  `--no-loop-labels`; the certificate then records the two annotation gates
-  as `N/A` (excluded from the pass count, never blocking; grade semantics
-  unchanged). Note: the certificate field `line_style` (and the CLI
-  `--linestyle` argument) is the REQUEST, not the delivered drawing - the
-  delivered line-kind facts are `metrics.line_kind_counts` (also printed as
-  "line kinds ..." in the demo headline and the CLI summary).
+  reasons in `certificate.json` -> `loop_arcs.fallbacks`; `@delay` edges
+  carry a double-tick delay mark, hard-gated as `delay_marks_clear` (always
+  measured). `--no-loop-labels` is a deprecated no-op (kept for CLI
+  compatibility, removed in 0.11.0). Note: the certificate field
+  `line_style` (and the CLI `--linestyle` argument) is the REQUEST, not the
+  delivered drawing - the delivered line-kind facts are
+  `metrics.line_kind_counts` (also printed as "line kinds ..." in the demo
+  headline and the CLI summary).
 
 ## Certificate Reading Rules (honest grading — pass through verbatim)
 

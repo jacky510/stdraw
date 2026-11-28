@@ -947,7 +947,7 @@ function metrics() {
           cv: Math.round(cv * 1000) / 1000, row: Math.round(aligned / ids.length * 1000) / 1000};
 }
 function refreshMetrics() {
-  annRefreshLabels();   // annotation layer: loop labels re-placed after every geometry change
+  legendRefresh();   // corner legend: re-placed after every geometry change
   var el = document.getElementById('stdraw-metrics');
   if (!el) return;
   var m = metrics();
@@ -2347,72 +2347,72 @@ function annSegHitsRect(x1, y1, x2, y2, cx, cy, hw, hh) {
   }
   return t1 - t0 > 1e-9;
 }
-var ANN_RADII = [0, 12, 20, 28, 36, 44, 52, 64, 80, 96, 112, 128, 144, 160], ANN_DIRS = 12;
-var ANN_RADII_FAR = [168, 176, 184, 192, 200, 212, 224, 240, 256], ANN_DIRS_FAR = 24;
-var ANN_EDGE = 4, ANN_BOX_GAP = 4, ANN_TARGET_GAP = 8, ANN_LABEL_GAP = 8;
-var loopLabels = D.loops || [];
-function annLabelClear(cx, cy, w, h, others, gap) {
-  if (gap === undefined) gap = ANN_BOX_GAP;
-  if (cx - w / 2 < ANN_EDGE || cx + w / 2 > VB[2] - ANN_EDGE || cy - h / 2 < ANN_EDGE || cy + h / 2 > VB[3] - ANN_EDGE) return false;
-  var hw = w / 2 + gap, hh = h / 2 + gap, ks = Object.keys(nodes), i, j, n, pts;
-  for (i = 0; i < ks.length; i++) { n = nodes[ks[i]]; if (annRectGap(cx, cy, w, h, n.x, n.y, n.w, cardH) < gap - 1e-9) return false; }
-  for (i = 0; i < edges.length; i++) { pts = edges[i].pts; for (j = 0; j + 1 < pts.length; j++) { if (annSegHitsRect(pts[j][0], pts[j][1], pts[j + 1][0], pts[j + 1][1], cx, cy, hw, hh)) return false; } }
-  for (i = 0; i < others.length; i++) { if (annRectGap(cx, cy, w, h, others[i][0], others[i][1], others[i][2], others[i][3]) < ANN_LABEL_GAP - 1e-9) return false; }
-  return true;
+var legend = D.legend || null;
+function lgRectGap(ax0, ay0, ax1, ay1, bx0, by0, bx1, by1) {
+  var dx = Math.max(bx0 - ax1, ax0 - bx1, 0), dy = Math.max(by0 - ay1, ay0 - by1, 0);
+  return Math.hypot(dx, dy);
 }
-function annPlaceLabels() {
-  var placed = [], i;
-  for (i = 0; i < loopLabels.length; i++) {
-    var l = loopLabels[i], mem = l.members || [], ok = false, cx = null, cy = null, r, k, seen = {};
-    var sx = 0, sy = 0, cnt = 0;
-    mem.forEach(function (v) { var n = nodes[v]; if (n) { sx += n.x; sy += n.y; cnt++; } });
-    if (cnt >= 2) {
-      var cx0 = sx / cnt, cy0 = sy / cnt;
-      var rings = [ANN_RADII, ANN_RADII_FAR], gaps = [ANN_TARGET_GAP, ANN_BOX_GAP], g, nd;
-      outer:
-      for (g = 0; g < 4; g++) {
-        var ring = rings[g >> 1], gap = gaps[g & 1];
-        seen = {};
-        for (r = 0; r < ring.length; r++) {
-          nd = (ring[r] === 0) ? 1 : (ring === ANN_RADII ? ANN_DIRS : ANN_DIRS_FAR);
-          for (k = 0; k < nd; k++) {
-            var a = 2 * Math.PI * k / nd - Math.PI / 2;
-            var tx = Math.round(cx0 + ring[r] * Math.cos(a));
-            var ty = Math.round(cy0 + ring[r] * Math.sin(a));
-            if (seen['x' + tx + 'y' + ty]) continue;
-            seen['x' + tx + 'y' + ty] = 1;
-            if (annLabelClear(tx, ty, l.w, l.h, placed, gap)) { ok = true; cx = tx; cy = ty; break outer; }
-          }
-        }
-      }
-    }
-    l.placed = ok; l.x = cx; l.y = cy;
-    if (ok) placed.push([cx, cy, l.w, l.h]);
-    if (l.g) {
-      if (ok) { l.g.setAttribute('transform', 'translate(' + cx + ' ' + cy + ')'); l.g.removeAttribute('display'); }
-      else { l.g.setAttribute('display', 'none'); }
+function lgPtSeg(px, py, x1, y1, x2, y2) {
+  var vx = x2 - x1, vy = y2 - y1, L2 = vx * vx + vy * vy;
+  if (L2 < 1e-12) return Math.hypot(px - x1, py - y1);
+  var t = ((px - x1) * vx + (py - y1) * vy) / L2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (x1 + vx * t), py - (y1 + vy * t));
+}
+function lgPtRect(px, py, r) {
+  var dx = Math.max(r[0] - px, 0, px - r[2]), dy = Math.max(r[1] - py, 0, py - r[3]);
+  return Math.hypot(dx, dy);
+}
+function lgSegRect(x1, y1, x2, y2, r) {
+  if (lgPtRect(x1, y1, r) === 0 || lgPtRect(x2, y2, r) === 0) return 0;
+  var d = Math.min(lgPtRect(x1, y1, r), lgPtRect(x2, y2, r));
+  var cs = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]], i;
+  for (i = 0; i < 4; i++) d = Math.min(d, lgPtSeg(cs[i][0], cs[i][1], x1, y1, x2, y2));
+  return d;
+}
+function legendMinGap(x, y, w, h) {
+  var r = [x, y, x + w, y + h], gap = Infinity, i, j, n, pts, ks = Object.keys(nodes);
+  for (i = 0; i < ks.length; i++) {
+    n = nodes[ks[i]];
+    gap = Math.min(gap, lgRectGap(r[0], r[1], r[2], r[3],
+      n.x - n.w / 2, n.y - cardH / 2, n.x + n.w / 2, n.y + cardH / 2));
+  }
+  for (i = 0; i < edges.length; i++) {
+    pts = edges[i].pts || [];
+    for (j = 0; j + 1 < pts.length; j++) {
+      gap = Math.min(gap, lgSegRect(pts[j][0], pts[j][1], pts[j + 1][0], pts[j + 1][1], r));
     }
   }
+  return gap;
 }
-loopLabels.forEach(function (l) { l.g = null; });
-(function () {
-  var gs = svg.querySelectorAll('g.stdraw-looplabel'), i, j;
-  for (i = 0; i < gs.length; i++) {
-    var id = gs[i].getAttribute('data-loop');
-    for (j = 0; j < loopLabels.length; j++) { if (String(loopLabels[j].id) === id) loopLabels[j].g = gs[i]; }
+var legendLayer = document.getElementById('stdraw-legend');
+function legendPlace() {
+  if (!legend || !legendLayer) return;
+  var EDGE = 12, GAP = 8, w = legend.w, h = legend.h, W = VB[2], H = VB[3], i, x, y, g, inside;
+  var cs = [['tl', EDGE, EDGE], ['tr', W - EDGE - w, EDGE],
+            ['bl', EDGE, H - EDGE - h], ['br', W - EDGE - w, H - EDGE - h]];
+  var best = null, bestGap = -1;
+  for (i = 0; i < cs.length; i++) {
+    x = cs[i][1]; y = cs[i][2];
+    inside = (x >= EDGE - 1e-9 && y >= EDGE - 1e-9 && x + w <= W - EDGE + 1e-9 && y + h <= H - EDGE + 1e-9);
+    g = inside ? legendMinGap(x, y, w, h) : -1;
+    if (inside && g >= GAP - 1e-9) { best = cs[i]; bestGap = g; break; }
+    if (g > bestGap) { bestGap = g; best = cs[i]; }
   }
-})();
-var annLabelLayer = document.getElementById('stdraw-looplabels');
+  if (!best) return;
+  legend.corner = best[0]; legend.x = Math.round(best[1]); legend.y = Math.round(best[2]);
+  legendLayer.setAttribute('transform', 'translate(' + legend.x + ' ' + legend.y + ')');
+}
 var loopsOn = true;
 function setLoopsToggle(on) {
   loopsOn = on;
-  if (annLabelLayer) annLabelLayer.style.display = on ? '' : 'none';
+  if (legendLayer) legendLayer.style.display = on ? '' : 'none';
   var b = document.getElementById('stdraw-loops-toggle');
   if (b) b.textContent = 'Loops: ' + (on ? 'on' : 'off');
 }
 var btnL = document.getElementById('stdraw-loops-toggle');
 if (btnL) btnL.addEventListener('click', function () { setLoopsToggle(!loopsOn); });
-function annRefreshLabels() { if (!loopLabels || !loopLabels.length) return; annPlaceLabels(); }
+function legendRefresh() { legendPlace(); }
 function annDelayMarkD(pts) {
   var segs = [], total = 0, i, d;
   for (i = 0; i + 1 < pts.length; i++) {

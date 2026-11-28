@@ -507,6 +507,12 @@ id 顺序）驱动；同构图的对应节点同色 → 对应槽位。已验证
 | lens-chain | 行距恒等 + 24px 列吸附 ≥60% + 透镜合同（每个互指对 = 两条 Q 弧、鼓度 ≥0.15、异侧、两弧间距 ≥12px） |
 | layered | 行距恒等 + 24px 列吸附 ≥60%（简单图） |
 
+### 标注面（回路图例，2026-11-28）
+
+- 回路身份不再逐回路画药丸标签（`annotations.loop_labels` 已退役），改为**画布角落图例**：只有两项——增强回路（红 `loop_r`）与调节回路（蓝 `loop_b`），每项 = 22px 线样（2.6px 粗、带箭头）+ 名称；文字随图（中文图写「增强回路 / 调节回路」，英文图写 `Reinforcing loop` / `Balancing loop`，判定口径见 `stdraw/legend.py::figure_lang`，CJK 类与语言门 `tests/check_language_policy.py` 同一定义）。
+- 落位确定性：按左上 → 右上 → 左下 → 右下固定顺序试角，取第一个与所有卡片、连线折线、其它标注保持 ≥8px、且距 viewBox 边 ≥12px 的角落；四角都不满足时取实测间隙最大的角，并在证书记录实测最小间隙（该门判假、阻塞 grade）。画布小到装不下图例时，画布按缺口在右 / 下**精确加宽**（内容坐标不动、不重路由），并在落位记录里写 `canvas_grown`（`[dw, dh]`，没加宽时不出现）。落位记录写进 `layout.json` 的 `annotations.legend`（`corner` / `x` / `y` / `w` / `h` / `lang`），`--from-layout` 与交互页原样回放。
+- 证书门：`legend_clear` 取代 `loop_labels_clear`；旧槽位保留为显式 `"N/A"`（note：`annotation layer replaced by legend`），不进 `gates_passed` 分母、不阻塞；geometry report 侧 check 14 转 N/A、新增 14b。`delay_marks_clear` 恒实测（`--no-loop-labels` 已是弃用空操作，0.11.0 移除）。
+
 ## 方框标准锚点集（16 点，ref-scrubbed；ref-scrubbed 起为**缺省吸附口径**）
 
 - **口径**：每框 16 个离散标准连接点 = 4 边中点 + 4 角点 + 每边 2 个黄金

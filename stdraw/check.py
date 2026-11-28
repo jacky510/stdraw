@@ -798,20 +798,38 @@ def _agr_13_path_d_consistency(P, chk):
          if pathd_n else "no vg path_d routes in this graph (trivially passes)"))
 
 def _agr_14_annotation_layer(layout, nodes, edges, P, CARD_H, W, H, chk):
-    """Checks 14/15: loop labels + delay marks clear. Pure move."""
-    # 14/15. Annotation layer (single source stdraw/annotations.py): the
-    # positions shipped in layout.json are re-read here -- never recomputed
-    # from a different model -- and tested against the delivered cards and
-    # lines.  Both checks exist only when the layout carries the annotation
-    # (older layout.json / ortho outputs keep their check list byte-identical).
+    """Checks 14/14b/15: retired loop-label layer (N/A) + legend + @delay marks.
+
+    The per-loop label pills were replaced by the corner legend, so the
+    criterion that gated them no longer applies -- it stays in the report as
+    an explicit N/A row (never silently deleted), with the replacement stated
+    in its detail.  The legend rect shipped in layout.json is re-read here,
+    never recomputed from a different model, and tested against the delivered
+    cards and lines; the @delay marks keep their own check.
+    """
     from . import annotations as _ann
-    _lbls = ((layout.get("annotations") or {}).get("loop_labels")) or []
-    if _lbls:
-        _lok, _lbad = _ann.labels_clear(nodes, [p for p, _ in P], _lbls, CARD_H, W, H)
-        chk("14. loop labels clear of cards, lines and each other (>=4px cards/lines, >=8px labels, inside viewBox)",
+    from . import legend as _lg
+    chk("14. loop labels clear of cards, lines and each other "
+        "(N/A: annotation layer replaced by legend)",
+        True, "annotation layer replaced by legend")
+    _lgrec = ((layout.get("annotations") or {}).get("legend")) or None
+    if _lgrec:
+        _others = []
+        for _p, _e in P:
+            if _e.get("delay"):
+                _mk = _ann.delay_mark(_p)
+                if _mk:
+                    _xs = [s[0] for s in _mk] + [s[2] for s in _mk]
+                    _ys = [s[1] for s in _mk] + [s[3] for s in _mk]
+                    _others.append((min(_xs), min(_ys), max(_xs), max(_ys)))
+        _lok, _lbad, _lmin = _lg.legend_clear(nodes, [p for p, _ in P], _lgrec,
+                                              CARD_H, W, H, _others)
+        chk("14b. legend clear of cards, lines and other annotations "
+            "(>=8px, >=12px inside the viewBox)",
             _lok,
             (str(_lbad[:5]) if _lbad else
-             f"{sum(1 for l in _lbls if l.get('placed'))}/{len(_lbls)} labels placed, all clear"))
+             f"corner {_lgrec.get('corner')} / {_lgrec.get('lang')} / "
+             f"min clearance {_lmin}px"))
     _dly = [i for i, e in enumerate(edges) if e.get("delay")]
     if _dly:
         _dok, _dbad, _dmin = _ann.delays_clear(

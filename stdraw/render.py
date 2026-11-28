@@ -325,7 +325,7 @@ def render_auto_html(v4: dict, graph_name: str = "", cert: dict = None,
     for i, e in enumerate(edges):
         e["_idx"] = i
         parts.append(f'<g data-edge="{i}">' +
-                     _edge_svg(e, labels, values, T, show_delay=loop_labels) +
+                     _edge_svg(e, labels, values, T, show_delay=True) +
                      '</g>')
     # planarization witness markers (contract section 3; L1 output only —
     # L0/L2 scenes carry no planarization key and keep today's bytes).
@@ -450,18 +450,6 @@ def render_auto_html(v4: dict, graph_name: str = "", cert: dict = None,
                      'h.addEventListener("pointerleave",function(){'
                      't.style.display="none";});'
                      '})(els[i]);}})();</scr' + 'ipt>')
-    # loop labels (annotation layer, single source stdraw/annotations.py):
-    # the positions were computed by the layout pipeline on this very
-    # geometry and shipped in layout.json["annotations"] -- drawn verbatim,
-    # never re-derived here (the drag layer re-places them with its JS port
-    # after a drag).  Labels sit under the cards: the geometry gate already
-    # guarantees they touch no card and no line, so the order only matters
-    # for a drawing that failed that gate (then the card wins, visibly).
-    _labels = ((v4.get("annotations") or {}).get("loop_labels")) or []
-    if _labels and loop_labels:
-        from .annotations import label_svg
-        parts.append('<g id="stdraw-looplabels">' +
-                     ''.join(label_svg(l, T) for l in _labels) + '</g>')
     for v, p in nodes.items():
         x, y, w = p["x"], p["y"], p["w"]
         label = html.escape(labels.get(v, v))
@@ -478,6 +466,16 @@ def render_auto_html(v4: dict, graph_name: str = "", cert: dict = None,
                          f'font-size="{meta.get("fs", [12.5, 14])[1]}" font-weight="bold" '
                          f'fill="{T["card_value"]}">{value}</text>')
         parts.append('</g>')
+    # corner legend (single source stdraw/legend.py): the rect was computed by
+    # the layout pipeline on this very geometry and shipped in
+    # layout.json["annotations"]["legend"] -- drawn verbatim here, never
+    # re-derived (the drag layer re-places it with its JS port after a drag).
+    # Emitted last so the key reads on top of every other element; the
+    # geometry gate guarantees it touches no card and no line.
+    _legend_rec = ((v4.get("annotations") or {}).get("legend")) or None
+    if _legend_rec:
+        from .legend import legend_svg
+        parts.append(legend_svg(_legend_rec, T))
     parts.append('</svg>')
     # L1 overlay (tooltip div + hover script) goes after the svg element —
     # inside the svg a raw <div> breaks out of foreign content and pops
@@ -504,16 +502,17 @@ def render_auto_html(v4: dict, graph_name: str = "", cert: dict = None,
                        # semantics source for drag re-routing)
                        "via": e["route"].get("via"),
                        "pts": e["route"]["points"],
-                       # @delay link (key present only on delayed edges; dropped
-                       # with the rest of the annotation layer when the drawing
-                       # is rendered with loop_labels=False)
-                       **({"delay": True} if (e.get("delay") and loop_labels) else {})}
+                       # @delay link (key present only on delayed edges; the
+                       # || mark is always part of the delivered face now)
+                       **({"delay": True} if e.get("delay") else {})}
                       for e in edges],
-            # loop labels (annotation layer): size + member nodes so the drag
-            # layer's JS port can re-place them; absent without loops
-            **({"loops": [{"id": l["id"], "kind": l["kind"], "w": l["w"], "h": l["h"],
-                           "members": l.get("members") or []} for l in _labels]}
-               if (_labels and loop_labels) else {}),
+            # corner legend: size + wording so the drag layer's JS port can
+            # re-place the same rect (single source stdraw/legend.py)
+            **({"legend": {"w": _legend_rec["w"], "h": _legend_rec["h"],
+                           "lang": _legend_rec.get("lang") or "en",
+                           "x": _legend_rec["x"], "y": _legend_rec["y"],
+                           "corner": _legend_rec.get("corner")}}
+               if _legend_rec else {}),
         }
         # Toolbar hint chrome: English default (repo language policy: EN face,
         # zero CJK in engine chrome); callers override via the `hint` parameter
@@ -532,7 +531,7 @@ def render_auto_html(v4: dict, graph_name: str = "", cert: dict = None,
             '<span id="stdraw-metrics">…</span>'
             '<button id="stdraw-anchors-toggle" type="button">Anchors: off</button>'
             + ('<button id="stdraw-loops-toggle" type="button">Loops: on</button>'
-               if (_labels and loop_labels) else '') +
+               if _legend_rec else '') +
             '<button id="stdraw-export" type="button">Export layout</button>'
             '<button id="stdraw-reset" type="button">Reset</button>'
             '</div>')

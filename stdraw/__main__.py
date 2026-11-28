@@ -136,10 +136,11 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                          "This is the REQUEST; the delivered line-kind facts are printed "
                          "as 'line kinds ...' and live in certificate metrics.line_kind_counts")
     ap.add_argument("--no-loop-labels", dest="loop_labels", action="store_false",
-                    help="suppress the annotation layer in demo-2d.html (loop-center "
-                         "labels AND @delay marks, one switch): the certificate then "
-                         "records loop_labels_clear / delay_marks_clear as N/A (excluded "
-                         "from the pass count, never blocking; grade semantics unchanged)")
+                    help="DEPRECATED, accepted as a no-op: the per-loop label layer "
+                         "was replaced by the corner legend (layout.json "
+                         "annotations.legend), so there is nothing left to suppress. "
+                         "Kept only for command-line compatibility; the switch will be "
+                         "removed in 0.11.0.")
     ap.set_defaults(loop_labels=True)
     ap.add_argument("--pitch", type=int, default=None,
                     help="DEPRECATED pixel parameter (removal planned): row pitch px "
@@ -455,7 +456,6 @@ def _run_pipeline(a):
                             interactive="yes" if a.interactive else "no",
                             drag_layer="yes" if a.interactive else "no",
                             deliverable=True,
-                            annotation_layer=a.loop_labels,
                             hint_status=hint_status,
                             notes=(["deprecated pixel parameter(s) used: "
                                     + ", ".join(_deprecated_used)
@@ -471,10 +471,8 @@ def _run_pipeline(a):
     hp = os.path.join(a.outdir, "demo-2d.html")
     with open(hp, "w", encoding="utf-8") as f:
         f.write(render_html(v4, name, cert, lr, labels, values, a.theme,
-                            loop_labels=a.loop_labels,
                             interactive=a.interactive))
     print(f"      demo -> {hp} (theme {a.theme}"
-          + ("" if a.loop_labels else ", annotation layer off")
           + ("" if a.interactive else ", static (opt in with --interactive)") + ")")
     if rc:
         sys.exit(1)

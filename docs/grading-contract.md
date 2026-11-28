@@ -236,50 +236,45 @@ removal):
 
 ## Appendix B. Annotation gates and the lens-chain tier (auto-v2)
 
-- `loop_labels_clear` -- every certificate of a figure with declared loops
-  carries the loop labels (loop id + name + direction glyph; polarity is
-  carried by colour only, no `+`/`-` glyphs) in `layout.json`
-  `annotations.loop_labels`. The glyph follows the loop's circulation as
-  drawn: >= 3-node loops by the signed area of the member centers in
-  member order, 2-node loops by the relative position of the two member
-  arcs; the verdict is recorded per label (`dir` = `cw` / `ccw`,
-  `dir_source` = `polygon` / `ring`) and echoed in the certificate
-  metrics (`loop_labels[].dir`). An undecidable circulation is recorded
-  honestly (`dir` = null, `dir_source` = `kind:collinear` /
-  `kind:no-ring`) and only then does the glyph fall back to the kind
-  default (B = `ccw`, otherwise `cw`). The shipped positions are
-  re-verified on the delivered coordinates: >= 4px from every card and
-  every line, >= 8px from every other label, >= 4px inside the viewBox. A
-  label that cannot be placed is reported `placed: false`
-  (`metrics.loop_labels_unplaced`), is hidden in the export, and never
-  counts as a violation by itself.
-- Label placement order (raises quality, never lowers the floor): the
-  candidate centers are concentric rings around the loop centroid (near
-  ring up to 160px, then a far ring 168-256px in 24 directions). Slots are
-  tried in four passes -- near ring with the comfort clearance (>= 8px
-  from cards and lines), near ring at the gate floor (4px), far ring with
-  the comfort clearance, far ring at the floor. Slot coordinates round
-  half up exactly like the interactive layer's JS `Math.round`, so the
-  drag replay reproduces the exported positions.
+- `legend_clear` -- the loop-identity face is a **corner legend**: two
+  entries only, each a `22px` x `2.6px` line sample with an arrowhead in
+  the theme's loop ink (`loop_r` / `loop_b`) plus its name. The wording
+  follows the figure's language (`增强回路` / `调节回路` when the drawing's
+  visible text is CJK, `Reinforcing loop` / `Balancing loop` otherwise; the
+  CJK class is the repo language gate's own class, not a second one). The
+  delivered rect is recorded in `layout.json` `annotations.legend`
+  (`corner` / `x` / `y` / `w` / `h` / `lang`), so `--from-layout` and the
+  interactive page replay it verbatim. Placement is deterministic:
+  corners are tried in the fixed order TL, TR, BL, BR and the first corner
+  whose legend rect keeps >= 8px from every card, every edge polyline and
+  every other annotation wins; when none qualifies the corner with the
+  largest measured clearance is kept and the measured clearance is written
+  to `metrics.legend_min_gap` -- the gate is then `false` and blocks the
+  grade. The rect must also sit >= 12px inside the viewBox; when the canvas
+  is too small to hold the legend at that inset (a tiny figure), the canvas
+  grows by exactly the shortfall on the right / bottom -- content
+  coordinates never move, so nothing re-routes -- and the shipped record
+  carries `canvas_grown` (`[dw, dh]`, absent when no growth happened). The
+  gate is re-verified on the delivered coordinates, listed in the
+  certificate gate table (counted in `gates_passed`) and as geometry-report
+  check 14b.
+- `loop_labels_clear` -- **retired** by the legend (one identity marker per
+  drawing instead of one pill per loop). The slot is kept as an explicit
+  `"N/A"` with the note `annotation layer replaced by legend` -- never
+  silently deleted -- so the caliber stays auditable (§3.1: an `N/A` slot
+  is excluded from `gates_passed`, never appears in `blocking_gates`, and
+  is truthy-neutral in the hard-gate fold).
 - `delay_marks_clear` -- present when an edge carries `@delay`: every tick
   >= 16px from every card, no tick crosses another line or another mark.
-- Both gates are listed in the certificate gate table (counted in
+  Always measured: nothing suppresses the delay marks any more.
+- Both live gates are listed in the certificate gate table (counted in
   `gates_passed`) and as geometry-report checks (a violation makes
   `geometry_report.json` `fail > 0`).
-- `--no-loop-labels` (render-time annotation-layer suppression): the CLI
-  flag removes the whole identity layer from `demo-2d.html` — loop-center
-  labels AND `@delay` tick marks, one switch (the API equivalent is
-  `render_html(..., loop_labels=False)`). The certificate then records
-  `loop_labels_clear` / `delay_marks_clear` as `"N/A"` (same caliber as
-  §3.1: the slots are excluded from `gates_passed`, never appear in
-  `blocking_gates`, and never block), with an honest note in
-  `honest_notes`. The `metrics` rows (`loop_labels`, `delay_mark_count`,
-  …) stay measured — they describe `layout.json`, which still carries the
-  placed annotations. Grade semantics are unchanged: an `N/A` slot is
-  truthy-neutral in the hard-gate fold, so the grade is decided by the
-  remaining gates exactly as before. A drawing without declared loops or
-  `@delay` edges is unaffected (the keys only exist when the drawing
-  carries the annotation — byte-neutrality holds).
+- `--no-loop-labels` (retired switch): accepted by the CLI as a **no-op**
+  and kept only for command-line compatibility; the per-loop label layer no
+  longer exists, so there is nothing to suppress. The flag will be removed
+  in 0.11.0. The interactive `Loops` toggle still gates the loop-arc ink
+  (the layer it always controlled).
 - `line_style` field semantics (request vs delivery): the certificate
   field `line_style` (and the CLI `--linestyle` argument, echoed into
   `layout.json` `meta.line_style`) is the **request**, not a claim about

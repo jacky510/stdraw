@@ -69,7 +69,7 @@ def analytic_width(s: str, fs: float) -> float:
 
 
 # -- calibrated advances of the rendering font (a frozen table, never a live font read) --
-# The loop-label pill (annotations.label_svg) centres its content on the width the
+# The legend text (legend.entry_layout) centres its content on the width the
 # text will really occupy, so it needs the rendered width -- but reading a font file
 # at generation time makes the delivered bytes depend on which fonts the generating
 # machine has (the platform-dependence analytic_width exists to avoid).  So the width
