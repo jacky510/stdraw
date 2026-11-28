@@ -24,6 +24,8 @@ import io
 import json
 import math
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -235,6 +237,42 @@ def test_seg_rect_dist_matches_dense_sampling():
             assert dist == 0.0
         if not lg._seg_hits_rect(x1, y1, x2, y2, rect):
             assert dist > 0.0
+
+
+def test_js_mirror_seg_rect_dist_matches_python():
+    """The interactive page re-places the chip with its own JS port of this math.
+
+    That port used to carry the same endpoint/corner-only logic, so a drag could
+    park the chip on a line the engine would have refused.  Both sides must
+    return the same number -- the crossing cases included, which is what makes
+    this a parity check and not a smoke test.
+    """
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node unavailable (interactive-layer mirror check)")
+    src = io.open(os.path.join(ROOT, "stdraw", "_interactive_js.py"),
+                  encoding="utf-8").read()
+    m = re.search(r"function lgPtSeg\(.*?\nfunction legendMinGap\(", src, re.S)
+    assert m, "lgPtSeg / lgPtRect / lgSegRect mirror not found in the interactive layer"
+    chunk = m.group(0)
+    chunk = chunk[:chunk.rfind("\nfunction legendMinGap(")] + "\n"
+    cases = [(-5.0, 5.0, 15.0, 5.0, (0.0, 0.0, 10.0, 10.0)),
+             (-10.0, 9.0, 172.0, 9.0, (0.0, 0.0, 162.0, 18.0)),
+             (-5.0, -20.0, 15.0, -20.0, (0.0, 0.0, 10.0, 10.0)),
+             (5.0, 5.0, 15.0, 5.0, (0.0, 0.0, 10.0, 10.0)),
+             (-50.0, 25.0, 230.0, 25.0, (0.0, 0.0, 162.0, 18.0)),
+             (7.0, -30.0, 3.0, 40.0, (0.0, 0.0, 10.0, 10.0))]
+    js = chunk + ("\nvar cases=%s;\n"
+                  "console.log(JSON.stringify(cases.map(function(c){"
+                  "return lgSegRect(c[0], c[1], c[2], c[3], c[4]);})));\n"
+                  % json.dumps([[c[0], c[1], c[2], c[3], list(c[4])] for c in cases]))
+    p = subprocess.run([node, "-e", js], capture_output=True, text=True, encoding="utf-8")
+    assert p.returncode == 0, p.stderr
+    got = json.loads(p.stdout)
+    want = [lg._seg_rect_dist(c[0], c[1], c[2], c[3], c[4]) for c in cases]
+    assert got == pytest.approx(want, abs=1e-9), (got, want)
+    # the two crossings must be the zero the fix introduced, on both faces
+    assert got[0] == 0.0 and got[1] == 0.0
 
 
 def test_gate_refuses_a_line_crossing_the_legend():

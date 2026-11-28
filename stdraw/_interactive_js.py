@@ -2363,8 +2363,24 @@ function lgPtRect(px, py, r) {
   var dx = Math.max(r[0] - px, 0, px - r[2]), dy = Math.max(r[1] - py, 0, py - r[3]);
   return Math.hypot(dx, dy);
 }
+function lgSegHits(x1, y1, x2, y2, r) {
+  // Mirror of stdraw/legend.py::_seg_hits_rect: Liang-Barsky clipping keeps
+  // the sub-interval of t inside every half-plane; the endpoint/corner
+  // minima alone read a crossing segment as the gap to its nearest corner,
+  // which would re-place the chip over a line that runs through it.
+  var dx = x2 - x1, dy = y2 - y1, lo = 0, hi = 1, i, p, q, t;
+  var pq = [[-dx, x1 - r[0]], [dx, r[2] - x1], [-dy, y1 - r[1]], [dy, r[3] - y1]];
+  for (i = 0; i < 4; i++) {
+    p = pq[i][0]; q = pq[i][1];
+    if (p === 0) { if (q < 0) return false; continue; }
+    t = q / p;
+    if (p < 0) { if (t > lo) lo = t; } else { if (t < hi) hi = t; }
+    if (lo > hi) return false;
+  }
+  return true;
+}
 function lgSegRect(x1, y1, x2, y2, r) {
-  if (lgPtRect(x1, y1, r) === 0 || lgPtRect(x2, y2, r) === 0) return 0;
+  if (lgSegHits(x1, y1, x2, y2, r)) return 0;
   var d = Math.min(lgPtRect(x1, y1, r), lgPtRect(x2, y2, r));
   var cs = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]], i;
   for (i = 0; i < 4; i++) d = Math.min(d, lgPtSeg(cs[i][0], cs[i][1], x1, y1, x2, y2));
