@@ -2387,6 +2387,24 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
                   file=sys.stderr)
         if _straight_rec["straightened"] or _straight_rec["raised"]:
             router_pairs = router.final_crossing_pairs(routes)
+        # table I2: edges that leave the same box by the same face and span a
+        # similar distance must share one line type.  Runs after the arc pass
+        # so it sees the delivered shapes and the real gate verdicts.
+        _group_rec = router.apply_group_consistency(routes, frozen=_user_frozen)
+        _timing.mark("repair:group_consistency")
+        if _group_rec["unified"] or _group_rec["yielded"]:
+            print("[stdraw] group consistency: unified %d group(s) (%s); yielded %d (%s)"
+                  % (len(_group_rec["unified"]),
+                     ", ".join("%s/%s:%d" % (g["box"], g["face"], len(g["edges"]))
+                               for g in _group_rec["unified"]),
+                     len(_group_rec["yielded"]),
+                     ", ".join("%s/%s blocked=%s" % (g["box"], g["face"],
+                                                     ",".join(g["blocked"]))
+                               for g in _group_rec["yielded"])),
+                  file=sys.stderr)
+            if _group_rec["unified"]:
+                router_pairs = router.final_crossing_pairs(routes)
+        router.group_report = _group_rec
     return (routes, router, router_pairs, er_report, _snap_deferred,
             _dsl_recs)
 

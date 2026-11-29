@@ -3798,6 +3798,102 @@ class Router:
             continue
         return routes, report
 
+    # -- group consistency (table I2) --------------------------------------
+    def _anchor_face(self, v, pt):
+        """Which face of box v the point sits on: n/e/s/w, or None."""
+        cx, cy, hw, hh = self.N[v]
+        cand = (("n", abs(pt[1] - (cy - hh))), ("s", abs(pt[1] - (cy + hh))),
+                ("w", abs(pt[0] - (cx - hw))), ("e", abs(pt[0] - (cx + hw))))
+        face, dist = min(cand, key=lambda kv: (kv[1], kv[0]))
+        return face if dist <= 2.0 else None
+
+    def _face_mid(self, v, face):
+        """Midpoint of one face of box v (center + half sizes caliber)."""
+        cx, cy, hw, hh = self.N[v]
+        return {"n": (cx, cy - hh), "s": (cx, cy + hh),
+                "w": (cx - hw, cy), "e": (cx + hw, cy)}[face]
+
+    def apply_group_consistency(self, routes, frozen=()):
+        """Unify the line type of edges that leave the same box by the same face.
+
+        Table I2: same box + same exit face + reference chord within 20% and no
+        mutual-pair member => the group must share one line type.  The reference
+        chord is measured between the two facing face midpoints and never from
+        the delivered route, so the grouping cannot depend on the shape it is
+        about to change.
+
+        Arcs are converted to straight lines only when the chord clears the hard
+        gates (gates.STRAIGHTEN: nothing relaxed).  A group that cannot be
+        unified keeps its shapes and is recorded as yielded.
+        """
+        report = {"unified": [], "yielded": []}
+        if not routes:
+            return report
+
+        groups = {}
+        for i in sorted(routes):
+            if i in frozen:
+                continue
+            a, b = self.edges[i]
+            if (b, a) in self.eidx:
+                continue                       # lens/rail member: not grouped
+            r = routes[i]
+            if r.get("kind") not in ("line", "arc"):
+                continue
+            pts = r["points"]
+            fa = self._anchor_face(a, pts[0])
+            fb = self._anchor_face(b, pts[-1])
+            if fa is None or fb is None:
+                continue
+            ref = math.dist(self._face_mid(a, fa), self._face_mid(b, fb))
+            groups.setdefault((a, fa), []).append((i, ref))
+
+        for key in sorted(groups):
+            members = groups[key]
+            if len(members) < 2:
+                continue
+            refs = [ref for _, ref in members]
+            if max(refs) - min(refs) > 0.20 * max(max(refs), 1e-9):
+                continue                       # not one group: chords differ
+            arcs = [i for i, _ in members if routes[i].get("kind") == "arc"]
+            lines = [i for i, _ in members if routes[i].get("kind") == "line"]
+            if not arcs or not lines:
+                continue                       # already consistent
+            converted, blocked = [], []
+            for i in arcs:
+                r = routes[i]
+                pts = r["points"]
+                pa, pb = list(pts[0]), list(pts[-1])
+                before = self._edge_stats(i, routes)
+                base = _gates.GateBaseline(stats={i: before},
+                                           own={i: self._own_press(i, routes)},
+                                           sib={i: self._sibling_cross(i, routes)},
+                                           coi={i: self._coincide_max_span(i, routes)})
+                keep = (r.get("kind"), list(r["points"]), r.get("ctrl"))
+                r["kind"] = "line"
+                r["points"] = [pa, pb]
+                r.pop("ctrl", None)
+                if _gates.edge_gate_check(self, i, routes, base, _gates.STRAIGHTEN,
+                                          stats=self._edge_stats(i, routes)):
+                    a, b = self.edges[i]
+                    r["straightened_from"] = "group-consistency"
+                    converted.append("%s->%s" % (a, b))
+                else:
+                    r["kind"], r["points"], r["ctrl"] = keep[0], keep[1], keep[2]
+                    a, b = self.edges[i]
+                    r["group_yielded"] = True
+                    blocked.append("%s->%s" % (a, b))
+            if converted and not blocked:
+                for i, _ in members:
+                    routes[i]["group_unified"] = "line"
+                report["unified"].append({"box": key[0], "face": key[1],
+                                          "edges": converted})
+            elif blocked:
+                report["yielded"].append({"box": key[0], "face": key[1],
+                                          "blocked": blocked,
+                                          "converted": converted})
+        return report
+
     # -- degenerate-arc fallback (readable-arc floor) ----------------------
     def straighten_degenerate_arcs(self, routes, frozen=()):
         """Deliver a compressed arc as a straight line, or raise it to a readable arc.

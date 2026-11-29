@@ -44,6 +44,11 @@ Y_TEMPLATE = "template-yielded"
 Y_FALLBACK = "honest-fallback"
 LENS_OFFSET_PAIR = "lens-offset-pair"
 
+# Deterministic preference when several shapes are feasible for a whole group.
+# LINE first (table T), then the two mutual-pair shapes, whose preconditions
+# keep them out of ordinary groups anyway.
+_PREFERENCE = ("line", "arc", "poly", "rail", "lens")
+
 LINE = "line"
 ARC = "arc"
 POLY = "poly"
@@ -59,6 +64,10 @@ class EdgeFacts:
     b: str
     axis: bool = False           # §0.5: given by the LAYOUT, never by anchors
     mutual: bool = False         # a<->b both directions exist
+    mutual_role: str = ""        # "first" | "second": which half of the pair this
+                                 # edge is (ordered by edge id); the axis-break
+                                 # branch needs it, otherwise both halves would
+                                 # claim the single centre line and overlap
     loop_member: bool = False
     loop_chord: bool = False     # skips >= 1 node inside a declared loop
     dense_hub: bool = False
@@ -86,6 +95,14 @@ class Decision:
 
 
 def _ok(style: str, facts: EdgeFacts) -> bool:
+    """Geometric feasibility AND the semantic precondition of the style.
+
+    RAIL and LENS are not generic shapes: a rail exists only for an axis
+    mutual pair (§1.2) and a lens only for an off-axis mutual pair (§1.1).
+    Without the precondition the consistency passes could "unify" two ordinary
+    edges into a rail, which is exactly the kind of implicit rule this table
+    is meant to delete.
+    """
     if style == LINE:
         return facts.straight_ok
     if style == ARC:
@@ -93,7 +110,9 @@ def _ok(style: str, facts: EdgeFacts) -> bool:
     if style == POLY:
         return facts.poly_ok
     if style == RAIL:
-        return facts.rail_ok
+        return bool(facts.mutual and facts.axis and facts.rail_ok)
+    if style == LENS:
+        return bool(facts.mutual and not facts.axis and facts.arc_ok)
     return True
 
 
@@ -119,12 +138,17 @@ def decide(facts: EdgeFacts) -> Decision:
     if facts.mutual and facts.axis:
         if facts.rail_ok:
             return Decision(RAIL, [LENS_OFFSET_PAIR], note="axis rail")
+        # No rail: one half keeps the centre line, the other one must leave it.
+        # Without the role split both halves would return LINE and overlap (H3).
+        if facts.mutual_role == "second":
+            if facts.arc_ok:
+                return Decision(ARC, [Y_AXIS, Y_MIRROR], note="axis rail infeasible, off-axis half")
+            return Decision(_fallback(facts), [Y_AXIS, Y_MIRROR, Y_FALLBACK],
+                            note="axis rail infeasible, off-axis half has no arc")
         if facts.straight_ok:
-            # one line cannot carry both directions: breaking the axis is the
-            # honest record, never a silent arc on the axis
-            return Decision(LINE, [Y_AXIS, Y_MIRROR], note="axis rail infeasible")
+            return Decision(LINE, [Y_AXIS], note="axis rail infeasible, axis half")
         return Decision(_fallback(facts), [Y_AXIS, Y_MIRROR, Y_FALLBACK],
-                        note="axis rail infeasible, no straight")
+                        note="axis rail infeasible, axis half has no straight")
 
     # §1.3 axis single edge -> straight, never an arc
     if facts.axis and not facts.mutual:
@@ -212,11 +236,8 @@ def apply_consistency(decisions: Mapping[int, Decision],
         styles = {out[j].style for j in partners}
         if len(styles) == 1:
             continue
-        fixed = [j for j in partners
-                 if any(y in out[j].yielded for y in (Y_AXIS, Y_TEMPLATE)) or
-                 facts[j].note] if False else []
         # prefer a style every partner can deliver; else keep the P1 decision
-        common = [s for s in (RAIL, LENS, LINE, ARC, POLY)
+        common = [s for s in _PREFERENCE
                   if all(_ok(s, facts[j]) for j in partners)]
         if common:
             for j in partners:
