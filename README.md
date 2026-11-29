@@ -49,7 +49,7 @@ Mainstream diagram tools stop at "crossing minimization" heuristics, and **none 
 
 ## Gallery
 
-All images are real renderings produced by the current engine (v0.10.0) from the in-repo corpus — no mock-ups, no stale artifacts (click through to each demo).
+All images are real renderings produced by the current engine (v0.10.1) from the in-repo corpus — no mock-ups, no stale artifacts (click through to each demo).
 
 <table>
   <tr>
