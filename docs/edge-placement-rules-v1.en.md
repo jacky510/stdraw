@@ -150,3 +150,107 @@ candidate channel (rule geometry first, honest fixed penalties 25/60 for
 bending off the rule, vg/lane fallbacks from the fixed endpoints) +
 `layout_auto` wiring (auto path only). See the Chinese edition §14 for the
 line-by-line mapping from jacky's verbal rules to code.
+
+## Joint anchor and line-style table (section 21, 2026-11-29)
+
+The anchor pair and the line type are decided TOGETHER: an arc needs a golden
+point so its bulge has room, a straight line wants the face midpoint. Deciding
+them apart is what produced "same box, same condition, one arc one line". The
+table below is the single criterion; nothing outside it may change a shape.
+
+Code: `stdraw/edgestyle.py` (pure decision layer) plus four post-routing passes
+on `Router` -- `straighten_degenerate_arcs`, `apply_group_consistency` (I2),
+`apply_axis_straight` (1.3) and `apply_axis_rail` (1.2).
+
+### Premises
+
+| id | premise |
+|---|---|
+| A0 | colour carries the edge sign only (ADR-0005); the table alone decides shape |
+| A1 | self loops and duplicate same-direction edges are illegal |
+| A2 | everything is deterministic: no wall clock, no RNG |
+| A3 | fewer than 2 edges: the table does not apply |
+| B0 | the LAYOUT comes first; the same graph may differ between engines |
+| B1 | template anchors (column closing arc, bowtie axis edge, symmetry spread) belong to the template |
+
+### Axis membership (section 21.2)
+
+The axis comes from the layout, never from the anchors: a column / bowtie /
+symmetry / spine family holds its spine in one x column, and an edge is an axis
+edge when BOTH its endpoints sit on that line. A wrap-around arm that merely
+joins two boxes of the column is not the skeleton.
+
+### Hard gates
+
+| id | gate | value |
+|---|---|---|
+| H1 | no box press | >= 16px to any non-endpoint box |
+| H2 | no crossings | 0 |
+| H3 | no coincidence | parallel < 1px over > 8px forbidden |
+| H4 | no own-box intrusion | except the 3px anchor inset band |
+| H5 | departure angle | >= 20 deg (dense hub >= 12) |
+| H6 | slot separation on one face | >= 10px (dense >= 6) |
+| H7 | separation from a frozen anchor | >= 8px |
+| H8 | anchor on the 16-anchor set | required |
+| H9 | inside the canvas | grow the canvas or move the layout |
+| H10 | annotation clearance (post check) | >= 8px, else legend-crowded |
+
+### Decision rows (first match wins)
+
+| level | condition | anchor | line |
+|---|---|---|---|
+| P0 | `--from-layout`, waypoint, `@anchors`, explicit style | user | user |
+| 1.1 | mutual pair, NOT on the axis | facing corners (horizontal) or golden points (vertical) | lens, each arc >= 15% of its chord |
+| 1.2 | mutual pair ON the axis | symmetric golden pair on one face | rail: two parallel straight lines, >= 6px apart, never an arc |
+| 1.3 | single axis edge | axis-collinear anchors only | straight (a polyline when the chord is blocked) |
+| 1.4 | forced bend: no allocated anchor pair gives a clean chord | cheapest allocated pair | arc, >= 10% sag, length <= 3.5 x chord |
+| 1.5 | dense hub spoke with a clean straight slot | dense anchors | straight |
+| 1.6 | construct template member | template anchors | template shape |
+| I1 | mirror pair | anchors, style and route mirrored together | same |
+| I2 | same box + same exit face + reference chords within 20% | same anchor pattern | same style |
+| I3 | slot budget exceeded | spill to the adjacent face | -- |
+| 3.1 | loop chord | golden points | arc, >= 10% sag, length <= 2.0 x chord |
+| 3.3 | sag band | -- | 10%..60% of the chord for voluntary arcs; forced arcs are exempt from the ceiling only |
+| 3.4 | length budget | -- | arc 2.0 voluntary / 3.5 forced; polyline 2.5 / 4.0 |
+| F | nothing matched | midpoint | straight |
+| T | tie | anchor id order, then edge id | straight first |
+
+The I2 reference chord is measured between the two facing face midpoints, so
+the grouping never depends on the shape it is about to change.
+
+### Rail usage (owner ruling, 2026-11-29)
+
+The rail is OFF by default: the lens ring keeps the pair. It is the H-gated
+degradation -- when the ring cannot be built (blocked, claimed, tilt) or when
+it presses a box, crosses an edge or crowds an annotation, the pair becomes a
+rail instead of a broken figure. The precedence is H > rail > ring, with the
+honest fallback (Y8) only when the rail fails the gates too. `--axis-rail`
+asks for the rail on every axis pair regardless.
+
+### Yield codes
+
+| code | meaning |
+|---|---|
+| `anchor-rejected` | a user or DSL anchor breaks a hard gate |
+| `snap-rejected` | every snap variant breaks a hard gate |
+| `lens-anchor-fallback` | corner anchors unavailable, fell back to goldens |
+| `lens-offset-pair` | axis mutual pair delivered as a rail (a legal shape, not a degrade) |
+| `axis-yielded` (Y1) | the axis had to bend (always with Y2) |
+| `mirror-broken` (Y2) | no shape both mirror halves can deliver |
+| `group-yielded` (Y3) | a same-box group could not be unified |
+| `legend-crowded` (Y4) | the legend fits in no corner |
+| `spilled` (Y5) | slots overflowed to the adjacent face |
+| `contract-overridden` (Y6) | the user overrode the lens contract |
+| `template-yielded` (Y7) | a template shape lost to 1.3 / 1.4 / a gate |
+| `honest-fallback` (Y8) | the feasible set was empty |
+
+### Where the table is enforced today
+
+| row | status |
+|---|---|
+| 1.2 rail | landed (`apply_axis_rail`, on_failure by default, `--axis-rail` for always) |
+| 1.3 axis straight | landed (`axis_column` + `apply_axis_straight`) |
+| 1.4 forced bend | landed as the degenerate-arc pass (sag floor + raise ladder) |
+| I2 grouping | landed (`apply_group_consistency`) |
+| 1.1 / 1.6 anchors | no new code: `routing._LENS_ANCHORS` and the template engines already follow the table |
+| 1.4 / 1.5 as the router's own authority | NOT yet: the router still picks styles in its candidate scoring; the table is enforced by the four post-passes above |

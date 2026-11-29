@@ -75,12 +75,23 @@ pip install "stdraw[solver]"
   their loop - straight / polyline fallbacks are recorded with measured
   reasons in `certificate.json` -> `loop_arcs.fallbacks`; `@delay` edges
   carry a double-tick delay mark, hard-gated as `delay_marks_clear` (always
-  measured). `--no-loop-labels` is a deprecated no-op (kept for CLI
-  compatibility, removed in 0.11.0). Note: the certificate field
-  `line_style` (and the CLI `--linestyle` argument) is the REQUEST, not the
-  delivered drawing - the delivered line-kind facts are
+  measured). That default is the LOWEST row of the joint anchor+style table
+  (docs/edge-placement-rules-v1.md section 21): a hard gate, an axis edge, a
+  dense hub spoke, a same-box group (I2) or a mutual pair all outrank it, so
+  "loop member" alone never forces an arc. `--no-loop-labels` is a deprecated
+  no-op (kept for CLI compatibility, removed in 0.11.0). Note: the certificate
+  field `line_style` (and the CLI `--linestyle` argument) is the REQUEST, not
+  the delivered drawing - the delivered line-kind facts are
   `metrics.line_kind_counts` (also printed as "line kinds ..." in the demo
   headline and the CLI summary).
+
+  Two things bite when testing line shapes: (1) the gates measure the
+  DELIVERED point list, so an arc fixture must carry the sampled polyline
+  (`routing.quad_points`), never just `ctrl` - a ctrl-only fixture looks clean
+  and proves nothing; (2) `Router.N` holds box centres + half sizes
+  `(cx, cy, hw, hh)`, and the axis rule compares an endpoint against the axis
+  x within 0.5px, so a wrap-around arm that merely joins two column boxes is
+  NOT an axis edge.
 
 ## Certificate Reading Rules (honest grading — pass through verbatim)
 
