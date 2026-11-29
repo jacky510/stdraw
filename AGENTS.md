@@ -444,10 +444,26 @@ will be updated with the integration method.
 
 ## Version
 
-Current **0.10.0** (`stdraw.__version__`, consistent with `pyproject.toml`).
+Current **0.10.1** (`stdraw.__version__`, consistent with `pyproject.toml`).
 The DSL is a v0.1 draft; backward-compatible upgrades will bump in sync with
 the spec documents.
 
+- **v0.10.1** (released 2026-11-29; full change list in CHANGELOG.md 0.10.1,
+  drift ledger entry #12): the per-loop id pills are retired in favour of a
+  computed corner legend naming the two line inks — English figures read
+  `Positive link (+)` / `Negative link (−)`, Chinese figures get the same two
+  entries from `stdraw/legend.py::LEGEND_TEXT` (written as `\u` escapes; the
+  language gate forbids literal CJK in code files) — because the inks follow
+  each edge's own sign (ADR-0005) and never its loop membership — measured,
+  43.8% of warm edges sit inside balancing loops. New hard gate
+  `legend_clear`; the retired `loop_labels_clear` keeps its row as an
+  explicit `"N/A"`; `--no-loop-labels` becomes a deprecated no-op (removed
+  in 0.11.0). Malformed input now has a structured face
+  (`parse_error.json`, exit codes 0/1/2/3) instead of a traceback; a rejected
+  `@anchors` designation is named on the certificate with its reason;
+  `repair_hints.edge` is real; hint delivery status is measured by ablation;
+  `@order`'s observable moved to the delivered loop list in
+  `loops_audit.json`.
 - **v0.10.0** (released 2026-11-28; this entry records the release's 3D
   closure — the full change list lives in CHANGELOG.md 0.10.0): 3D layer
   removed (owner ruling 2026-11-24: the 3D deliverable was judged low-value
