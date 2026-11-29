@@ -64,7 +64,17 @@ certificate
    decision D1-A). Capacity overflow spills (rule 6).
 3. **Line kind**: R/N straight, B arc (`adaptive_arc_k` curvature). The arc
    bulges AWAY from the midpoint line (or, when no midpoint line exists,
-   away from the center-to-center line).
+   away from the center-to-center line). **Loop-member lines default to a
+   loop-side arc** (2026-11-25), and since 2026-11-29 an arc whose delivered
+   sag falls under `DEGENERATE_ARC_SAG` (6px — too flat to read, too curved
+   to be a line) is treated as an infeasible arc: the straight chord is
+   delivered when it clears the hard gates, otherwise the bulge is raised to
+   the floor on the same anchors, and if neither branch clears, the
+   compressed arc stays and the certificate records
+   `degenerate-arc blocked (sag=… < 6px)`. Mutual pairs (the lens contract)
+   and user-authority edges are exempt. Full rationale, the 2-D
+   semantics × geometry table and the owner's four criteria mapped to
+   mechanical tests: section 20.1 of the Chinese master document.
 4. **B golden-pair choice**: pick the pair whose arc vertex (t = 0.5) has
    the LARGER perpendicular distance to the midpoint line (far side, rule 9
    mirror pairing keeps both ends on the same global side). Near side only

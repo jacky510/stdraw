@@ -32,6 +32,15 @@ ARC_BULGE_SLOPE = 0.06  # bulge grows linearly with chord length (typical chord 
 ARC_BULGE_MAX = 40.0    # bulge cap for long edges
 ARC_K_MIN = 0.12
 ARC_K_MAX = 0.50
+MIN_READ_SAG = 6.0        # readable-arc floor, px: |ctrl - chord midpoint| / 2
+                          # below this an arc reads as a straight line with a
+                          # wobble -> the line-type ladder delivers the chord
+                          # (or raises the bulge to this floor)
+DEGENERATE_ARC_SAG = MIN_READ_SAG   # historic alias (same single source)
+DEGENERATE_ARC_RAISE_FACTORS = (1.05, 1.12, 1.2, 1.35)   # sag = floor x factor
+                          # ladder for the raise branch; 1.05 first: the delivery
+                          # rounds to 0.1px, so 6.30px keeps the delivered sag
+                          # above the 6.0px floor
 
 
 def _dbg(msg_fn):
@@ -175,7 +184,7 @@ def mutual_pair_members(edges, loops):
 
 
 def loop_arc_audit(nodes, edges, loops, routes, clearance=CLEARANCE, pitch=80,
-                   templated=()):
+                   templated=(), straightened=None, raised=None, blocked=None):
     """Honest record of the loop-direction arc default on the DELIVERED
     routes (certificate ``loop_arcs`` block; report item, not a gate).
 
@@ -196,6 +205,9 @@ def loop_arc_audit(nodes, edges, loops, routes, clearance=CLEARANCE, pitch=80,
     loop-member line (layout.json / certificate bytes then stay
     unchanged)."""
     templated = set(templated or ())
+    straightened = dict(straightened or {})
+    blocked = dict(blocked or {})
+    raised = dict(raised or {})
     rtr = Router(nodes, edges, clearance, pitch, loop_arcs=loops)
     pref = rtr.arc_pref
     if not pref:
@@ -251,10 +263,41 @@ def loop_arc_audit(nodes, edges, loops, routes, clearance=CLEARANCE, pitch=80,
         if kind == "arc" and len(pts) >= 2:
             sign = _bulge_sign(pts[0], pts[-1],
                                info.get("ctrl") or pts[len(pts) // 2])
+        if kind == "arc" and sign in sides and i in blocked:
+            # degenerate-arc fallback, neither branch taken: the preferred arc
+            # was delivered below the readable floor and BOTH the straight
+            # chord and the raised bulge failed the STRAIGHTEN gates (own-box
+            # intrusion / press / crossing / anchor angle).  The compressed
+            # arc is the honest fallback; the measured sag and the blocked
+            # verdict are recorded so the geometry is never silently wrong.
+            arced += 1
+            fallbacks.append({
+                "edge": "%s->%s" % (a, b),
+                "delivered": "arc (below readable floor)",
+                "preferred_arc": (
+                    "degenerate-arc blocked (sag=%.2fpx < %.1fpx; the straight "
+                    "chord and every raised bulge failed the STRAIGHTEN gates, "
+                    "so the compressed arc is delivered as the honest fallback)"
+                    % (blocked[i], DEGENERATE_ARC_SAG))})
+            continue
         if kind == "arc" and sign in sides:
             arced += 1
             continue
         name = "%s->%s" % (a, b)
+        if i in straightened:
+            # degenerate-arc fallback (routing.DEGENERATE_ARC_SAG): the
+            # preferred-side arc WAS delivered, but the anchor-angle ladder
+            # flattened it below the readable floor, so the straight chord
+            # replaced it (gates.STRAIGHTEN recheck).  Measured sag, never
+            # assumed; a mode-template arc takes this reason too -- the
+            # template delivered an arc and the readable-arc floor still
+            # applies to what the reader sees.
+            fallbacks.append({
+                "edge": name,
+                "delivered": kind or "unknown",
+                "preferred_arc": ("degenerate-arc (sag=%.2fpx < %.1fpx)"
+                                  % (straightened[i], DEGENERATE_ARC_SAG))})
+            continue
         if i in templated:
             # constructed placement engine: the mode template (spine / comb
             # fan / bowtie mirror lines ...) delivers this line's own
@@ -283,6 +326,14 @@ def loop_arc_audit(nodes, edges, loops, routes, clearance=CLEARANCE, pitch=80,
         rec = {"edge": name, "delivered": delivered,
                "preferred_arc": ("no preferred-side arc candidate" if ia is None
                                  else _candidate_defects(ia, clearance))}
+        if i in straightened:
+            # degenerate-arc fallback (routing.DEGENERATE_ARC_SAG): the
+            # preferred-side arc WAS delivered, but the anchor-angle ladder
+            # flattened it below the readable floor, so the straight chord
+            # replaced it (gates.STRAIGHTEN recheck).  The measured sag is
+            # recorded, the reason is never assumed.
+            rec["preferred_arc"] = ("degenerate-arc (sag=%.2fpx < %.1fpx)"
+                                    % (straightened[i], MIN_READ_SAG))
         if delivered.endswith("joint detour)") and rec["preferred_arc"] == "clean":
             rec["preferred_arc"] = ("clean against the FINAL routes, but no "
                                     "standard-anchor pair admitted it at "
@@ -292,13 +343,21 @@ def loop_arc_audit(nodes, edges, loops, routes, clearance=CLEARANCE, pitch=80,
             rec["straight_line"] = (_candidate_defects(il, clearance)
                                     if il else "no straight candidate")
         fallbacks.append(rec)
-    return {"rule": ("loop-member lines (not mutual pairs) default to an "
-                     "arc bulging away from the centroid of their declared "
-                     "loops; straight / polyline are scored fallbacks"),
-            "preferred": len(pref), "arced": arced,
-            "opposite_side_arcs": opposite, "templated": templated_n,
-            "mutual_pair_non_arc": mutual_non_arc,
-            "fallbacks": fallbacks}
+    raised_recs = [{"edge": "%s->%s" % (edges[i][0], edges[i][1]),
+                    "from_sag": v[0], "to_sag": v[1]}
+                   for i, v in sorted(raised.items())]
+    out = {"rule": ("loop-member lines (not mutual pairs) default to an "
+                    "arc bulging away from the centroid of their declared "
+                    "loops; straight / polyline are scored fallbacks"),
+           "preferred": len(pref), "arced": arced,
+           "opposite_side_arcs": opposite, "templated": templated_n,
+           "mutual_pair_non_arc": mutual_non_arc}
+    if raised_recs:
+        # degenerate arcs that could NOT be straightened (the chord is not
+        # gate-clean) and were re-fitted to the readable floor instead
+        out["raised"] = raised_recs
+    out["fallbacks"] = fallbacks
+    return out
 
 
 def adaptive_arc_k(dist):
@@ -3733,6 +3792,129 @@ class Router:
                 row.update(status="claimed", reasons=attempts)
             continue
         return routes, report
+
+    # -- degenerate-arc fallback (readable-arc floor) ----------------------
+    def straighten_degenerate_arcs(self, routes, frozen=()):
+        """Deliver a compressed arc as a straight line, or raise it to a readable arc.
+
+        The loop-direction default (T10) makes a loop-member line prefer an
+        arc, and the arc candidate ladder starts at the flattest feasible
+        tier, so a short chord (two boxes one card-gap apart) is routinely
+        delivered as an arc whose apex sits only a few px off its chord --
+        too flat to read as a curve, and drawn as a wobble.  For every such
+        arc (sag = |ctrl - chord midpoint| / 2 < DEGENERATE_ARC_SAG) this
+        pass applies the line-type ladder, in this order:
+
+          1. STRAIGHT when the chord itself clears the hard gates -- box
+             press zero, edge-box clearance, no new crossings, departure
+             angle >= ANCHOR_MIN_DEG at both anchors, own-box interior
+             clean, sibling crossings / line-line coincidence not worse
+             (gates.STRAIGHTEN: no floor is relaxed or bypassed).  Anchors
+             are untouched, the delivered shape becomes the chord.
+          2. RAISE the bulge to the readable floor on the SAME anchors and
+             the SAME side when the chord is not gate-clean (something sits
+             on it): ctrl offset is re-fitted on a fixed sag ladder
+             (DEGENERATE_ARC_RAISE_FACTORS) and the first rung that clears
+             the same gates is delivered -- a readable arc instead of a
+             flattened one.
+          3. Keep the delivered arc when neither branch clears the gates
+             (honest degrade; recorded as blocked).
+
+        Mutual pairs are exempt: their lens contract (two visibly bowing
+        arcs, gates.arc_bulge) is not this pass's business.  Frozen edges
+        (user waypoints / anchors / forced styles) are skipped.  A route
+        that is straightened carries ``straightened_from =
+        "degenerate-arc"`` + ``straightened_sag``; a route that is raised
+        carries ``arc_raised_from`` + ``arc_raised_sag`` -- both reach the
+        delivered layout.json edge record and the loop_arcs certificate
+        block, so the change is auditable.  Deterministic: fixed edge order,
+        fixed ladders, no RNG.
+        """
+        report = {"straightened": [], "raised": [], "blocked": [],
+                  "by_index": {}, "raised_by_index": {}, "blocked_by_index": {}}
+        for i in sorted(routes):
+            if i in frozen:
+                continue
+            r = routes[i]
+            if r.get("kind") != "arc" or r.get("ctrl") is None:
+                continue
+            a, b = self.edges[i]
+            if (b, a) in self.eidx:
+                continue                     # mutual pair: lens contract
+            pts = r["points"]
+            ctrl = r["ctrl"]
+            mx = (pts[0][0] + pts[-1][0]) / 2.0
+            my = (pts[0][1] + pts[-1][1]) / 2.0
+            sag = math.hypot(ctrl[0] - mx, ctrl[1] - my) / 2.0
+            if sag >= DEGENERATE_ARC_SAG:
+                continue
+            pa, pb = list(pts[0]), list(pts[-1])
+            before_pts = [list(p) for p in pts]
+            before_ctrl = list(ctrl)
+            before = self._edge_stats(i, routes)
+            own_before = self._own_press(i, routes)
+            sib_before = self._sibling_cross(i, routes)
+            coi_before = self._coincide_max_span(i, routes)
+            base = _gates.GateBaseline(stats={i: before}, own={i: own_before},
+                                       sib={i: sib_before}, coi={i: coi_before})
+
+            def _gate_ok():
+                return _gates.edge_gate_check(
+                    self, i, routes, base, _gates.STRAIGHTEN,
+                    stats=self._edge_stats(i, routes))
+
+            # -- branch 1: the straight chord ------------------------------
+            r["kind"] = "line"
+            r["points"] = [list(pa), list(pb)]
+            del r["ctrl"]
+            if _gate_ok():
+                r["straightened_from"] = "degenerate-arc"
+                r["straightened_sag"] = round(sag, 2)
+                report["by_index"][i] = round(sag, 2)
+                report["straightened"].append(
+                    {"edge": "%s->%s" % (a, b), "sag": round(sag, 2),
+                     "chord": round(math.hypot(pb[0] - pa[0],
+                                               pb[1] - pa[1]), 1)})
+                continue
+            # -- branch 2: raise the bulge on the same anchors / side ------
+            ox, oy = ctrl[0] - mx, ctrl[1] - my
+            olen = math.hypot(ox, oy)
+            if olen > 1e-9:
+                ux, uy = ox / olen, oy / olen
+            else:                             # sag 0: deterministic chord normal
+                dx, dy = pb[0] - pa[0], pb[1] - pa[1]
+                dlen = math.hypot(dx, dy) or 1.0
+                ux, uy = -dy / dlen, dx / dlen
+            nseg = max(len(before_pts) - 1, 2)
+            for factor in DEGENERATE_ARC_RAISE_FACTORS:
+                tgt = DEGENERATE_ARC_SAG * factor
+                ctrl2 = [mx + ux * 2.0 * tgt, my + uy * 2.0 * tgt]
+                pts2 = [[float(px), float(py)] for px, py in
+                        quad_points(pa, ctrl2, pb, nseg)]
+                r["kind"] = "arc"
+                r["points"] = pts2
+                r["ctrl"] = list(ctrl2)
+                if _gate_ok():
+                    r["arc_raised_from"] = round(sag, 2)
+                    r["arc_raised_sag"] = round(tgt, 2)
+                    report["raised_by_index"][i] = (round(sag, 2),
+                                                    round(tgt, 2))
+                    report["raised"].append(
+                        {"edge": "%s->%s" % (a, b), "from_sag": round(sag, 2),
+                         "to_sag": round(tgt, 2),
+                         "chord": round(math.hypot(pb[0] - pa[0],
+                                                   pb[1] - pa[1]), 1)})
+                    break
+            else:
+                # -- branch 3: honest degrade (arc kept byte-for-byte) ------
+                r["kind"] = "arc"
+                r["points"] = before_pts
+                r["ctrl"] = before_ctrl
+                report["blocked"].append(
+                    {"edge": "%s->%s" % (a, b), "sag": round(sag, 2)})
+                report["blocked_by_index"][i] = round(sag, 2)
+        self.straighten_report = report
+        return report
 
     # -- ref-scrubbed: default endpoint snapping to the 16 standard anchors --
     ANCHOR_SNAP_TOL = 0.51    # px: an endpoint within this of an anchor IS on that anchor (delivery rounds to 0.1px)

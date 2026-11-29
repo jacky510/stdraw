@@ -130,6 +130,19 @@ SNAP = GatePolicy(name="anchor_snap", clearance_margin=None,
 # -- registered caliber gap, docs/routing-gates.md section 3 item 5).
 SNAP_RETRY = GatePolicy(name="snap_retry_conflicts", clearance_margin=None,
                         own_check="press", sibling=True, cert_angle=True)
+# G-STRAIGHTEN degenerate-arc fallback acceptance (routing.DEGENERATE_ARC_SAG
+# readable-arc floor): the re-fitted shape must be gate-clean in its own right
+# -- absolute box press 0, the CI raw-border edge-box clearance, departure
+# angle >= ANCHOR_MIN_DEG at both anchors, own-box body intrusion no worse
+# than the delivered arc, and neither sibling crossings nor line-line
+# coincidence may worsen.  No floor is relaxed (docs/routing-gates.md).
+# own_check="press", not "box": a delivered arc can legally hug its own box
+# border (the absolute own-box gate is unreachable for such routes -- see
+# Router._own_press), so the acceptance caliber is the comparative one every
+# endpoint-repair pass uses; the attachment zone is excluded there.
+STRAIGHTEN = GatePolicy(name="straighten_degenerate_arc", clearance_margin=None,
+                        own_check="press", press_mode="zero", sibling=True,
+                        cert_angle=True, coincide=True)
 
 
 @dataclass

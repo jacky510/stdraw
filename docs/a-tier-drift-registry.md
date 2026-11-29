@@ -1025,3 +1025,34 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 - 图例文案判定用「可见文本是否含 CJK」这一条规则（`stdraw/legend.py::figure_lang`），**仓库原本没有运行时语言字段**（`Graph` 无 lang、DSL 无语言声明），因此不是「复用既有判定」而是「把语言门的 CJK 类接过来当唯一判据」——CJK 类与 `tests/check_language_policy.py` 的 `CJK` 正则**同一集合**（`tests/test_legend.py::test_cjk_class_matches_the_language_gate` 逐样本对拍）。若将来引入显式语言字段，应改为优先读字段。
 - 四角全失败时的降级路径只有单测覆盖（构造全阻塞画布），真实语料未触发；降级语义是「如实判假 + 记录实测间隙」，不做「缩字号 / 换行」等次级策略（避免图例形态漂移）。
 - **文案改 A1 不改回路类型的可读性**：图例不再声明回路家族后，图内**没有逐回路编号**（药丸层已退役），读者要判断某条回路是增强还是调节，只能靠回路弧线走向与其中的负号边数。本条**不改**这一事实，也不新增回路编号（那会重新引入退役的标注层）；文案只做到「不说错」——不再暗示颜色等于回路类型。
+
+## 13. 登记 #13：退化弧回落直线——金标准 1 图重录（2026-11-29）
+
+### 13.1 批准来源与变更内容
+
+- **批准**：owner 2026-11-29 当面拍板两件事：① 线型要「按条件触发」，临近方框在不需要绕行 / 无对称需求 / 无锚点冲突 / 不与他线重合时**选直线**；② 授权「直接动手做」。口径正本落在 `docs/edge-placement-rules-v1.md` §20.1（含「语义 × 形态 × 上下文」二维判定表与 owner 四条判据 ↔ 机械测试映射）。
+- **变更内容**：路由定型后新增退化弧回落 pass（`routing.Router.straighten_degenerate_arcs` + `gates.STRAIGHTEN` 接受策略）。三支：直连过硬门 ⇒ 直线（`straightened_from`/`straightened_sag`）；直连不过而抬高鼓包（`DEGENERATE_ARC_RAISE_FACTORS` 阶梯，同一锚点同一侧，sag 抬到 `DEGENERATE_ARC_SAG`=6px 以上）过硬门 ⇒ 抬高弧（`arc_raised_from`/`arc_raised_sag`）；两支都不过 ⇒ 保留压缩弧并在证书 `loop_arcs.fallbacks[]` 记 `degenerate-arc blocked (sag=… < 6px)`。互指对（透镜契约）与用户指定路径豁免。
+- **阈值**：**一个都没放宽**。`gates.STRAIGHTEN` 是新增的**接受条件**（压框 0 / 净距 / 锚角 ≥ `ANCHOR_MIN_DEG` / 交叉不增 / 重合不增 / 不侵入自身框），不是豁免；原门阈值零改动。
+
+### 13.2 字节影响面（两腿对拍，逐叶子）
+
+金标准 `growth-and-underinvestment`（`--pitch 96`，column-chain）**唯一**变化的边：
+
+| 边 | 改前 | 改后 |
+|---|---|---|
+| `limit->need` | `arc`，sag 3.65 | `line` |
+| `need->invest` | `arc`，sag 3.65 | `line` |
+| `invest->capacity` | `arc`，sag 3.65 | `line` |
+
+其余：`nodes` / 其余 5 条边（含两条互指对 `efforts<->performance`、`performance<->limit`，sag 0.50 透镜不动）/ `viewBox` / `meta` 除 `loop_arcs` 外的全部键 —— **0 叶子变化**；`loops_audit.json` **0 叶子**；`geometry_report.json` **0 叶子**（16 项 check 全部逐字段相同）。`certificate.json` 仅 `loop_arcs.*`（fallbacks/arced）、`metrics.line_kind_counts`、`metrics.avg_edge_length`、`reports.loop_edges_arced`、`reports.loop_arcs_note` 变化；**门与 grade 一个没变**（8/8 仍 `best`，`gates_passed` 不变）。
+
+### 13.3 冻结基线处置
+
+- `tests/golden/baseline.json`：按批准流程 `python tests/golden_gate.py --update-baseline` 重录，**changed 列表恰 2 条**：`sha256.layout` `a08b26663474… → c95b7ccd9304…`、`sha256.certificate` `3da19942853b… → a26b71257a1e…`；其余 7 图指纹**逐条不变**。重录后复跑 = **8/8 ALL GREEN（baseline identical）**。
+- `tests/baselines/`（ortho-v1 冻结）未触碰。
+
+### 13.4 明写不解决项
+
+1. **构造模板几何不经此 pass**：`candidate_sources` 的模板 wrapper 只回位置、丢弃模板几何（边随后由 Router 重布），因此对称/环/梳等构造模式的弧仍由 Router 交付——本 pass 对它们生效的是 Router 那一段。若某图的两条镜像边一条可直一条不可直，pass 会**各自独立判定**，可能出现镜像不对称的线型组合；实测 WorkBuddy 4 图中未出现（`fixes-that-fail` 两条镜像边同时变直，轴 x=240 逐坐标镜像）。**建议后续加一条「对称轨道」约束**（同一镜像对共享线型判定），本卡不做。
+2. **`arc_raised_from` 分支在现有语料上未被触发**（本地 8 金标准 + WorkBuddy 4 图 + classic 19 图全部落在「直连可行」或「直连不可行但直连也不过」两侧），只有合成用例覆盖（`tests/test_degenerate_arc_straighten.py::test_straight_blocked_keeps_arc` 与其抬高用例）。
+3. `docs/edge-placement-rules-v1.en.md` 为摘要版，本条的完整推演只在中文正本 §20.1。

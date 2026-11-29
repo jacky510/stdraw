@@ -2352,6 +2352,41 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
     routes, router_pairs = _route_stage_lens_post(
         router, routes, engine, er_presets, _snap_report, _snap_deferred,
         _snap_reverted, _frozen)
+    # last routing word: a loop-side arc compressed below the readable-arc
+    # floor (routing.DEGENERATE_ARC_SAG) is delivered as the straight chord
+    # between its endpoints -- the owner's line-type ladder (docs/
+    # edge-placement-rules-v1.md section 20: arc infeasible = press /
+    # crossing / sag < 6px -> straight fallback).  Runs after every
+    # endpoint-moving repair so the sag measured here is the delivered one;
+    # anchors are untouched, only the line shape changes.  Manual layouts
+    # keep user authority over styles (not applied there).
+    if manual is None:
+        # user-authority edges keep their delivered shape: waypoint exports,
+        # forced styles and user-designated anchors are never re-styled here
+        # (constructed mode-template arcs ARE in scope -- a symmetric /
+        # column template arc that the geometry ladder flattened is the same
+        # unreadable wobble as a router arc)
+        _user_frozen = set()
+        for _i, (_ea, _eb) in enumerate(edges):
+            if (manual_wps.get((_ea, _eb)) or manual_styles.get((_ea, _eb))
+                    or manual_anchors.get((_ea, _eb))):
+                _user_frozen.add(_i)
+        _straight_rec = router.straighten_degenerate_arcs(routes,
+                                                          frozen=_user_frozen)
+        _timing.mark("repair:straighten_degenerate_arcs")
+        if (_straight_rec["straightened"] or _straight_rec["raised"]
+                or _straight_rec["blocked"]):
+            print("[stdraw] degenerate arcs: straightened %d (%s); raised %d (%s)"
+                  % (len(_straight_rec["straightened"]),
+                     ", ".join("%s sag=%.2f" % (q["edge"], q["sag"])
+                               for q in _straight_rec["straightened"]),
+                     len(_straight_rec["raised"]),
+                     ", ".join("%s sag %.2f->%.2f" % (q["edge"], q["from_sag"],
+                                                      q["to_sag"])
+                               for q in _straight_rec["raised"])),
+                  file=sys.stderr)
+        if _straight_rec["straightened"] or _straight_rec["raised"]:
+            router_pairs = router.final_crossing_pairs(routes)
     return (routes, router, router_pairs, er_report, _snap_deferred,
             _dsl_recs)
 
@@ -3091,7 +3126,13 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
         getattr(graph, "loops", None) if manual is None else None,
         routes, cfg.clearance, cfg.pitch,
         templated=[i for i, (a, b) in enumerate(edges)
-                   if constructed.get((a, b)) is not None])
+                   if constructed.get((a, b)) is not None],
+        straightened=(getattr(router, "straighten_report", None) or {}
+                      ).get("by_index") or None,
+        raised=(getattr(router, "straighten_report", None) or {}
+                ).get("raised_by_index") or None,
+        blocked=(getattr(router, "straighten_report", None) or {}
+                 ).get("blocked_by_index") or None)
     # ref-scrubbed R/B loop coloring: edge -> the set of declared-loop kinds it belongs to (deterministic rules in docs/layout-modes.md):
     # a single loop in a single color (R=amber/B=sky blue); multiple loops of the same color take that color; multiple loops of different
     # colors or no loop -> neutral (rendering layer slate); polarity (+/-) data unchanged.
@@ -3152,6 +3193,18 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
         if info["kind"] == "arc":
             e["route"]["arc"] = True
             e["route"]["ctrl"] = [round(c, 1) for c in info.get("ctrl", info["points"][len(info["points"]) // 2])]
+        # degenerate-arc fallback (routing.DEGENERATE_ARC_SAG): the delivered
+        # shape is the straight chord, but the record keeps the provenance so
+        # an agent can tell this line from a rule-3 straight line
+        if info.get("straightened_from"):
+            e["route"]["straightened_from"] = info["straightened_from"]
+            e["route"]["straightened_sag"] = info["straightened_sag"]
+        if info.get("arc_raised_from") is not None:
+            # degenerate arc kept as an arc (its chord was not gate-clean) but
+            # re-fitted up to the readable floor: the record carries the
+            # measured before/after sag
+            e["route"]["arc_raised_from"] = info["arc_raised_from"]
+            e["route"]["arc_raised_sag"] = info["arc_raised_sag"]
         if info["kind"] == "vg":
             # stash raw corner/arc parameters; the SVG path is generated after the dx shift (see finalize below)
             e["_vg"] = ([list(p) for p in info["vg_corners"]],

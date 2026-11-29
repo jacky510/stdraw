@@ -4,6 +4,32 @@ Notable user-visible changes to **stdraw**. Entries before 0.8.0 are not
 reproduced here; the engineering version history lives in
 [AGENTS.md](AGENTS.md) ("Version" section) — pointer, not a copy.
 
+## 0.10.2 (unreleased)
+
+- **an arc too flat to read is no longer delivered as a wobble** — the
+  loop-direction default (0.10.0) makes a loop-member line prefer a
+  loop-side arc, and on a short chord (two boxes one card-gap apart) the
+  anchor-angle ladder flattened the bulge until the delivered sag was
+  ~2.5px: neither a straight line nor a legible curve. The line-type ladder
+  now treats that as an infeasible arc and, in order: delivers the **straight
+  chord** when it clears the hard gates (press zero, edge-box clearance,
+  anchor departure angle, no new crossings / coincidence / own-box
+  intrusion); **raises the bulge** to the readable floor
+  (`DEGENERATE_ARC_SAG` = 6px) on the same anchors when the chord does not
+  clear; and keeps the compressed arc — recording
+  `degenerate-arc blocked (sag=… < 6px)` in `certificate.json.loop_arcs` —
+  when neither branch is gate-clean. A straightened route carries
+  `straightened_from` + `straightened_sag`, a raised one `arc_raised_from` +
+  `arc_raised_sag`. Mutual pairs (the lens contract) and user-authority
+  edges are exempt. Measured: 3 edges in one golden figure change from
+  `arc (sag 3.65)` to `line` with zero drift anywhere else (nodes, the
+  other 5 edges, `loops_audit.json` and `geometry_report.json` are
+  byte-identical); the golden baseline is re-blessed under the approved
+  procedure (registry #13). Docs: `docs/edge-placement-rules-v1.md`
+  section 20.1 (the three-branch criterion, the 2-D semantics × geometry
+  table, and the owner's four criteria mapped to mechanical tests) and its
+  English summary.
+
 ## 0.10.1 (2026-11-29)
 
 - **the per-loop id pills are gone; a corner legend names the two line

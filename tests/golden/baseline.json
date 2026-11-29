@@ -3,8 +3,8 @@
  "_meta": {
   "engine_caliber": "cp-sat-layered",
   "ortools": "9.15.6755",
-  "engine_version": "0.10.0",
-  "python": "3.12.10",
+  "engine_version": "0.10.1",
+  "python": "3.14.7",
   "platform": "Windows-11-10.0.26300-SP0",
   "recorded": "2026-11-29",
   "hash_caliber": {
@@ -17,24 +17,24 @@
   "rebless": "only under an approved card: python tests/golden_gate.py --update-baseline"
  },
  "timing_ref": {
-  "avg": 1.29,
-  "max": 2.37,
+  "avg": 1.39,
+  "max": 2.5,
   "platform": "Windows-11-10.0.26300-SP0",
   "per_graph": {
-   "eroding-goals": 1.0,
-   "escalation": 1.0,
-   "fixes-that-fail": 1.02,
-   "growth-and-underinvestment": 1.24,
-   "limits-to-growth": 2.37,
-   "shifting-the-burden": 1.18,
-   "success-to-the-successful": 1.18,
-   "tragedy-of-the-commons": 1.37
+   "eroding-goals": 1.09,
+   "escalation": 1.32,
+   "fixes-that-fail": 1.28,
+   "growth-and-underinvestment": 1.39,
+   "limits-to-growth": 2.5,
+   "shifting-the-burden": 1.31,
+   "success-to-the-successful": 1.07,
+   "tragedy-of-the-commons": 1.12
   }
  },
  "graphs": {
   "eroding-goals": {
    "cld": "eroding-goals.cld",
-   "seconds": 1.0,
+   "seconds": 1.09,
    "sha256": {
     "cld": "c784caa7f3b89233f04d339622b0c13dcf29b69788748caf3d82b0188a677ac5",
     "certificate": "1908facd3eaabc501ada1ee6947550e1b062f924d1075eccbace88ddc20af948",
@@ -58,7 +58,7 @@
   },
   "escalation": {
    "cld": "escalation.cld",
-   "seconds": 1.0,
+   "seconds": 1.32,
    "sha256": {
     "cld": "a78ba0dacc6f665abc9ef9fbbc7e4fe00d89fcba62f59142bcbc2029935a2719",
     "certificate": "ba02516d91e7ae0dd7ca84059631d837ecfc6a1b62c2beb39a863d7bc500e91a",
@@ -82,7 +82,7 @@
   },
   "fixes-that-fail": {
    "cld": "fixes-that-fail.cld",
-   "seconds": 1.02,
+   "seconds": 1.28,
    "sha256": {
     "cld": "ecd6d76a2751b968ac6e531207fd31e13cf01f9e5cc74187f11bb290eda567f4",
     "certificate": "5b5af8be748354e28ddf5ec47ebe708d73e60aee06aaf31abc6e2a4632f68dfc",
@@ -106,12 +106,12 @@
   },
   "growth-and-underinvestment": {
    "cld": "growth-and-underinvestment.cld",
-   "seconds": 1.24,
+   "seconds": 1.39,
    "sha256": {
     "cld": "e0c89ae4cf2c8177760e45be0db9e34ce4745b0395aadbfe95d1d0812493d5f7",
-    "certificate": "3da19942853baa5e5a7c323e7be4fcaea5457e168644a9635a2b26d547e4dfe0",
+    "certificate": "a26b71257a1e9bc45dbe2951cf6391ce39c1dde9b30ade518a2a62c3a31b2b48",
     "loops_audit": "971651dc619ed422ccd1ebb15bc39ab47af38f9a7540c627103a64cdb54933b9",
-    "layout": "a08b26663474815340489dc1211a2f1201669b5189791756f58ae04192c441fd"
+    "layout": "c95b7ccd9304b6837b6267541f13413a5efb14deba008e7e27bdcb27b7222474"
    },
    "caliber": "v2-hardgates",
    "grade": "best",
@@ -130,7 +130,7 @@
   },
   "limits-to-growth": {
    "cld": "limits-to-growth.cld",
-   "seconds": 2.37,
+   "seconds": 2.5,
    "sha256": {
     "cld": "96c4f0d9b3f2e01a86fe30b7c92c7f156de49ca66bb0df2248813a382b4131a3",
     "certificate": "f2b3e2fa91696c680c5f2ad3ad8e35648390d6c39af1fdaad084a9490f721c39",
@@ -154,7 +154,7 @@
   },
   "shifting-the-burden": {
    "cld": "shifting-the-burden.cld",
-   "seconds": 1.18,
+   "seconds": 1.31,
    "sha256": {
     "cld": "63220b16ecbe670c028dd6619dd4fc9237c8afebf7fdc1dde0dcae236383ca83",
     "certificate": "ac983252532762d3b61322815af288e006a3eea25334eb3e3987762f95be2bb8",
@@ -178,7 +178,7 @@
   },
   "success-to-the-successful": {
    "cld": "success-to-the-successful.cld",
-   "seconds": 1.18,
+   "seconds": 1.07,
    "sha256": {
     "cld": "0cdd8879bf187c4f42e4b256790974226ababac2ae6f44c13079a68348d49161",
     "certificate": "c45be91566679946894933b97dff6bfe04addefb55b690d221ed0d15c505d91b",
@@ -202,7 +202,7 @@
   },
   "tragedy-of-the-commons": {
    "cld": "tragedy-of-the-commons.cld",
-   "seconds": 1.37,
+   "seconds": 1.12,
    "sha256": {
     "cld": "99c64cce9c1ba3491f389dd4137a30a1e2d4744254ef9db1ef462d8278dc905d",
     "certificate": "13d1e94c220be2fb6a836ab1f102292cae9d1db8cd8c81e7257269058dc88da7",

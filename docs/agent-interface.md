@@ -102,3 +102,23 @@ CLI 的失败面分两类，产物文件名与退出码都不同——agent 按�
 - 上限取 15（n≤20 硬限内留余量），拒绝发生在布局前（不先布局再给 uncertified）。
 - 退出码不重排：**0 成功 / 1 布局跑完但几何门不过 / 2 输入面错误（`parse_error.json`）/ 3 规模拒绝（`refusal.json`）**——0.10.0 起 1/2/3 已是这个语义，错误面契约只是把 2 的产物从"仅 stderr"补齐成结构化 JSON。
 - tier A 全量字节门（61 图，含 random-n20 x20）经 `sweep_tiers.py --allow-oversize` 保持不变；ci_checks B2-P 的 n20 L2 腿同旗保持其计划化降级覆盖，另加 B2-T15 拒绝腿。
+
+## 线型回落字段（0.10.2）
+
+回路成员线的顺向弧在短弦上可能被锚点切线角压扁（sag < 6px）。此时引擎按三支判定交付，并在**边记录**上留痕：
+
+| 字段 | 出现条件 | 值 |
+|---|---|---|
+| `route.straightened_from` | 弧被压缩到 sag < 6px 且**直连弦过硬门** | `"degenerate-arc"` |
+| `route.straightened_sag` | 同上 | 改前的实测 sag（px，两位小数） |
+| `route.arc_raised_from` | 直连不过、但**抬高鼓包**过硬门 | `"degenerate-arc"` |
+| `route.arc_raised_sag` | 同上 | 改前的实测 sag（px） |
+
+证书侧同步写 `certificate.json.loop_arcs.fallbacks[]`：
+
+- 改直：`preferred_arc = "degenerate-arc (sag=2.52px < 6.0px)"`，`delivered = "line"`；
+- 抬高：`delivered = "arc (raised bulge)"`，原因同上；
+- 两支都不过：`delivered = "arc (below readable floor)"`，
+  `preferred_arc = "degenerate-arc blocked (sag=… < 6px; the straight chord and every raised bulge failed the STRAIGHTEN gates …)"`。
+
+**豁免**：互指对（透镜契约）与手工路径（`--from-layout` / 用户指定锚点 / 强制线型）。判据正本 = `docs/edge-placement-rules-v1.md` §20.1。
