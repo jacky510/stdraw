@@ -4,8 +4,48 @@ Notable user-visible changes to **stdraw**. Entries before 0.8.0 are not
 reproduced here; the engineering version history lives in
 [AGENTS.md](AGENTS.md) ("Version" section) — pointer, not a copy.
 
-## 0.10.1 (unreleased)
+## 0.10.1 (2026-11-29)
 
+- **the per-loop id pills are gone; a corner legend names the two line
+  inks** — drawings with loops used to stamp a capsule at every loop
+  (`R1`, `B1`, …). Those capsules are retired and replaced by one legend
+  rectangle in a canvas corner: a 22px arrowed line sample plus its name,
+  twice, in the theme's own inks — `正向因果（+）` / `负向因果（−）` on a
+  Chinese figure, `Positive link (+)` / `Negative link (−)` on an English
+  one, chosen from the figure's own text (no new DSL field; the language
+  gate's CJK class is the single test). The wording states what the inks
+  actually encode: since ADR-0005 a line's ink follows **each edge's own
+  sign**, never its loop membership, and measured over the shipped corpus
+  56 of 128 warm edges (43.8%) sit inside balancing loops, in 22 of 28
+  graphs — so naming the warm ink "reinforcing loop" would have been wrong
+  on four graphs in five. Placement is computed rather than declared: the
+  four corners are tried in order and the first one that clears every card,
+  every route polyline and every other annotation by >= 8px and stays
+  >= 12px inside the viewBox wins; if none fits, the largest measured gap
+  is taken and recorded honestly. The rectangle lands in
+  `layout.json.annotations.legend` (`corner` / `x` / `y` / `w` / `h` /
+  `lang` / `min_gap`) and is replayed verbatim by `--from-layout` and by the
+  interactive page. Gates: `legend_clear` is new and hard; the retired
+  `loop_labels_clear` keeps its row as an explicit `"N/A"` with the note
+  `annotation layer replaced by legend` instead of vanishing from the
+  certificate, and `gates_passed` keeps its denominator semantics (an `N/A`
+  string is neither a pass nor a fail). The geometry report's check 14
+  becomes `(N/A: annotation layer replaced by legend)` and a new `14b`
+  grades the legend rectangle. `--no-loop-labels` survives as a deprecated
+  no-op (accepted, changes nothing, removed in 0.11.0). Byte impact:
+  `layout.json` annotations and the certificate change; nodes, routes,
+  `loops_audit.json` and every other check are byte-identical (golden set
+  re-blessed once, registry entry #12; measured at 8 golden + 59 corpus
+  graphs: zero non-legend drift, A-tier n30/n50 not run — project hard
+  limit).
+- **`repair_hints` finally carries the offending edge** — the `edge` field
+  was dead code: the builder was handed the scene instead of the metrics
+  and read `a`/`b` where the detail rows are `edges`/`pair`, so it never
+  produced a value. Both faults are fixed at the source (the call site
+  passes `metrics`, the builder reads the detail shape) and the label
+  `u<->v` is attached for the two gates that actually carry an edge
+  (`visual_crossings_zero`, `lines_no_coincidence`). Hints only ever appear
+  on failing gates, so passing figures keep their bytes.
 - **`@order`'s delivered status is measured on the loop order it actually
   ships** — the T14 status block diffed `@order` on the per-loop label
   capsules in `layout.json.annotations.loop_labels`, and those capsules were
