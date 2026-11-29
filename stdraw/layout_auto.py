@@ -161,6 +161,12 @@ class AutoConfig:
     # consumer (gate A, frozen baselines, STDRAW_PIN) is constructively
     # unaffected.  Opt in via CLI --mirror-symmetry.
     mirror_symmetry: bool = False
+    # table 1.2 rail: a mutual pair on the figure's axis is drawn as two
+    # parallel straight lines instead of a lens ring.  OFF by default because
+    # the lens template currently claims every mutual pair: switching this on
+    # is a visible style change on the archetype figures and needs the owner's
+    # eye (CLI --axis-rail).
+    axis_rail: bool = False
 
 
 def _cycle_break(nodes, edges):
@@ -1269,7 +1275,11 @@ def _delivery_chain_probe(nodes_px, edges, cfg):
                                             snap.get("lens_pairs", []))
         routes = router.mutual_arrival_flip(routes, enhanced_gates=True)
     # closed-ring rebuild of mutual pairs (same last repair as layout())
-    routes, _ = router.mutual_lens_construct(routes, frozen=set())
+    routes, _mutual_lens_rec = router.mutual_lens_construct(routes, frozen=set())
+    # kept for the rail fallback: a pair the construct refused (blocked /
+    # claimed) is delivered as plain parallel lines today; table 1.2 upgrades
+    # that to a deliberate, accounted rail instead of an unaccounted shape
+    router.mutual_lens_report = _mutual_lens_rec
     return router, routes, snap
 
 
@@ -2387,6 +2397,61 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
                   file=sys.stderr)
         if _straight_rec["straightened"] or _straight_rec["raised"]:
             router_pairs = router.final_crossing_pairs(routes)
+        # table I2: edges that leave the same box by the same face and span a
+        # similar distance must share one line type.  Runs after the arc pass
+        # so it sees the delivered shapes and the real gate verdicts.
+        _group_rec = router.apply_group_consistency(routes, frozen=_user_frozen)
+        _timing.mark("repair:group_consistency")
+        if _group_rec["unified"] or _group_rec["yielded"]:
+            print("[stdraw] group consistency: unified %d group(s) (%s); yielded %d (%s)"
+                  % (len(_group_rec["unified"]),
+                     ", ".join("%s/%s:%d" % (g["box"], g["face"], len(g["edges"]))
+                               for g in _group_rec["unified"]),
+                     len(_group_rec["yielded"]),
+                     ", ".join("%s/%s blocked=%s" % (g["box"], g["face"],
+                                                     ",".join(g["blocked"]))
+                               for g in _group_rec["yielded"])),
+                  file=sys.stderr)
+            if _group_rec["unified"]:
+                router_pairs = router.final_crossing_pairs(routes)
+        router.group_report = _group_rec
+        # table 1.2: a mutual pair that sits on the figure's axis is a rail
+        # (two parallel lines), never a lens -- a lens would bend the spine.
+        # table 1.3: an edge on the axis is a straight line; the axis is the
+        # figure's skeleton and bending it breaks the mirror.  Runs before the
+        # rail so a mutual pair on the axis is decided once (rail), and a
+        # single axis edge is decided once (straight).
+        _axis_rec = router.apply_axis_straight(routes, engine=engine,
+                                               frozen=_user_frozen)
+        _timing.mark("repair:axis_straight")
+        if _axis_rec["straightened"] or _axis_rec["yielded"]:
+            print("[stdraw] axis straight (x=%.1f): %d straightened (%s); "
+                  "%d yielded (%s)"
+                  % (_axis_rec["axis_x"], len(_axis_rec["straightened"]),
+                     ", ".join(_axis_rec["straightened"]),
+                     len(_axis_rec["yielded"]), ", ".join(_axis_rec["yielded"])),
+                  file=sys.stderr)
+            router_pairs = router.final_crossing_pairs(routes)
+        router.axis_report = _axis_rec
+        _rail_rec = {"railed": [], "yielded": []}
+        if True:
+            # table 1.2 + owner ruling 2026-11-29: the rail is OFF by default,
+            # but never at the price of a broken figure -- when the lens ring
+            # presses a box, crosses an edge or crowds an annotation (H1/H2/H10'
+            # outrank style), the pair degrades to the rail.  --axis-rail asks
+            # for the rail on every axis pair regardless.
+            _lens_meta = (getattr(graph, "meta", None) or {}).get("lens") or {}
+            _rail_rec = router.apply_axis_rail(
+                routes, lens_pairs=_lens_meta.get("pairs") or (),
+                frozen=_user_frozen,
+                mode="always" if getattr(cfg, "axis_rail", False) else "on_failure")
+            _timing.mark("repair:axis_rail")
+            if _rail_rec["railed"] or _rail_rec["yielded"]:
+                print("[stdraw] axis rail: %d pair(s) (%s); yielded %d (%s)"
+                      % (len(_rail_rec["railed"]), ", ".join(_rail_rec["railed"]),
+                         len(_rail_rec["yielded"]), ", ".join(_rail_rec["yielded"])),
+                      file=sys.stderr)
+        router.rail_report = _rail_rec
     return (routes, router, router_pairs, er_report, _snap_deferred,
             _dsl_recs)
 
@@ -3190,6 +3255,14 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
                                for k, v in sorted(_ua.items())}
         if getattr(graph.edges[i], "delay", False):
             e["delay"] = True   # @delay link: the render layer draws the || mark at the arc-length midpoint
+        if info.get("rail"):
+            # table 1.2 rail: the delivered polyline this edge actually draws
+            # (offset to its own side of the axis) -- the centre line above
+            # stays the canonical route for metrics and gates
+            e["route"]["rail"] = [[round(px, 1), round(py, 1)]
+                                  for px, py in info["rail"]]
+        if info.get("lens_form"):
+            e["route"]["lens_form"] = info["lens_form"]
         if info["kind"] == "arc":
             e["route"]["arc"] = True
             e["route"]["ctrl"] = [round(c, 1) for c in info.get("ctrl", info["points"][len(info["points"]) // 2])]

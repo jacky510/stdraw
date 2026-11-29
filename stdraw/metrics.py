@@ -127,14 +127,23 @@ def scene_from_auto(v4: dict) -> dict:
     for v, p in v4["nodes"].items():
         nodes[v] = {"x": p["x"], "y": p["y"], "w": p.get("w", 140), "h": ch}
     edges, polylines, anchors, ctrls = [], {}, {}, {}
+    rail_form, rail_polys = {}, {}
     for i, e in enumerate(v4["edges"]):
         edges.append({"a": e["a"], "b": e["b"]})
         polylines[i] = [tuple(p) for p in e["route"]["points"]]
         anchors[i] = e["anchors"]
         if e["route"].get("ctrl") is not None:
             ctrls[i] = tuple(e["route"]["ctrl"])
+        # table 1.2 rail: the lens contract does not apply to an axis mutual
+        # pair delivered as two parallel straight lines -- the certificate
+        # needs the form and the drawn polylines to account for it
+        if e["route"].get("lens_form"):
+            rail_form[i] = e["route"]["lens_form"]
+        if e["route"].get("rail"):
+            rail_polys[i] = [tuple(q) for q in e["route"]["rail"]]
     return {"nodes": nodes, "edges": edges, "polylines": polylines,
             "anchors": anchors,
+            "rail_form": rail_form, "rail_polys": rail_polys,
             # Q-arc control points by edge index (lens closed-ring bulge
             # accounting; absent on non-arc routes)
             "ctrls": ctrls,
@@ -386,6 +395,21 @@ def _cert_mutual_scan(scene, edges, polys, nodes):
         _ib = next((k for k, e in enumerate(edges)
                     if (e["a"], e["b"]) == (_B, _A)), None)
         _st = _row.get("status")
+        # table 1.2: a mutual pair on the figure's axis is delivered as a rail
+        # (two parallel straight lines).  It is closed by construction, so it
+        # is accounted as closed with its own variant instead of failing the
+        # lens bulge test it was never asked to meet.
+        _rf = scene.get("rail_form") or {}
+        _rp = scene.get("rail_polys") or {}
+        if (_ia is not None and _ib is not None
+                and _rf.get(_ia) == "offset-pair" and _rf.get(_ib) == "offset-pair"):
+            _pa = _rp.get(_ia) or polys[_ia]
+            _pb = _rp.get(_ib) or polys[_ib]
+            mutual_closed_rows.append({
+                "pair": [_A, _B], "status": _st, "variant": "offset-pair",
+                "sep": round(min_pair_dist(sample_polyline(_pa),
+                                           sample_polyline(_pb)), 1)})
+            continue
         if (_st in ("lens", "built", "slim") and _ia is not None and _ib is not None
                 and _ct.get(_ia) is not None and _ct.get(_ib) is not None):
             _ra, _sa = arc_bulge(polys[_ia], _ct[_ia])

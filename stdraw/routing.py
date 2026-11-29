@@ -13,6 +13,8 @@ All candidates are enumerated in fixed order and picked by fixed scoring -- no R
 """
 import contextvars
 import math
+
+from . import edgestyle as _es
 import os
 import sys
 import itertools
@@ -32,6 +34,12 @@ ARC_BULGE_SLOPE = 0.06  # bulge grows linearly with chord length (typical chord 
 ARC_BULGE_MAX = 40.0    # bulge cap for long edges
 ARC_K_MIN = 0.12
 ARC_K_MAX = 0.50
+# Layout families that put a spine on one x column (table §21.2).  Only
+# these can have axis edges: ring / comb / lens / radial figures may align
+# boxes by accident, and a coincidence is not an axis.
+AXIS_ENGINES = ("column-construct", "column-chain", "bowtie-construct",
+                "bowtie-vertex", "sym-construct", "spine-wing",
+                "spine-wing-construct")
 MIN_READ_SAG = 6.0        # readable-arc floor, px: |ctrl - chord midpoint| / 2
                           # below this an arc reads as a straight line with a
                           # wobble -> the line-type ladder delivers the chord
@@ -3798,6 +3806,284 @@ class Router:
             continue
         return routes, report
 
+    # -- axis never arcs (table 1.3) ---------------------------------------
+    def axis_column(self, engine):
+        """The figure's axis x for engines that have one, else None (§21.2).
+
+        B0/B1: the axis is a property of the LAYOUT, never of the anchors.  A
+        column/ bowtie / sym / spine family puts its spine in one x column --
+        the column holding the most boxes, ties broken by the smaller x, and
+        only when it holds at least two.  Ring, comb, lens and radial figures
+        have no axis, so those rules never fire there.
+        """
+        if engine not in AXIS_ENGINES:
+            return None
+        cols = {}
+        for v, (cx, _cy, _hw, _hh) in self.N.items():
+            cols.setdefault(round(cx, 1), []).append(v)
+        (x0, members), = sorted(cols.items(),
+                                key=lambda kv: (-len(kv[1]), kv[0]))[:1]
+        return x0 if len(members) >= 2 else None
+
+    def apply_axis_straight(self, routes, engine=None, frozen=()):
+        """An edge on the axis is a straight line -- an arc there is not allowed.
+
+        §1.3: the axis is the figure's skeleton, so bending it breaks the mirror
+        the figure is built on.  Every axis edge delivered as an arc is refitted
+        to its chord; the swap goes through gates.STRAIGHTEN (nothing relaxed),
+        and an edge whose chord cannot clear the gates keeps its arc and is
+        recorded as axis-yielded (Y1) rather than silently bent.
+        """
+        report = {"straightened": [], "yielded": [], "axis_x": None}
+        x0 = self.axis_column(engine)
+        report["axis_x"] = x0
+        if x0 is None:
+            return report
+        for i in sorted(routes):
+            if i in frozen:
+                continue
+            a, b = self.edges[i]
+            if abs(self.N[a][0] - x0) > 0.5 or abs(self.N[b][0] - x0) > 0.5:
+                continue                       # not an axis edge
+            r = routes[i]
+            if r.get("kind") != "arc" or r.get("ctrl") is None:
+                continue
+            pts = r["points"]
+            pa, pb = list(pts[0]), list(pts[-1])
+            # the endpoints must SIT on the axis: a spine edge leaves the
+            # bottom face and arrives at the top face on x = x0.  An edge that
+            # merely connects two boxes of the column but swings outside it
+            # (the wrap-around arms of a ring-ish figure) is not the skeleton,
+            # and straightening it would be a false positive.
+            if abs(pa[0] - x0) > 0.5 or abs(pb[0] - x0) > 0.5:
+                continue
+            before = self._edge_stats(i, routes)
+            base = _gates.GateBaseline(stats={i: before},
+                                       own={i: self._own_press(i, routes)},
+                                       sib={i: self._sibling_cross(i, routes)},
+                                       coi={i: self._coincide_max_span(i, routes)})
+            keep = (list(r["points"]), r.get("ctrl"))
+            r["kind"] = "line"
+            r["points"] = [pa, pb]
+            r.pop("ctrl", None)
+            if _gates.edge_gate_check(self, i, routes, base, _gates.STRAIGHTEN,
+                                      stats=self._edge_stats(i, routes)):
+                r["straightened_from"] = "axis"
+                r["straightened_sag"] = round(
+                    math.hypot(keep[1][0] - (pa[0] + pb[0]) / 2.0,
+                               keep[1][1] - (pa[1] + pb[1]) / 2.0) / 2.0, 2) \
+                    if keep[1] else None
+                report["straightened"].append("%s->%s" % (a, b))
+            else:
+                r["kind"] = "arc"
+                r["points"] = keep[0]
+                if keep[1] is not None:
+                    r["ctrl"] = keep[1]
+                r["yielded"] = list(r.get("yielded") or []) + ["axis-yielded"]
+                report["yielded"].append("%s->%s" % (a, b))
+        return report
+
+    # -- axis rail (table 1.2) ---------------------------------------------
+    def apply_axis_rail(self, routes, lens_pairs=(), frozen=(), mode="always"):
+        """Draw an axis mutual pair as two parallel lines (no lens, no arc).
+
+        §1.2: when both boxes of a mutual pair sit on the figure's axis, a lens
+        would bend the spine and a single line cannot carry two directions, so
+        the pair becomes a rail -- two straight lines offset either side of the
+        axis.  The canonical route stays the centre line (kind "line"), so the
+        metrics, the gates and the geometry report keep seeing a straight line;
+        the drawn polyline rides in ``route["rail"]`` and ``lens_form =
+        "offset-pair"`` tells the certificate this pair is a rail, not a lens.
+
+        The two halves are accepted TOGETHER: the offsets are installed on both
+        edges, then each is gate-checked against the pre-rail state.  Checking
+        them one at a time would test a state that is never delivered (one half
+        offset, the other still on the centre line, which trips the coincidence
+        criterion by construction).
+        """
+        # Modes: "always" -- every axis mutual pair is a rail (CLI
+        # --axis-rail; a visible style choice, off by default).
+        # "on_failure" -- the ring stands unless it breaks a hard gate: a pair
+        # the lens construct refused (blocked / claimed / tilt), or whose
+        # delivered arcs press a box (H1) or cross an edge (H2), degrades to
+        # the rail.  H outranks style, so this mode is always on.
+        report = {"railed": [], "yielded": []}
+        lens_pairs = {tuple(sorted(p)) for p in lens_pairs if len(p) == 2}
+        _lens_state = {}
+        for _row in (getattr(self, "mutual_lens_report", None) or {}).get("pairs") or []:
+            _p = _row.get("pair") or []
+            if len(_p) == 2:
+                _lens_state[tuple(sorted(_p))] = _row.get("status")
+        for a, b in sorted(self.mutual):
+            # A pair the lens template planned keeps its ring (§1.6): the
+            # template owns those anchors and the certificate's closed-ring
+            # contract measures them.  The rail is for mutual pairs the layout
+            # did NOT build as a lens -- e.g. a shared edge on a figure's
+            # spine (owner ruling S7, 2026-11-29).
+            _key = tuple(sorted((a, b)))
+            if _key in lens_pairs:
+                continue
+            if mode == "on_failure":
+                _st = _lens_state.get(_key)
+                if _st in ("lens", "built", "slim"):
+                    continue                   # the ring holds: nothing to fix
+                _broken = _st in ("blocked", "claimed", "tilt")
+                if not _broken:
+                    # H outranks style: a delivered ring that presses a box or
+                    # crosses an edge is not a ring we are allowed to keep
+                    for _i in (self.eidx.get((a, b)), self.eidx.get((b, a))):
+                        if _i is None or _i not in routes:
+                            continue
+                        _st5 = self._edge_stats(_i, routes)
+                        if (_st5[0] or 0) > 0 or (_st5[3] or 0) > 0:
+                            _broken = True
+                            break
+                if not _broken:
+                    continue
+            ia, ib = self.eidx.get((a, b)), self.eidx.get((b, a))
+            if ia is None or ib is None or ia in frozen or ib in frozen:
+                continue
+            if not _es.is_axis_pair(_node_rect(self.N[a]), _node_rect(self.N[b])):
+                continue
+            ra, rb = routes.get(ia), routes.get(ib)
+            if not ra or not rb:
+                continue
+            if ra.get("kind") not in ("line", "arc") or \
+                    rb.get("kind") not in ("line", "arc"):
+                continue
+            stats0 = {i: self._edge_stats(i, routes) for i in (ia, ib)}
+            base = _gates.GateBaseline(
+                stats=dict(stats0),
+                own={i: self._own_press(i, routes) for i in (ia, ib)},
+                sib={i: self._sibling_cross(i, routes) for i in (ia, ib)},
+                coi={i: self._coincide_max_span(i, routes) for i in (ia, ib)})
+            saved = {i: (routes[i].get("kind"), list(routes[i]["points"]),
+                         routes[i].get("ctrl")) for i in (ia, ib)}
+            drawn = {}
+            for i in (ia, ib):
+                pts = [list(routes[i]["points"][0]), list(routes[i]["points"][-1])]
+                drawn[i] = _es.rail_paths(pts)[0]
+                routes[i]["kind"] = "line"
+                routes[i]["points"] = [list(q) for q in drawn[i]]
+                routes[i].pop("ctrl", None)
+            ok = all(_gates.edge_gate_check(self, i, routes, base, _gates.STRAIGHTEN,
+                                           stats=self._edge_stats(i, routes))
+                     for i in (ia, ib))
+            if not ok:
+                for i in (ia, ib):
+                    routes[i]["kind"] = saved[i][0]
+                    routes[i]["points"] = saved[i][1]
+                    if saved[i][2] is None:
+                        routes[i].pop("ctrl", None)
+                    else:
+                        routes[i]["ctrl"] = saved[i][2]
+                    routes[i].pop("rail", None)
+                report["yielded"].append("%s<->%s" % (a, b))
+                continue
+            for i in (ia, ib):
+                centre = saved[i][1]
+                routes[i]["points"] = [list(centre[0]), list(centre[-1])]
+                routes[i]["rail"] = drawn[i]
+                routes[i]["lens_form"] = "offset-pair"
+            report["railed"].append("%s<->%s" % (a, b))
+        return report
+
+    # -- group consistency (table I2) --------------------------------------
+    def _anchor_face(self, v, pt):
+        """Which face of box v the point sits on: n/e/s/w, or None."""
+        cx, cy, hw, hh = self.N[v]
+        cand = (("n", abs(pt[1] - (cy - hh))), ("s", abs(pt[1] - (cy + hh))),
+                ("w", abs(pt[0] - (cx - hw))), ("e", abs(pt[0] - (cx + hw))))
+        face, dist = min(cand, key=lambda kv: (kv[1], kv[0]))
+        return face if dist <= 2.0 else None
+
+    def _face_mid(self, v, face):
+        """Midpoint of one face of box v (center + half sizes caliber)."""
+        cx, cy, hw, hh = self.N[v]
+        return {"n": (cx, cy - hh), "s": (cx, cy + hh),
+                "w": (cx - hw, cy), "e": (cx + hw, cy)}[face]
+
+    def apply_group_consistency(self, routes, frozen=()):
+        """Unify the line type of edges that leave the same box by the same face.
+
+        Table I2: same box + same exit face + reference chord within 20% and no
+        mutual-pair member => the group must share one line type.  The reference
+        chord is measured between the two facing face midpoints and never from
+        the delivered route, so the grouping cannot depend on the shape it is
+        about to change.
+
+        Arcs are converted to straight lines only when the chord clears the hard
+        gates (gates.STRAIGHTEN: nothing relaxed).  A group that cannot be
+        unified keeps its shapes and is recorded as yielded.
+        """
+        report = {"unified": [], "yielded": []}
+        if not routes:
+            return report
+
+        groups = {}
+        for i in sorted(routes):
+            if i in frozen:
+                continue
+            a, b = self.edges[i]
+            if (b, a) in self.eidx:
+                continue                       # lens/rail member: not grouped
+            r = routes[i]
+            if r.get("kind") not in ("line", "arc"):
+                continue
+            pts = r["points"]
+            fa = self._anchor_face(a, pts[0])
+            fb = self._anchor_face(b, pts[-1])
+            if fa is None or fb is None:
+                continue
+            ref = math.dist(self._face_mid(a, fa), self._face_mid(b, fb))
+            groups.setdefault((a, fa), []).append((i, ref))
+
+        for key in sorted(groups):
+            members = groups[key]
+            if len(members) < 2:
+                continue
+            refs = [ref for _, ref in members]
+            if max(refs) - min(refs) > 0.20 * max(max(refs), 1e-9):
+                continue                       # not one group: chords differ
+            arcs = [i for i, _ in members if routes[i].get("kind") == "arc"]
+            lines = [i for i, _ in members if routes[i].get("kind") == "line"]
+            if not arcs or not lines:
+                continue                       # already consistent
+            converted, blocked = [], []
+            for i in arcs:
+                r = routes[i]
+                pts = r["points"]
+                pa, pb = list(pts[0]), list(pts[-1])
+                before = self._edge_stats(i, routes)
+                base = _gates.GateBaseline(stats={i: before},
+                                           own={i: self._own_press(i, routes)},
+                                           sib={i: self._sibling_cross(i, routes)},
+                                           coi={i: self._coincide_max_span(i, routes)})
+                keep = (r.get("kind"), list(r["points"]), r.get("ctrl"))
+                r["kind"] = "line"
+                r["points"] = [pa, pb]
+                r.pop("ctrl", None)
+                if _gates.edge_gate_check(self, i, routes, base, _gates.STRAIGHTEN,
+                                          stats=self._edge_stats(i, routes)):
+                    a, b = self.edges[i]
+                    r["straightened_from"] = "group-consistency"
+                    converted.append("%s->%s" % (a, b))
+                else:
+                    r["kind"], r["points"], r["ctrl"] = keep[0], keep[1], keep[2]
+                    a, b = self.edges[i]
+                    r["group_yielded"] = True
+                    blocked.append("%s->%s" % (a, b))
+            if converted and not blocked:
+                for i, _ in members:
+                    routes[i]["group_unified"] = "line"
+                report["unified"].append({"box": key[0], "face": key[1],
+                                          "edges": converted})
+            elif blocked:
+                report["yielded"].append({"box": key[0], "face": key[1],
+                                          "blocked": blocked,
+                                          "converted": converted})
+        return report
+
     # -- degenerate-arc fallback (readable-arc floor) ----------------------
     def straighten_degenerate_arcs(self, routes, frozen=()):
         """Deliver a compressed arc as a straight line, or raise it to a readable arc.
@@ -5086,3 +5372,9 @@ class Router:
                 seg_cache.pop(i, None)   # this edge was re-routed: old cache invalidated
                 out[i] = info
         return out
+
+
+def _node_rect(n):
+    """Router box caliber (cx, cy, hw, hh) -> delivery rect (x, y, w, h)."""
+    cx, cy, hw, hh = n
+    return (cx - hw, cy - hh, 2.0 * hw, 2.0 * hh)

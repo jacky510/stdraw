@@ -234,6 +234,20 @@ def _edge_svg(e, labels, values, T, show_delay=True):
     pol = e.get("polarity", "+")
     color = (T["edge_neg"] if pol == "-" else
              T["edge_pos"] if pol == "+" else T["neutral"])
+    if r.get("rail"):
+        # §1.2 rail: this edge draws the straight line on its own side of the
+        # axis; its mirror half draws the other side, so the pair reads as two
+        # parallel directions without bending the spine.
+        _rail = r["rail"]
+        d = 'M ' + ' L '.join(f'{p[0]} {p[1]}' for p in _rail)
+        out = [f'<path d="{d}" fill="none" stroke="{color}" stroke-width="1.3"/>']
+        import math as _m
+        (x1, y1), (x2, y2) = _rail[-2], _rail[-1]
+        ang = _m.degrees(_m.atan2(y2 - y1, x2 - x1))
+        ax, ay = e["arrow"]
+        out.append(f'<path d="M 0 0 L -7 -3 L -7 3 Z" fill="{color}" '
+                   f'transform="translate({ax} {ay}) rotate({ang:.1f})"/>')
+        return ''.join(out)
     if r.get("path_d"):
         d = r["path_d"]
     elif r["kind"] == "arc" and "ctrl" in r:
