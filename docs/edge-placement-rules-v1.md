@@ -723,8 +723,9 @@ shifting-the-burden 2/2、escalation 4/4、fixes-that-fail 2/2、tragedy-of-the-
 | 判决层 `stdraw/edgestyle.py` | 已落地：0.1 / 1.1 / 1.2 / 1.3 / 1.4 / 1.5 / 1.6 / 3.1 / F / T + I1 / I2 + 3.3 / 3.4 数值带；`tests/test_edgestyle_table.py` 26 例 |
 | I2 后置一致性 `Router.apply_group_consistency` | 已接线（路由后、退化弧 pass 之后）：同框同面 + 参考弦长 ≤20% 的混合组统一为直线，过不了硬门的成员保持原状并记 `group_yielded` |
 | 1.2 铁轨双直线（渲染 + 降级口径） | **已落地**：`apply_axis_rail(mode="on_failure")` 默认生效（环坏了才降级），`mode="always"` 走 `--axis-rail`；渲染、证书记账、`check.py` 契约均已同步 |
-| 1.1 透镜锚位与 1.6 模板锚位接入 | **未落地**：现有 `lenslayout` / 模板引擎仍按旧口径，需逐引擎替换 |
-| 1.3 轴上禁弧（后置强制） | **未落地**：需把轴属性从布局族传入路由层 |
+| 1.1 透镜锚位与 1.6 模板锚位 | **无需新代码**：`routing._LENS_ANCHORS`（水平角点 / 垂直黄金点）与各模板引擎的锚位构造**已经是**表里的口径，本节只是把它写成唯一判据 |
+| 1.4 / 1.5 由路由直接判（非后置） | **仍在路由的候选评分里**：`edgestyle.decide` 目前作为一致性层使用；让路由完全以本表为唯一权威是一次更大的重构，暂缓并在此登记 |
+| 1.3 轴上禁弧（后置强制） | **已落地**：`Router.axis_column(engine)` + `apply_axis_straight`；轴属性由布局族给出（column / bowtie / sym / spine），端点必须落在轴线上才算轴边；弧→直线过 `gates.STRAIGHTEN`，过不了记 Y1 并保留弧 |
 
 ### 21.10 实测（2026-11-29）
 

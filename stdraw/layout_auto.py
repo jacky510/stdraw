@@ -2417,6 +2417,22 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
         router.group_report = _group_rec
         # table 1.2: a mutual pair that sits on the figure's axis is a rail
         # (two parallel lines), never a lens -- a lens would bend the spine.
+        # table 1.3: an edge on the axis is a straight line; the axis is the
+        # figure's skeleton and bending it breaks the mirror.  Runs before the
+        # rail so a mutual pair on the axis is decided once (rail), and a
+        # single axis edge is decided once (straight).
+        _axis_rec = router.apply_axis_straight(routes, engine=engine,
+                                               frozen=_user_frozen)
+        _timing.mark("repair:axis_straight")
+        if _axis_rec["straightened"] or _axis_rec["yielded"]:
+            print("[stdraw] axis straight (x=%.1f): %d straightened (%s); "
+                  "%d yielded (%s)"
+                  % (_axis_rec["axis_x"], len(_axis_rec["straightened"]),
+                     ", ".join(_axis_rec["straightened"]),
+                     len(_axis_rec["yielded"]), ", ".join(_axis_rec["yielded"])),
+                  file=sys.stderr)
+            router_pairs = router.final_crossing_pairs(routes)
+        router.axis_report = _axis_rec
         _rail_rec = {"railed": [], "yielded": []}
         if True:
             # table 1.2 + owner ruling 2026-11-29: the rail is OFF by default,

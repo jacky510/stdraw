@@ -34,6 +34,12 @@ ARC_BULGE_SLOPE = 0.06  # bulge grows linearly with chord length (typical chord 
 ARC_BULGE_MAX = 40.0    # bulge cap for long edges
 ARC_K_MIN = 0.12
 ARC_K_MAX = 0.50
+# Layout families that put a spine on one x column (table §21.2).  Only
+# these can have axis edges: ring / comb / lens / radial figures may align
+# boxes by accident, and a coincidence is not an axis.
+AXIS_ENGINES = ("column-construct", "column-chain", "bowtie-construct",
+                "bowtie-vertex", "sym-construct", "spine-wing",
+                "spine-wing-construct")
 MIN_READ_SAG = 6.0        # readable-arc floor, px: |ctrl - chord midpoint| / 2
                           # below this an arc reads as a straight line with a
                           # wobble -> the line-type ladder delivers the chord
@@ -3799,6 +3805,83 @@ class Router:
                 row.update(status="claimed", reasons=attempts)
             continue
         return routes, report
+
+    # -- axis never arcs (table 1.3) ---------------------------------------
+    def axis_column(self, engine):
+        """The figure's axis x for engines that have one, else None (§21.2).
+
+        B0/B1: the axis is a property of the LAYOUT, never of the anchors.  A
+        column/ bowtie / sym / spine family puts its spine in one x column --
+        the column holding the most boxes, ties broken by the smaller x, and
+        only when it holds at least two.  Ring, comb, lens and radial figures
+        have no axis, so those rules never fire there.
+        """
+        if engine not in AXIS_ENGINES:
+            return None
+        cols = {}
+        for v, (cx, _cy, _hw, _hh) in self.N.items():
+            cols.setdefault(round(cx, 1), []).append(v)
+        (x0, members), = sorted(cols.items(),
+                                key=lambda kv: (-len(kv[1]), kv[0]))[:1]
+        return x0 if len(members) >= 2 else None
+
+    def apply_axis_straight(self, routes, engine=None, frozen=()):
+        """An edge on the axis is a straight line -- an arc there is not allowed.
+
+        §1.3: the axis is the figure's skeleton, so bending it breaks the mirror
+        the figure is built on.  Every axis edge delivered as an arc is refitted
+        to its chord; the swap goes through gates.STRAIGHTEN (nothing relaxed),
+        and an edge whose chord cannot clear the gates keeps its arc and is
+        recorded as axis-yielded (Y1) rather than silently bent.
+        """
+        report = {"straightened": [], "yielded": [], "axis_x": None}
+        x0 = self.axis_column(engine)
+        report["axis_x"] = x0
+        if x0 is None:
+            return report
+        for i in sorted(routes):
+            if i in frozen:
+                continue
+            a, b = self.edges[i]
+            if abs(self.N[a][0] - x0) > 0.5 or abs(self.N[b][0] - x0) > 0.5:
+                continue                       # not an axis edge
+            r = routes[i]
+            if r.get("kind") != "arc" or r.get("ctrl") is None:
+                continue
+            pts = r["points"]
+            pa, pb = list(pts[0]), list(pts[-1])
+            # the endpoints must SIT on the axis: a spine edge leaves the
+            # bottom face and arrives at the top face on x = x0.  An edge that
+            # merely connects two boxes of the column but swings outside it
+            # (the wrap-around arms of a ring-ish figure) is not the skeleton,
+            # and straightening it would be a false positive.
+            if abs(pa[0] - x0) > 0.5 or abs(pb[0] - x0) > 0.5:
+                continue
+            before = self._edge_stats(i, routes)
+            base = _gates.GateBaseline(stats={i: before},
+                                       own={i: self._own_press(i, routes)},
+                                       sib={i: self._sibling_cross(i, routes)},
+                                       coi={i: self._coincide_max_span(i, routes)})
+            keep = (list(r["points"]), r.get("ctrl"))
+            r["kind"] = "line"
+            r["points"] = [pa, pb]
+            r.pop("ctrl", None)
+            if _gates.edge_gate_check(self, i, routes, base, _gates.STRAIGHTEN,
+                                      stats=self._edge_stats(i, routes)):
+                r["straightened_from"] = "axis"
+                r["straightened_sag"] = round(
+                    math.hypot(keep[1][0] - (pa[0] + pb[0]) / 2.0,
+                               keep[1][1] - (pa[1] + pb[1]) / 2.0) / 2.0, 2) \
+                    if keep[1] else None
+                report["straightened"].append("%s->%s" % (a, b))
+            else:
+                r["kind"] = "arc"
+                r["points"] = keep[0]
+                if keep[1] is not None:
+                    r["ctrl"] = keep[1]
+                r["yielded"] = list(r.get("yielded") or []) + ["axis-yielded"]
+                report["yielded"].append("%s->%s" % (a, b))
+        return report
 
     # -- axis rail (table 1.2) ---------------------------------------------
     def apply_axis_rail(self, routes, lens_pairs=(), frozen=(), mode="always"):

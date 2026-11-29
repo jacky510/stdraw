@@ -135,3 +135,35 @@ def test_always_mode_overrides_a_built_ring():
                   "ctrl": [254.0, 180.0]}}
     rec = router.apply_axis_rail(routes, mode="always")
     assert rec["railed"] == ["a<->b"]
+
+
+# ── table 1.3: the axis never arcs ─────────────────────────────────────────
+def test_axis_edge_is_straightened():
+    router = Router({"a": (240.0, 100.0, 96.0, 40.0),
+                     "b": (240.0, 260.0, 96.0, 40.0)}, [("a", "b")])
+    routes = {0: {"kind": "arc", "points": [[240.0, 120.0], [240.0, 240.0]],
+                  "ctrl": [254.0, 180.0]}}
+    rec = router.apply_axis_straight(routes, engine="column-construct")
+    assert rec["straightened"] == ["a->b"] and not rec["yielded"]
+    assert routes[0]["kind"] == "line"
+    assert routes[0]["straightened_from"] == "axis"
+
+
+def test_figure_without_an_axis_is_left_alone():
+    router = Router({"a": (240.0, 100.0, 96.0, 40.0),
+                     "b": (240.0, 260.0, 96.0, 40.0)}, [("a", "b")])
+    routes = {0: {"kind": "arc", "points": [[240.0, 120.0], [240.0, 240.0]],
+                  "ctrl": [254.0, 180.0]}}
+    rec = router.apply_axis_straight(routes, engine="ring-cycle")
+    assert rec["axis_x"] is None and routes[0]["kind"] == "arc"
+
+
+def test_edge_that_merely_joins_two_column_boxes_is_not_the_axis():
+    # endpoints swing outside the column: this is a wrap-around arm, not the
+    # skeleton, and straightening it would be a false positive
+    router = Router({"a": (240.0, 100.0, 96.0, 40.0),
+                     "b": (240.0, 260.0, 96.0, 40.0)}, [("a", "b")])
+    routes = {0: {"kind": "arc", "points": [[270.0, 120.0], [270.0, 240.0]],
+                  "ctrl": [300.0, 180.0]}}
+    rec = router.apply_axis_straight(routes, engine="column-construct")
+    assert rec["straightened"] == [] and routes[0]["kind"] == "arc"
