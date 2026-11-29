@@ -184,11 +184,6 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                          "of stage 2 (left-right mirror edge pairs rewritten as exact geometric "
                          "mirrors x'=2c-x, hard-gate re-run with fail-loud exceptions). DEFAULT "
                          "OFF -- the flag off output is byte-identical to history")
-    ap.add_argument("--axis-rail", action="store_true",
-                    help="table 1.2 rail: draw a mutual pair that sits on the "
-                         "figure's axis as two parallel straight lines instead "
-                         "of a lens ring (off by default: visible style change "
-                         "on the archetype figures)")
     ap.add_argument("--from-layout", default=None, metavar="MANUAL_JSON",
                     help="manual layout JSON (the demo-2d.html \"Export layout\" product or a "
                          "layout.json subset: node id->x,y + viewBox). Runs the same routing + "
@@ -280,8 +275,6 @@ def _build_config(a):
                     cfg.hub_side[_k.strip()] = _v
     if getattr(a, "mirror_symmetry", False):
         cfg.mirror_symmetry = True
-    if getattr(a, "axis_rail", False):
-        cfg.axis_rail = True
     return cfg
 
 

@@ -458,8 +458,9 @@ the spec documents.
   on the spine is never an arc) and `apply_axis_rail` (1.2: a mutual pair on
   the spine is two parallel straight lines, `lens_form = "offset-pair"`).
   The rail is OFF by default and degrades from the ring only when the ring is
-  refused or breaks a hard gate (gates > rail > ring); `--axis-rail` is the
-  experimental "always" switch. `stdraw/edgestyle.py` is the pure decision
+  refused or breaks a hard gate (gates > rail > ring). There is no switch:
+  the rail is a fallback shape, never a style choice. `stdraw/edgestyle.py`
+  is the pure decision
   layer (26 tests) and the rail/axis suites add 15 more. Golden set stays
   byte-identical.
 

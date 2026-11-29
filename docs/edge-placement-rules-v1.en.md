@@ -224,8 +224,9 @@ The rail is OFF by default: the lens ring keeps the pair. It is the H-gated
 degradation -- when the ring cannot be built (blocked, claimed, tilt) or when
 it presses a box, crosses an edge or crowds an annotation, the pair becomes a
 rail instead of a broken figure. The precedence is H > rail > ring, with the
-honest fallback (Y8) only when the rail fails the gates too. `--axis-rail`
-asks for the rail on every axis pair regardless.
+honest fallback (Y8) only when the rail fails the gates too. There is no
+switch: the rail is a fallback shape, never a style choice, and a CLI flag would
+read as "you may pick how this is drawn".
 
 ### Yield codes
 
@@ -248,7 +249,7 @@ asks for the rail on every axis pair regardless.
 
 | row | status |
 |---|---|
-| 1.2 rail | landed (`apply_axis_rail`, on_failure by default, `--axis-rail` for always) |
+| 1.2 rail | landed (`apply_axis_rail`, degradation only, no CLI switch) |
 | 1.3 axis straight | landed (`axis_column` + `apply_axis_straight`) |
 | 1.4 forced bend | landed as the degenerate-arc pass (sag floor + raise ladder) |
 | I2 grouping | landed (`apply_group_consistency`) |

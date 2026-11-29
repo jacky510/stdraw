@@ -45,7 +45,9 @@ def test_stacked_mutual_pair_becomes_a_rail():
     router = _stacked_router()
     routes = {0: {"kind": "line", "points": [[240.0, 120.0], [240.0, 240.0]]},
               1: {"kind": "line", "points": [[240.0, 240.0], [240.0, 120.0]]}}
-    rec = router.apply_axis_rail(routes)
+    # mode="always" is the internal seam (no CLI); the delivered caliber is
+    # on_failure, covered by the blocked/press cases below
+    rec = router.apply_axis_rail(routes, mode="always")
     assert rec["railed"] == ["a<->b"] and not rec["yielded"]
     for i in (0, 1):
         assert routes[i]["kind"] == "line"          # a rail is two straight lines
@@ -57,7 +59,7 @@ def test_the_two_halves_land_on_opposite_sides():
     router = _stacked_router()
     routes = {0: {"kind": "line", "points": [[240.0, 120.0], [240.0, 240.0]]},
               1: {"kind": "line", "points": [[240.0, 240.0], [240.0, 120.0]]}}
-    router.apply_axis_rail(routes)
+    router.apply_axis_rail(routes, mode="always")
     xa = routes[0]["rail"][0][0]
     xb = routes[1]["rail"][0][0]
     assert xa != xb

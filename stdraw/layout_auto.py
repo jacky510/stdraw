@@ -161,12 +161,6 @@ class AutoConfig:
     # consumer (gate A, frozen baselines, STDRAW_PIN) is constructively
     # unaffected.  Opt in via CLI --mirror-symmetry.
     mirror_symmetry: bool = False
-    # table 1.2 rail: a mutual pair on the figure's axis is drawn as two
-    # parallel straight lines instead of a lens ring.  OFF by default because
-    # the lens template currently claims every mutual pair: switching this on
-    # is a visible style change on the archetype figures and needs the owner's
-    # eye (CLI --axis-rail).
-    axis_rail: bool = False
 
 
 def _cycle_break(nodes, edges):
@@ -2438,13 +2432,13 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
             # table 1.2 + owner ruling 2026-11-29: the rail is OFF by default,
             # but never at the price of a broken figure -- when the lens ring
             # presses a box, crosses an edge or crowds an annotation (H1/H2/H10'
-            # outrank style), the pair degrades to the rail.  --axis-rail asks
-            # for the rail on every axis pair regardless.
+            # outrank style), the pair degrades to the rail.  There is no
+            # switch: the rail is the fallback shape, never a style choice.
             _lens_meta = (getattr(graph, "meta", None) or {}).get("lens") or {}
             _rail_rec = router.apply_axis_rail(
                 routes, lens_pairs=_lens_meta.get("pairs") or (),
                 frozen=_user_frozen,
-                mode="always" if getattr(cfg, "axis_rail", False) else "on_failure")
+                mode="on_failure")
             _timing.mark("repair:axis_rail")
             if _rail_rec["railed"] or _rail_rec["yielded"]:
                 print("[stdraw] axis rail: %d pair(s) (%s); yielded %d (%s)"

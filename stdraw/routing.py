@@ -3884,7 +3884,7 @@ class Router:
         return report
 
     # -- axis rail (table 1.2) ---------------------------------------------
-    def apply_axis_rail(self, routes, lens_pairs=(), frozen=(), mode="always"):
+    def apply_axis_rail(self, routes, lens_pairs=(), frozen=(), mode="on_failure"):
         """Draw an axis mutual pair as two parallel lines (no lens, no arc).
 
         §1.2: when both boxes of a mutual pair sit on the figure's axis, a lens
@@ -3901,12 +3901,13 @@ class Router:
         offset, the other still on the centre line, which trips the coincidence
         criterion by construction).
         """
-        # Modes: "always" -- every axis mutual pair is a rail (CLI
-        # --axis-rail; a visible style choice, off by default).
-        # "on_failure" -- the ring stands unless it breaks a hard gate: a pair
-        # the lens construct refused (blocked / claimed / tilt), or whose
-        # delivered arcs press a box (H1) or cross an edge (H2), degrades to
-        # the rail.  H outranks style, so this mode is always on.
+        # Modes: "on_failure" (the delivered caliber) -- the ring stands
+        # unless it breaks a hard gate: a pair the lens construct refused
+        # (blocked / claimed / tilt), or whose delivered arcs press a box (H1)
+        # or cross an edge (H2), degrades to the rail.
+        # "always" exists only as an internal seam for tests and previews; it
+        # is deliberately NOT exposed on the CLI -- the rail is a fallback,
+        # never a style choice, so there is no switch to get wrong.
         report = {"railed": [], "yielded": []}
         lens_pairs = {tuple(sorted(p)) for p in lens_pairs if len(p) == 2}
         _lens_state = {}

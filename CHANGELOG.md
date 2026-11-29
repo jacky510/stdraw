@@ -51,8 +51,8 @@ reproduced here; the engineering version history lives in
   OFF by default -- the lens ring keeps the pair -- and degrades to the rail
   when the ring was refused (`blocked` / `claimed` / `tilt`) or when it
   presses a box, crosses an edge or crowds an annotation: the precedence is
-  hard gates > rail > ring. `--axis-rail` asks for the rail on every axis
-  pair (experimental; the default path never needs it). Measured on the
+  hard gates > rail > ring. There is no switch -- the rail is a fallback
+  shape, never a style choice. Measured on the
   archetype figure: grade best, 14/14 gates, both pairs still closed,
   `arc 5 / line 3` -> `line 5 / arc 3`; golden set stays byte-identical with
   the switch off.
