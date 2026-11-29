@@ -312,11 +312,11 @@
    "corner": "tl",
    "x": 12,
    "y": 12,
-   "w": 162,
+   "w": 221,
    "h": 18,
    "lang": "zh"
   },
-  "legend_min_gap": 144.7
+  "legend_min_gap": 104.9
  },
  "gates": {
   "box_press_zero": true,

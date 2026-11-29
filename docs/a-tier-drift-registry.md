@@ -914,20 +914,22 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 - `layout.json` 与 `geometry_report.json` 逐字节不变（14 图皆然）——消费方若 pin 的是布局/几何产物，本变更**零影响**。
 - 消费方若把 `certificate.json` 整文件做字节 pin 且样本落在上述 14 图的族里，需按本条登记重取（差分为新增 `edge` 键，语义上只增信息、不减任何字段）。0.10.1 补丁版发布说明须与此口径一致：`edge` 在两条几何门上是**必出**字段。
 
-## 12. 登记 #12：回路编号药丸 → 画布角落图例（2026-11-28，并入 0.10.1）
+## 12. 登记 #12：回路编号药丸 → 画布角落图例（2026-11-28 定稿，2026-11-29 文案改 A1；并入 0.10.1）
 
 ### 12.1 批准来源与变更内容
 
-- **批准**：owner 2026-11-28 当面定稿（口径冻结）：「去掉回路编号标注，改为角落『色线 + 名称』图例（增强/调节，中英随图，不得遮挡）」，并要求金标准按已批准流程 re-bless、本册新增条目、附逐字段 diff。
-- **变更内容**：① 逐回路药丸标签层（`annotations.loop_labels`，含方向 glyph 与四圈候选位搜索）整体退役，改为**画布角落图例**：两项固定文案（增强回路 / 调节回路；英文 `Reinforcing loop` / `Balancing loop`），每项 22px × 2.6px 带箭头线样，墨色取主题 `loop_r` / `loop_b`；② 图例落位由几何计算确定（左上→右上→左下→右下固定顺序，取第一个与所有卡片 / 连线折线 / 其它标注 ≥8px、距 viewBox ≥12px 的角；四角均不满足时取实测间隙最大者并记录实测值），记录写入 `layout.json` `annotations.legend`（corner/x/y/w/h/lang），`--from-layout` 与交互页原样回放；③ 证书门 `loop_labels_clear` → 显式 `"N/A"`（note：`annotation layer replaced by legend`），新增 live 门 `legend_clear`，`delay_marks_clear` 改为恒实测；④ geometry report check 14 转 N/A、新增 14b；若画布小到装不下图例（12px 内缩放不下），画布按缺口在右/下精确加宽并在 `annotations.legend` 写 `canvas_grown`（内容坐标不动、不重路由；金标准 8 图均不触发，故重 bless 后的哈希不受影响——本条为小图兜底，用例 `tests/test_anchor_slots.py::test_dsl_designation_gate_clean_is_honored` 的 2 节点图实测触发：viewBox 192→262，间隙 40.0px，`legend_clear` true、geometry fail 0）；⑤ `--no-loop-labels` 保留接受但变 no-op（帮助标 Deprecated，0.11.0 移除）；⑥ demos / gallery / README 双语 / grading-contract / layout-modes 双语 / SKILL 同步重渲重写。
+- **批准（2026-11-28，当面定稿）**：owner 定稿（口径冻结）：「去掉回路编号标注，改为角落『色线 + 名称』图例（中英随图，不得遮挡）」，并要求金标准按已批准流程 re-bless、本册新增条目、附逐字段 diff。
+- **文案口径改判（2026-11-29，owner 拍板）**：图例两项文案定为 **A1（如实表达线的符号语义）**——中文图写「正向因果（+） / 负向因果（−）」，英文图写 `Positive link (+)` / `Negative link (−)`。**理由（实测，现读复核可复现）**：原口径「红线＝增强回路」在语料上不成立——28 张有声明回路的语料图里 **22 张**至少有一条红线同时参与调节回路；红线总数 128，其中 **56 条参与调节回路 = 43.8%**。即颜色表达的是**每条边自身的正负号**（ADR-0005 口径），不是回路类型；图内无逐回路编号，回路类型靠回路弧线与负号边数判断。`loop_r` / `loop_b` 两个 token 名是**历史别名**，与极性边的 `edge_pos` / `edge_neg` 同 hex，文档不得写成「回路色」。
+- **变更内容**：① 逐回路药丸标签层（`annotations.loop_labels`，含方向 glyph 与四圈候选位搜索）整体退役，改为**画布角落图例**：两项固定文案（正向因果（+） / 负向因果（−）；英文 `Positive link (+)` / `Negative link (−)`），每项 22px × 2.6px 带箭头线样，墨色取主题 `loop_r` / `loop_b`（历史别名，与 `edge_pos` / `edge_neg` 同 hex）；② 图例落位由几何计算确定（左上→右上→左下→右下固定顺序，取第一个与所有卡片 / 连线折线 / 其它标注 ≥8px、距 viewBox ≥12px 的角；四角均不满足时取实测间隙最大者并记录实测值），记录写入 `layout.json` `annotations.legend`（corner/x/y/w/h/lang），`--from-layout` 与交互页原样回放；③ 证书门 `loop_labels_clear` → 显式 `"N/A"`（note：`annotation layer replaced by legend`），新增 live 门 `legend_clear`，`delay_marks_clear` 改为恒实测；④ geometry report check 14 转 N/A、新增 14b；若画布小到装不下图例（12px 内缩放不下），画布按缺口在右/下精确加宽并在 `annotations.legend` 写 `canvas_grown`（内容坐标不动、不重路由；金标准 8 图均不触发，故重 bless 后的哈希不受影响——本条为小图兜底，用例 `tests/test_anchor_slots.py::test_dsl_designation_gate_clean_is_honored` 的 2 节点图实测触发：viewBox 192→262，间隙 40.0px，`legend_clear` true、geometry fail 0）；⑤ `--no-loop-labels` 保留接受但变 no-op（帮助标 Deprecated，0.11.0 移除）；⑥ demos / gallery / README 双语 / grading-contract / layout-modes 双语 / SKILL 同步重渲重写。
 - **阈值**：无放宽。`legend_clear` 是新门（≥8px 障碍间隙、≥12px viewBox 内缩），旧门阈值一个没动；`gates_passed` 分母语义不变（N/A 字符串不进分母）。
 
 ### 12.2 两腿口径
 
-- 基线腿 = 基点 `6a8c30e`（`git archive` 解包后按同参数渲染）；改后腿 = 分支 `stdraw/legend-corner`（同一 worktree）。同一解释器（Python 3.12 + ortools）、同机、逐图单飞。
+- 基线腿 = 基点 `6a8c30e`（`git archive` 解包后按同参数渲染）；改后腿 = 分支 `stdraw/legend-order-carrier`（同一 worktree）。同一解释器（Python 3.12 + ortools 9.15.6755）、同机、逐图单飞。
 - 比对面：`layout.json` / `certificate.json` / `geometry_report.json` / `loops_audit.json`（JSON 叶子级 diff）+ `demo-2d.html`（字节）。金标准 8 图逐图跑完。
+- **文案改 A1 的独立一腿**（本次改动自身的两腿）：基线腿 = 本分支改前提交（`git archive` 解包，旧文案「增强回路 / 调节回路」）；改后腿 = 本分支新文案。跨 **8 金标准 + 20 classic 语料** 逐图对拍：**布局与路由零漂移，漂移只落在图例自身的宽 / 间隙字段**（详见 §12.3）。
 
-### 12.3 逐字段 diff（8 金标准，叶子级，程序现读 2026-11-28）
+### 12.3 逐字段 diff（8 金标准，叶子级，程序现读 2026-11-29）
 
 变化集合**只**落在这 5 组路径（合计叶子数，跨 8 图）：
 
@@ -946,33 +948,72 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 
 **零变化的证据**（同一脚本输出，未出现在任何 diff 组里）：`nodes` / `edges` / `viewBox` / `meta` / `crossings` / `visual_crossings` / `component_crossings` / `min_gap` / `CV` / 其余全部门与 metrics 全部逐叶一致；`demo-2d.html` 之外无产物受影响。即**布局与路由零漂移**，漂移纯在标注面与证书表征。
 
+**文案改 A1 的增量 diff**（旧文案腿 → 新文案腿，28 图跨 8 金标准 + 20 classic 语料逐图叶子级对拍）：
+
+| 路径 | 变化形态 |
+|---|---|
+| `layout.json:/annotations/legend/w` | 唯一布局面变化：中文面 162 → **221**，英文面 238 → **241**（文案变长，线样 + 文字整体变宽） |
+| `layout.json:/annotations/legend/min_gap` | 图例变宽后实测间隙变化（见 §12.4 逐图表），**仍全部 ≥8px 合同** |
+| `certificate.json:/metrics/legend/w` | 与布局面同值同步 |
+| `certificate.json:/metrics/legend_min_gap` | 与布局面同值同步 |
+| 其余全部叶子 | **零变化**：`nodes` / `edges` / `viewBox` / `meta` / 全部 crossings / 其余门与 metrics / `loops_audit.json` 逐字节 |
+
+即**文案改 A1 是纯标注面变更**：布局、布点、布线、门判定、审计字节全部不动；只有图例自身的宽与实测间隙随文案长度变化。
+
+**A 档广度对拍（两腿）**：
+
+| 腿 | 图数 | 实际出图 | 图例面漂移 | **非图例漂移** | CLI 双腿同码（未出图） |
+|---|---|---|---|---|---|
+| 8 金标准 + 20 classic 语料 | 28 | 28 | 28（仅 `legend/w` + `legend/min_gap`） | **0** | — |
+| A 档随机 / 长尾（n10 + n20 + longtail） | 52 | 31 | 31（同上） | **0** | 21（n20×20 = 引擎 15 节点上限的**结构化拒绝** rc=3，两腿 `refusal.json` 逐字节相同；`random-n10-i12` rc=1 = 既有几何门失败，两腿同样 rc=1） |
+
+即 **59 张实际出图的语料图，非图例漂移 0**；A 档 n30 / n50 样本**未跑**（项目硬限：n>20 不跑）。
+
+
 ### 12.4 汇总（8 图）
 
-| 图 | 旧 gates | 新 gates | grade | 图例角落 | 实测最小间隙 px |
-|---|---|---|---|---|---|
-| eroding-goals | 13/13 | 13/13 | best → best | tl | 16.0 |
-| escalation | 13/13 | 13/13 | best → best | tl | 51.3 |
-| fixes-that-fail | 13/13 | 13/13 | best → best | tl | 18.0 |
-| growth-and-underinvestment | 14/14 | 14/14 | best → best | tl | 96.0 |
-| limits-to-growth | 13/13 | 13/13 | best → best | tl | 18.0 |
-| shifting-the-burden | 13/13 | 13/13 | best → best | tl | 30.0 |
-| success-to-the-successful | 15/15 | 15/15 | best → best | tl | 44.5 |
-| tragedy-of-the-commons | 13/13 | 13/13 | best → best | tl | 30.0 |
+| 图 | 旧 gates | 新 gates | grade | 图例角落 | 图例宽 | 实测最小间隙 px（改前 → 改后） |
+|---|---|---|---|---|---|---|
+| eroding-goals | 13/13 | 13/13 | best → best | tl | 162 → 221 | 16.0 → 16.0 |
+| escalation | 13/13 | 13/13 | best → best | tl | 162 → 221 | 51.3 → 18.0 |
+| fixes-that-fail | 13/13 | 13/13 | best → best | tl | 162 → 221 | 18.0 → 18.0 |
+| growth-and-underinvestment | 14/14 | 14/14 | best → best | tl | 162 → 221 | 103.2 → 45.9 |
+| limits-to-growth | 13/13 | 13/13 | best → best | tl | 162 → 221 | 18.0 → 18.0 |
+| shifting-the-burden | 13/13 | 13/13 | best → best | tl | 162 → 221 | 30.0 → 18.0 |
+| success-to-the-successful | 15/15 | 15/15 | best → best | tl | 162 → 221 | 44.5 → 39.0 |
+| tragedy-of-the-commons | 13/13 | 13/13 | best → best | tl | 162 → 221 | 30.0 → 18.0 |
 
-- 门计数：8/8 **完全不变**（一换一：`loop_labels_clear` 退出分母、`legend_clear` 进入分母）；grade 0 升降；丢门 / 删门行 **0**（旧门以 N/A 行保留，`repair.GATE_HINTS` 由 `loop_labels_clear` 改键为 `legend_clear`，旧键对应门已无 live 语义）。
-- 图例 8/8 落在左上角（12,12；w=162 h=18，中文面），实测最小间隙 16.0–96.0px，全部 ≥8px 合同、全部 ≥12px viewBox 内缩。
+- 门计数：8/8 **完全不变**（一换一：`loop_labels_clear` 退出分母、`legend_clear` 进入分母）；grade 0 升降；丢门 / 删除门行 **0**（旧门以 N/A 行保留，`repair.GATE_HINTS` 由 `loop_labels_clear` 改键为 `legend_clear`，旧键对应门已无 live 语义）。
+- 图例 8/8 落在左上角（12,12；h=18，中文面），**改 A1 后图例宽 162 → 221**，实测最小间隙 16.0–45.9px（改前 16.0–103.2px），全部 ≥8px 合同、全部 ≥12px viewBox 内缩，`legend_clear` 8/8 = `true`。
+- **口径说明（与本册 2026-11-28 原表的一处差异）**：`growth-and-underinvestment` 的改前间隙原表记 96.0px，本表记 103.2px——差异来自**配方口径**：金标准门对该图额外传 `--pitch 96`（`tests/golden_gate.py::PER_GRAPH_CLI_ARGS`），原表那次实测未带该参数（实测：不带 = 96.0px，带 = 103.2px）。本表统一按**金标准门配方**（带 `--pitch 96`）取数，与重 bless 用的产物同一条链；其余 7 图两口径一致。
+- 英文面实测（`demos/debt-spiral-en.cld`）：图例宽 238 → **241**，角位 tl 不变，实测最小间隙 18.0 → 18.0 不变，`legend_clear` true、grade best。
+- **A1 口径的实测依据（现读复核，2026-11-29）**：28 张有声明回路的语料图里 **22 张**至少有一条红线同时参与调节回路；红线总数 **128**，其中 **56 条参与调节回路 = 43.8%** —— 「红线＝增强回路」不成立，图例必须表述边的正负号而非回路类型。
 
 ### 12.5 冻结基线处置
 
 - `tests/golden/baseline.json`（金标准 8/8）：**按本卡批准重 bless 一次**，命令 `python tests/golden_gate.py --update-baseline`；重 bless 后 `python tests/golden_gate.py` = **8/8 ALL GREEN（baseline identical）**。重 bless 前的漂移只含 `sha256.layout` 与 `sha256.certificate` 两类（16 条失败行 = 8×2），`sha256.loops_audit` 一条都没有 —— 即哈希面漂移同样是「仅 layout + certificate」。
+- **文案改 A1 后第二次重 bless**（同一条已批准流程）：漂移同为 16 行（8×2，仍只有 layout + certificate），重 bless 后复跑 = **8/8 ALL GREEN**。改后的 8 图指纹：
+
+| 图 | layout sha256 | certificate sha256 | loops_audit sha256 |
+|---|---|---|---|
+| eroding-goals | `0d36b9e16fbe94b0…` | `1908facd3eaabc50…` | `ed451a10da2d72d2…` |
+| escalation | `4329ec6f0de0e331…` | `ba02516d91e7ae0d…` | `7cbb9c104143a095…` |
+| fixes-that-fail | `645fc48fdbe3a26d…` | `5b5af8be748354e2…` | `a2ebafb9b0c0856b…` |
+| growth-and-underinvestment | `a08b266634748153…` | `3da19942853baa5e…` | `971651dc619ed422…` |
+| limits-to-growth | `3553a2f257d15303…` | `f2b3e2fa91696c68…` | `1d3a446146801b2c…` |
+| shifting-the-burden | `f7c665a9dfb96592…` | `ac983252532762d3…` | `2ed57eb657c5a44b…` |
+| success-to-the-successful | `e0b4727529c0f70e…` | `c45be91566679946…` | `132463ee14dc9e24…` |
+| tragedy-of-the-commons | `200f2861f38fe823…` | `13d1e94c220be2fb…` | `d04319aea4a3cf93…` |
+
 - `tests/baselines/`（ortho-v1 冻结）：`docs/dsl-spec` 与 `tests/baselines/` 均未触碰；ortho-v1 冻结行为不在本卡范围（本卡只动 auto 标注面），`tests/test_frozen_baselines*` 全绿。
 
 ### 12.6 byte-pinned 消费方（STDRAW_PIN）
 
-- 8777 消费方若 pin 了 `layout.json` / `certificate.json` / `demo-2d.html` 的 sha256：**需重生成**（本次三面都变）。提示：`loop_labels` 键消失、`legend` 键新增、`gates.loop_labels_clear` 变 `"N/A"`、`gates.legend_clear` 新增。
+- 8777 消费方若 pin 了 `layout.json` / `certificate.json` / `demo-2d.html` 的 sha256：**需重生成**（本次三面都变）。提示：`loop_labels` 键消失、`legend` 键新增、`gates.loop_labels_clear` 变 `"N/A"`、`gates.legend_clear` 新增；**文案改 A1 后这三面再次变化**（图例宽度与实测间隙字段 + HTML 里的图例文案）。
 - 本卡不改 8777，也不推任何远端。
 
 ### 12.7 明写不解决项
 
 - 图例文案判定用「可见文本是否含 CJK」这一条规则（`stdraw/legend.py::figure_lang`），**仓库原本没有运行时语言字段**（`Graph` 无 lang、DSL 无语言声明），因此不是「复用既有判定」而是「把语言门的 CJK 类接过来当唯一判据」——CJK 类与 `tests/check_language_policy.py` 的 `CJK` 正则**同一集合**（`tests/test_legend.py::test_cjk_class_matches_the_language_gate` 逐样本对拍）。若将来引入显式语言字段，应改为优先读字段。
 - 四角全失败时的降级路径只有单测覆盖（构造全阻塞画布），真实语料未触发；降级语义是「如实判假 + 记录实测间隙」，不做「缩字号 / 换行」等次级策略（避免图例形态漂移）。
+- **文案改 A1 不改回路类型的可读性**：图例不再声明回路家族后，图内**没有逐回路编号**（药丸层已退役），读者要判断某条回路是增强还是调节，只能靠回路弧线走向与其中的负号边数。本条**不改**这一事实，也不新增回路编号（那会重新引入退役的标注层）；文案只做到「不说错」——不再暗示颜色等于回路类型。

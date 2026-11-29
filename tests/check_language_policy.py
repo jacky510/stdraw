@@ -89,10 +89,13 @@ def find_cjk(text):
 
 
 # Corner legend wording (one rule, shared with the engine): the legend must
-# speak the drawing's language. Chinese figures carry the Chinese names, every
-# other figure the English ones -- never both, never the wrong one.
-LEGEND_ZH = ("\u589e\u5f3a\u56de\u8def", "\u8c03\u8282\u56de\u8def")
-LEGEND_EN = ("Reinforcing loop", "Balancing loop")
+# speak the drawing's language.  Chinese figures carry the Chinese wording,
+# every other figure the English one -- never both, never the wrong one.
+# The two entries name the two edge polarities (+ / -), which is what the two
+# inks actually encode (ADR-0005); they do not name loop families.
+LEGEND_ZH = ("\u6b63\u5411\u56e0\u679c\uff08+\uff09",
+             "\u8d1f\u5411\u56e0\u679c\uff08\u2212\uff09")
+LEGEND_EN = ("Positive link (+)", "Negative link (−)")
 
 
 def _legend_block(text):

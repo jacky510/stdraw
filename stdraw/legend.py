@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Corner loop-kind legend -- the two-entry key that replaced the per-loop pills.
+"""Corner polarity legend -- the two-entry key that replaced the per-loop pills.
+
+The two entries name the two edge polarities (the positive link and the
+negative link), because that is what the two inks encode (ADR-0005); they do
+not name loop families -- a drawing carries no per-loop numbering.
 
 Single source for four consumers: the layout pipeline (the rect is computed
 once here and shipped in layout.json under ``annotations.legend``), the static
@@ -11,12 +15,17 @@ it from a different model.
 
 Contract (owner-frozen):
 
-* exactly two entries, no explanatory phrases, no icon metaphors: the red
-  line sample labels the reinforcing loop, the blue one the balancing loop;
+* exactly two entries, no explanatory phrases, no icon metaphors: the two
+  entries name the two edge polarities -- the positive link (+) and the
+  negative link (-) -- because that is what the two inks actually encode
+  (ADR-0005: an ink is keyed to the edge's own sign, not to a loop family);
+  the drawing carries no per-loop numbering, so a loop's type is read from
+  its loop arcs and the number of negative edges it contains;
 * the line sample is 22px long, 2.6px thick and carries the main-edge
-  arrowhead; its ink is the theme's ``loop_r`` / ``loop_b`` token (the same
-  token pair the polarity edge colours use, so the key describes the drawing
-  it sits on);
+  arrowhead; its ink is the theme's ``loop_r`` / ``loop_b`` token -- a
+  historical alias pair whose hexes are identical to ``edge_pos`` /
+  ``edge_neg``, i.e. the very inks the signed edges are drawn in, so the key
+  describes the drawing it sits on;
 * the wording follows the figure: a drawing whose visible text contains CJK
   gets the Chinese names, everything else the English ones.  There is no
   language flag in the DSL and none is added here -- ``has_cjk`` uses the
@@ -52,11 +61,22 @@ CORNERS = ("tl", "tr", "bl", "br")
 # The Chinese names are spelled with \u escapes on purpose: stdraw/*.py is the
 # EN face of the repo and the language gate forbids literal CJK in code (the
 # same pattern stdraw/aesthetic_score.py uses for its Chinese shape names).
+# The wording states what the two inks actually encode (ADR-0005): each edge
+# is inked by its own sign, + or -, so the two entries name the positive and
+# the negative link.  They deliberately do NOT name a loop family: a drawing
+# carries no per-loop numbering, and the same colour appears on edges of
+# different loop types, so a loop's type is read from its loop arcs and the
+# number of negative edges it contains.
 LEGEND_TEXT = {
-    "zh": ("\u589e\u5f3a\u56de\u8def", "\u8c03\u8282\u56de\u8def"),
-    "en": ("Reinforcing loop", "Balancing loop"),
+    "zh": ("\u6b63\u5411\u56e0\u679c\uff08+\uff09",
+           "\u8d1f\u5411\u56e0\u679c\uff08\u2212\uff09"),
+    "en": ("Positive link (+)", "Negative link (−)"),
 }
-# kinds parallel to the LEGEND_TEXT entries (R reinforcing / B balancing)
+# Entry kinds parallel to the LEGEND_TEXT entries.  The R / B ids are the
+# historical loop-family labels; they are kept only as the structural
+# selector that picks which theme ink each entry's line sample is drawn in
+# (R -> the '+' ink, B -> the '-' ink), not as a claim that the colour means
+# a loop type.
 LEGEND_KINDS = ("R", "B")
 
 # The repo language gate's CJK class (tests/check_language_policy.py):

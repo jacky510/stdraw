@@ -4,9 +4,9 @@
   "engine_caliber": "cp-sat-layered",
   "ortools": "9.15.6755",
   "engine_version": "0.10.0",
-  "python": "3.14.7",
+  "python": "3.12.10",
   "platform": "Windows-11-10.0.26300-SP0",
-  "recorded": "2026-11-28",
+  "recorded": "2026-11-29",
   "hash_caliber": {
    "cld": "sha256 of the fixture bytes, CRLF folded to LF",
    "certificate": "sha256 of certificate.json bytes, CRLF folded to LF, with the top-level version value neutralized to \"<version>\" (it tracks stdraw.__version__; the layout caliber drops engine_version for the same reason)",
@@ -17,29 +17,29 @@
   "rebless": "only under an approved card: python tests/golden_gate.py --update-baseline"
  },
  "timing_ref": {
-  "avg": 1.88,
-  "max": 2.87,
+  "avg": 1.29,
+  "max": 2.37,
   "platform": "Windows-11-10.0.26300-SP0",
   "per_graph": {
-   "eroding-goals": 1.82,
-   "escalation": 1.74,
-   "fixes-that-fail": 1.61,
-   "growth-and-underinvestment": 1.94,
-   "limits-to-growth": 2.87,
-   "shifting-the-burden": 1.96,
-   "success-to-the-successful": 1.74,
-   "tragedy-of-the-commons": 1.34
+   "eroding-goals": 1.0,
+   "escalation": 1.0,
+   "fixes-that-fail": 1.02,
+   "growth-and-underinvestment": 1.24,
+   "limits-to-growth": 2.37,
+   "shifting-the-burden": 1.18,
+   "success-to-the-successful": 1.18,
+   "tragedy-of-the-commons": 1.37
   }
  },
  "graphs": {
   "eroding-goals": {
    "cld": "eroding-goals.cld",
-   "seconds": 1.82,
+   "seconds": 1.0,
    "sha256": {
     "cld": "c784caa7f3b89233f04d339622b0c13dcf29b69788748caf3d82b0188a677ac5",
-    "certificate": "5d3d49e4c415d3a9b06ff04f37f168fd667da27f90a4009ee40277bafafa87f6",
+    "certificate": "1908facd3eaabc501ada1ee6947550e1b062f924d1075eccbace88ddc20af948",
     "loops_audit": "ed451a10da2d72d26130995c1dd7d168298eaa7a2d6966d2574bcd6db56376ed",
-    "layout": "4512d2de7f7d0f374c907ad6aae13d8b2886f15ce2cc573ac59a1527a955be3e"
+    "layout": "0d36b9e16fbe94b0487a63c0aadf1267a6b006192e62befc8545a3a876e7ae42"
    },
    "caliber": "v2-hardgates",
    "grade": "best",
@@ -58,12 +58,12 @@
   },
   "escalation": {
    "cld": "escalation.cld",
-   "seconds": 1.74,
+   "seconds": 1.0,
    "sha256": {
     "cld": "a78ba0dacc6f665abc9ef9fbbc7e4fe00d89fcba62f59142bcbc2029935a2719",
-    "certificate": "a931df04b6825ebb567a629db6b383c843211cb4990c364e107a9dc1da550955",
+    "certificate": "ba02516d91e7ae0dd7ca84059631d837ecfc6a1b62c2beb39a863d7bc500e91a",
     "loops_audit": "7cbb9c104143a09554bdb7190bac6bdac145b17c46e9fbc797c2a524785ce846",
-    "layout": "8a3214a455764ebed1afe2c7f3ba62c5a47dabd1f5158d215b9ce53ed29c45f5"
+    "layout": "4329ec6f0de0e331f15e5054510c269e5b557e66ac22975e2c1934fcc241c62e"
    },
    "caliber": "v2-hardgates",
    "grade": "best",
@@ -82,12 +82,12 @@
   },
   "fixes-that-fail": {
    "cld": "fixes-that-fail.cld",
-   "seconds": 1.61,
+   "seconds": 1.02,
    "sha256": {
     "cld": "ecd6d76a2751b968ac6e531207fd31e13cf01f9e5cc74187f11bb290eda567f4",
-    "certificate": "f40b3630e764d4a7f3a74aac3217b5bf96e0f1311673e280c70a5d87f569c353",
+    "certificate": "5b5af8be748354e28ddf5ec47ebe708d73e60aee06aaf31abc6e2a4632f68dfc",
     "loops_audit": "a2ebafb9b0c0856b19c158cae5fa6383d14406155b6ba336c3deab6c6082c75c",
-    "layout": "895e45c024dc9e8b3989d0af04f21e3673d04eb0b2456f26bf36758daf196b9f"
+    "layout": "645fc48fdbe3a26dedc832f6655e1e2b4901347dc755f17d1559a04ded7248b5"
    },
    "caliber": "v2-hardgates",
    "grade": "best",
@@ -106,12 +106,12 @@
   },
   "growth-and-underinvestment": {
    "cld": "growth-and-underinvestment.cld",
-   "seconds": 1.94,
+   "seconds": 1.24,
    "sha256": {
     "cld": "e0c89ae4cf2c8177760e45be0db9e34ce4745b0395aadbfe95d1d0812493d5f7",
-    "certificate": "55d49d4a92ac4c4f9c249003d55233a546f79ce0c9575760d0c53e0d8b88a588",
+    "certificate": "3da19942853baa5e5a7c323e7be4fcaea5457e168644a9635a2b26d547e4dfe0",
     "loops_audit": "971651dc619ed422ccd1ebb15bc39ab47af38f9a7540c627103a64cdb54933b9",
-    "layout": "d03a6a5ba136360be52bdc509ef70479b15521f82d8d8e3b8980a0741869a12d"
+    "layout": "a08b26663474815340489dc1211a2f1201669b5189791756f58ae04192c441fd"
    },
    "caliber": "v2-hardgates",
    "grade": "best",
@@ -130,12 +130,12 @@
   },
   "limits-to-growth": {
    "cld": "limits-to-growth.cld",
-   "seconds": 2.87,
+   "seconds": 2.37,
    "sha256": {
     "cld": "96c4f0d9b3f2e01a86fe30b7c92c7f156de49ca66bb0df2248813a382b4131a3",
-    "certificate": "04c0f6aecb8e05395fe93e0335062aed6eebbde10f034efd810f887c8412ba57",
+    "certificate": "f2b3e2fa91696c680c5f2ad3ad8e35648390d6c39af1fdaad084a9490f721c39",
     "loops_audit": "1d3a446146801b2c5da2f284f6119bfaa9a00e06bfb05ad2d5fed122eb3c73dd",
-    "layout": "74539df213ed949b76fa4b2b2680d77046ced1d515b08e9db4be13983b987215"
+    "layout": "3553a2f257d153038ba4fb833c4543f76570860223401a2db1654345ff4367e5"
    },
    "caliber": "v2-hardgates",
    "grade": "best",
@@ -154,12 +154,12 @@
   },
   "shifting-the-burden": {
    "cld": "shifting-the-burden.cld",
-   "seconds": 1.96,
+   "seconds": 1.18,
    "sha256": {
     "cld": "63220b16ecbe670c028dd6619dd4fc9237c8afebf7fdc1dde0dcae236383ca83",
-    "certificate": "cf2f6ec8fbd92588982efd33d3ee6182a4aec32f3827932eee1b58d85bcbaf13",
+    "certificate": "ac983252532762d3b61322815af288e006a3eea25334eb3e3987762f95be2bb8",
     "loops_audit": "2ed57eb657c5a44bb50c254ca13b3e2a8cf850895f801cec3f26cf1deca86146",
-    "layout": "5ce6e69950d947e724ae5ba7287de199cff2680d506a8a07f38898a0e98a7a9d"
+    "layout": "f7c665a9dfb965926271deb2b07ff91e751282af0e89dafc0945013a042c525b"
    },
    "caliber": "v2-hardgates",
    "grade": "best",
@@ -178,12 +178,12 @@
   },
   "success-to-the-successful": {
    "cld": "success-to-the-successful.cld",
-   "seconds": 1.74,
+   "seconds": 1.18,
    "sha256": {
     "cld": "0cdd8879bf187c4f42e4b256790974226ababac2ae6f44c13079a68348d49161",
-    "certificate": "d4f8b8170086619e6ab08c68357030ebacf37a8bb56862a7574e33cc43595b68",
+    "certificate": "c45be91566679946894933b97dff6bfe04addefb55b690d221ed0d15c505d91b",
     "loops_audit": "132463ee14dc9e24a8c1c904f90ce0e24b3e66f2baa1443a752cdc4bb13a220b",
-    "layout": "cc541f6eb9271d0de8cbb08636362d54b3749c2451c4f59adae58c878d777e2e"
+    "layout": "e0b4727529c0f70e3c694dc9af58dc1f8015c7728809fec6e462e0400819005f"
    },
    "caliber": "v2-hardgates",
    "grade": "best",
@@ -202,12 +202,12 @@
   },
   "tragedy-of-the-commons": {
    "cld": "tragedy-of-the-commons.cld",
-   "seconds": 1.34,
+   "seconds": 1.37,
    "sha256": {
     "cld": "99c64cce9c1ba3491f389dd4137a30a1e2d4744254ef9db1ef462d8278dc905d",
-    "certificate": "d49a2787b11b7e20ff056c9baad31a5f57efed38aeb10883ac0cdf2cf21e804b",
+    "certificate": "13d1e94c220be2fb6a836ab1f102292cae9d1db8cd8c81e7257269058dc88da7",
     "loops_audit": "d04319aea4a3cf933efd014aae0bc0f4139b87e778b1a52aa579fd363c522e49",
-    "layout": "d3460082d65ffae23092b13982086978d3315c4e26ab4626278d7a6180221f0c"
+    "layout": "200f2861f38fe823b263e421be156b0992c0abcf44523d5cea3c48e9851ac6d6"
    },
    "caliber": "v2-hardgates",
    "grade": "best",

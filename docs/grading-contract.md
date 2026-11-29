@@ -238,11 +238,16 @@ removal):
 
 - `legend_clear` -- the loop-identity face is a **corner legend**: two
   entries only, each a `22px` x `2.6px` line sample with an arrowhead in
-  the theme's loop ink (`loop_r` / `loop_b`) plus its name. The wording
-  follows the figure's language (`增强回路` / `调节回路` when the drawing's
-  visible text is CJK, `Reinforcing loop` / `Balancing loop` otherwise; the
-  CJK class is the repo language gate's own class, not a second one). The
-  delivered rect is recorded in `layout.json` `annotations.legend`
+  the theme's polarity ink (`loop_r` / `loop_b`) plus its name. The wording
+  follows the figure's language (`正向因果（+）` / `负向因果（−）` when the
+  drawing's visible text is CJK, `Positive link (+)` / `Negative link (−)`
+  otherwise; the CJK class is the repo language gate's own class, not a
+  second one). The two ink tokens are **historical aliases carrying the same
+  hex as `edge_pos` / `edge_neg`**: the colour states each edge's own sign
+  (ADR-0005), **not a loop type** -- the drawing carries no per-loop
+  numbering, so a loop's type is read from its loop arcs and the number of
+  negative edges it contains. The delivered rect is recorded in `layout.json`
+  `annotations.legend`
   (`corner` / `x` / `y` / `w` / `h` / `lang`), so `--from-layout` and the
   interactive page replay it verbatim. Placement is deterministic:
   corners are tried in the fixed order TL, TR, BL, BR and the first corner

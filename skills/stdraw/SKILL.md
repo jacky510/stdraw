@@ -56,11 +56,15 @@ pip install "stdraw[solver]"
   mode-aware arrangement regularity (bowtie-vertex / spine-wing / vertical-column /
   ring / mirror-symmetric / lens-chain / layered auto-selected by structure with trial gates; crossings and row
   alignment are reported soft targets since v0.6.0).
-- Loop-reading aids (default on): the loop families are named by a **corner
-  legend** - two entries only, each a 22px line sample in the theme's loop
-  ink (`loop_r` / `loop_b`) plus its name; the wording follows the drawing's
-  language (Chinese names for a CJK drawing, `Reinforcing loop` /
-  `Balancing loop` otherwise). The legend is placed in the first canvas
+- Loop-reading aids (default on): the edge polarities are named by a **corner
+  legend** - two entries only, each a 22px line sample in the theme's polarity
+  ink (`loop_r` / `loop_b`, historical aliases carrying the same hex as
+  `edge_pos` / `edge_neg`) plus its name; the wording follows the drawing's
+  language (Chinese wording for a CJK drawing, `Positive link (+)` /
+  `Negative link (−)` otherwise). The colour states each edge's own sign
+  (ADR-0005), not a loop type: the drawing carries no per-loop numbering, so
+  a loop's type is read from its loop arcs and the number of negative edges
+  it contains. The legend is placed in the first canvas
   corner that fits (TL, TR, BL, BR) keeping >= 8px from every card, line and
   annotation and >= 12px inside the viewBox, recorded in `layout.json`
   `annotations.legend` (corner/x/y/w/h/lang) so `--from-layout` and the

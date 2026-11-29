@@ -509,7 +509,7 @@ id 顺序）驱动；同构图的对应节点同色 → 对应槽位。已验证
 
 ### 标注面（回路图例，2026-11-28）
 
-- 回路身份不再逐回路画药丸标签（`annotations.loop_labels` 已退役），改为**画布角落图例**：只有两项——增强回路（红 `loop_r`）与调节回路（蓝 `loop_b`），每项 = 22px 线样（2.6px 粗、带箭头）+ 名称；文字随图（中文图写「增强回路 / 调节回路」，英文图写 `Reinforcing loop` / `Balancing loop`，判定口径见 `stdraw/legend.py::figure_lang`，CJK 类与语言门 `tests/check_language_policy.py` 同一定义）。
+- 回路身份不再逐回路画药丸标签（`annotations.loop_labels` 已退役），改为**画布角落图例**：只有两项——正向因果（+）与负向因果（−），每项 = 22px 线样（2.6px 粗、带箭头）+ 名称；文字随图（中文图写「正向因果（+） / 负向因果（−）」，英文图写 `Positive link (+)` / `Negative link (−)`，判定口径见 `stdraw/legend.py::figure_lang`，CJK 类与语言门 `tests/check_language_policy.py` 同一定义）。两项墨色取主题 `loop_r` / `loop_b`——**这两个 token 名是历史别名，与极性边的 `edge_pos` / `edge_neg` 同 hex**：颜色表达的是每条边自身的正负号（ADR-0005），**不是回路类型**；图内无逐回路编号，回路类型靠回路弧线与负号边数判断。
 - 落位确定性：按左上 → 右上 → 左下 → 右下固定顺序试角，取第一个与所有卡片、连线折线、其它标注保持 ≥8px、且距 viewBox 边 ≥12px 的角落；四角都不满足时取实测间隙最大的角，并在证书记录实测最小间隙（该门判假、阻塞 grade）。画布小到装不下图例时，画布按缺口在右 / 下**精确加宽**（内容坐标不动、不重路由），并在落位记录里写 `canvas_grown`（`[dw, dh]`，没加宽时不出现）。落位记录写进 `layout.json` 的 `annotations.legend`（`corner` / `x` / `y` / `w` / `h` / `lang`），`--from-layout` 与交互页原样回放。
 - 证书门：`legend_clear` 取代 `loop_labels_clear`；旧槽位保留为显式 `"N/A"`（note：`annotation layer replaced by legend`），不进 `gates_passed` 分母、不阻塞；geometry report 侧 check 14 转 N/A、新增 14b。`delay_marks_clear` 恒实测（`--no-loop-labels` 已是弃用空操作，0.11.0 移除）。
 

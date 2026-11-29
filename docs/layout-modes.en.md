@@ -596,12 +596,17 @@ geometrically equivalent (mirror images).
 ### Annotation face (corner legend, 2026-11-28)
 
 - Loop identity is no longer drawn per loop (`annotations.loop_labels` is
-  retired): a **corner legend** names the two loop families only --
-  reinforcing (`loop_r`, red) and balancing (`loop_b`, blue); each entry is a
-  22px line sample (2.6px stroke, arrowhead) plus its name. The wording
-  follows the drawing (Chinese names for a CJK figure, `Reinforcing loop` /
-  `Balancing loop` otherwise; `stdraw/legend.py::figure_lang` uses the same
-  CJK class as the language gate `tests/check_language_policy.py`).
+  retired): a **corner legend** names the two edge polarities only -- the
+  positive link (`loop_r`, the '+' ink) and the negative link (`loop_b`, the
+  '-' ink); each entry is a 22px line sample (2.6px stroke, arrowhead) plus
+  its name. The wording follows the drawing (Chinese wording for a CJK
+  figure, `Positive link (+)` / `Negative link (−)` otherwise;
+  `stdraw/legend.py::figure_lang` uses the same CJK class as the language
+  gate `tests/check_language_policy.py`). The two ink tokens are
+  **historical aliases carrying the same hex as `edge_pos` / `edge_neg`**:
+  the colour states each edge's own sign (ADR-0005), **not a loop type** --
+  the drawing carries no per-loop numbering, so a loop's type is read from
+  its loop arcs and the number of negative edges it contains.
 - Placement is deterministic: corners are tried TL, TR, BL, BR in that fixed
   order and the first corner keeping the legend rect >= 8px from every card,
   edge polyline and other annotation -- and >= 12px inside the viewBox --

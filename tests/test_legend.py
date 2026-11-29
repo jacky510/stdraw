@@ -3,9 +3,10 @@
 """Corner legend: wording, language, geometry, gate and CLI face.
 
 Coverage:
-  1. wording: exactly two entries (R reinforcing / B balancing), Chinese names
-     for a CJK drawing, English names otherwise; the CJK class is pinned to
-     the repo language gate's class (one definition, no parallel mechanism);
+  1. wording: exactly two entries, naming the two edge polarities (+ / -),
+     Chinese wording for a CJK drawing, English otherwise; the CJK class is
+     pinned to the repo language gate's class (one definition, no parallel
+     mechanism);
   2. size: frozen-table widths only (a fontless checkout must deliver the
      same bytes as a machine with the font);
   3. placement: corners are tried in the fixed order TL, TR, BL, BR and the
@@ -52,8 +53,9 @@ def test_two_entries_only():
     zh = lg.legend_texts("zh")
     en = lg.legend_texts("en")
     assert len(zh) == len(en) == 2
-    assert zh == ("\u589e\u5f3a\u56de\u8def", "\u8c03\u8282\u56de\u8def")
-    assert en == ("Reinforcing loop", "Balancing loop")
+    assert zh == ("\u6b63\u5411\u56e0\u679c\uff08+\uff09",
+                  "\u8d1f\u5411\u56e0\u679c\uff08\u2212\uff09")
+    assert en == ("Positive link (+)", "Negative link (−)")
 
 
 def test_language_follows_the_figure():
@@ -69,7 +71,7 @@ def test_cjk_class_matches_the_language_gate():
     spec = importlib.util.spec_from_file_location("clp", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    samples = ["\u589e\u5f3a\u56de\u8def", "Reinforcing loop", "\uff0c", "a\u3000b",
+    samples = ["\u589e\u5f3a\u56de\u8def", "Positive link (+)", "\uff0c", "a\u3000b",
                "\u4e00", "", "caf\u00e9"]
     for s in samples:
         assert lg.has_cjk(s) == bool(mod.CJK.search(s)), s
