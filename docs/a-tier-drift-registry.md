@@ -1012,7 +1012,15 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 - 8777 消费方若 pin 了 `layout.json` / `certificate.json` / `demo-2d.html` 的 sha256：**需重生成**（本次三面都变）。提示：`loop_labels` 键消失、`legend` 键新增、`gates.loop_labels_clear` 变 `"N/A"`、`gates.legend_clear` 新增；**文案改 A1 后这三面再次变化**（图例宽度与实测间隙字段 + HTML 里的图例文案）。
 - 本卡不改 8777，也不推任何远端。
 
-### 12.7 明写不解决项
+### 12.7 发布面（demos / gallery）逐项处置
+
+- **demos 三页**：由引擎同源重渲（`classic-cld-2d` / `debt-spiral-2d` / `debt-spiral-2d-en`），实测三页 `#stdraw-legend` 文本分别为「正向因果（+）负向因果（−）」×2 与 `Positive link (+)` / `Negative link (−)`，中英不串。
+- **`docs/gallery/` 三张页面截图重截**（配方：视口 = PNG 尺寸 1280×860 / 1280×920、缩放 1、滚动置顶、截视口）。
+  同浏览器两腿对拍（旧页面字节 vs 新页面字节，1280 宽、DSF 1）：内容差异 **classic 0.63% / debt-spiral-en 0.44%**，行带**只落在图例带（y≈95–122）与药丸退役留下的行**，其余区域 0；与已发布旧图相比另有 **1.68% 字体栅格化差异**（换渲染环境所致，非内容）。
+- **`certificate.png` 不动**（本卡第二次判定仍然成立）：证书面板只列**门名**（`legend_clear ✓`）与报告项，**不显示图例宽度/间隙数值**（现读 DOM：面板全文无 `221` / `162`），因此 A1 改文案不改变面板像素；重截只会白换一帧。
+- 「8777 消费方若 pin 了截图」不在本册范围；`§12.6` 只管 JSON / HTML 三面。
+
+### 12.8 明写不解决项
 
 - 图例文案判定用「可见文本是否含 CJK」这一条规则（`stdraw/legend.py::figure_lang`），**仓库原本没有运行时语言字段**（`Graph` 无 lang、DSL 无语言声明），因此不是「复用既有判定」而是「把语言门的 CJK 类接过来当唯一判据」——CJK 类与 `tests/check_language_policy.py` 的 `CJK` 正则**同一集合**（`tests/test_legend.py::test_cjk_class_matches_the_language_gate` 逐样本对拍）。若将来引入显式语言字段，应改为优先读字段。
 - 四角全失败时的降级路径只有单测覆盖（构造全阻塞画布），真实语料未触发；降级语义是「如实判假 + 记录实测间隙」，不做「缩字号 / 换行」等次级策略（避免图例形态漂移）。
