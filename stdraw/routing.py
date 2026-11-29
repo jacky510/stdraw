@@ -13,6 +13,8 @@ All candidates are enumerated in fixed order and picked by fixed scoring -- no R
 """
 import contextvars
 import math
+
+from . import edgestyle as _es
 import os
 import sys
 import itertools
@@ -3798,6 +3800,82 @@ class Router:
             continue
         return routes, report
 
+    # -- axis rail (table 1.2) ---------------------------------------------
+    def apply_axis_rail(self, routes, lens_pairs=(), frozen=()):
+        """Draw an axis mutual pair as two parallel lines (no lens, no arc).
+
+        §1.2: when both boxes of a mutual pair sit on the figure's axis, a lens
+        would bend the spine and a single line cannot carry two directions, so
+        the pair becomes a rail -- two straight lines offset either side of the
+        axis.  The canonical route stays the centre line (kind "line"), so the
+        metrics, the gates and the geometry report keep seeing a straight line;
+        the drawn polyline rides in ``route["rail"]`` and ``lens_form =
+        "offset-pair"`` tells the certificate this pair is a rail, not a lens.
+
+        The two halves are accepted TOGETHER: the offsets are installed on both
+        edges, then each is gate-checked against the pre-rail state.  Checking
+        them one at a time would test a state that is never delivered (one half
+        offset, the other still on the centre line, which trips the coincidence
+        criterion by construction).
+        """
+        report = {"railed": [], "yielded": []}
+        lens_pairs = {tuple(sorted(p)) for p in lens_pairs if len(p) == 2}
+        for a, b in sorted(self.mutual):
+            # A pair the lens template planned keeps its ring (§1.6): the
+            # template owns those anchors and the certificate's closed-ring
+            # contract measures them.  The rail is for mutual pairs the layout
+            # did NOT build as a lens -- e.g. a shared edge on a figure's
+            # spine (owner ruling S7, 2026-11-29).
+            if tuple(sorted((a, b))) in lens_pairs:
+                continue
+            ia, ib = self.eidx.get((a, b)), self.eidx.get((b, a))
+            if ia is None or ib is None or ia in frozen or ib in frozen:
+                continue
+            if not _es.is_axis_pair(_node_rect(self.N[a]), _node_rect(self.N[b])):
+                continue
+            ra, rb = routes.get(ia), routes.get(ib)
+            if not ra or not rb:
+                continue
+            if ra.get("kind") not in ("line", "arc") or \
+                    rb.get("kind") not in ("line", "arc"):
+                continue
+            stats0 = {i: self._edge_stats(i, routes) for i in (ia, ib)}
+            base = _gates.GateBaseline(
+                stats=dict(stats0),
+                own={i: self._own_press(i, routes) for i in (ia, ib)},
+                sib={i: self._sibling_cross(i, routes) for i in (ia, ib)},
+                coi={i: self._coincide_max_span(i, routes) for i in (ia, ib)})
+            saved = {i: (routes[i].get("kind"), list(routes[i]["points"]),
+                         routes[i].get("ctrl")) for i in (ia, ib)}
+            drawn = {}
+            for i in (ia, ib):
+                pts = [list(routes[i]["points"][0]), list(routes[i]["points"][-1])]
+                drawn[i] = _es.rail_paths(pts)[0]
+                routes[i]["kind"] = "line"
+                routes[i]["points"] = [list(q) for q in drawn[i]]
+                routes[i].pop("ctrl", None)
+            ok = all(_gates.edge_gate_check(self, i, routes, base, _gates.STRAIGHTEN,
+                                           stats=self._edge_stats(i, routes))
+                     for i in (ia, ib))
+            if not ok:
+                for i in (ia, ib):
+                    routes[i]["kind"] = saved[i][0]
+                    routes[i]["points"] = saved[i][1]
+                    if saved[i][2] is None:
+                        routes[i].pop("ctrl", None)
+                    else:
+                        routes[i]["ctrl"] = saved[i][2]
+                    routes[i].pop("rail", None)
+                report["yielded"].append("%s<->%s" % (a, b))
+                continue
+            for i in (ia, ib):
+                centre = saved[i][1]
+                routes[i]["points"] = [list(centre[0]), list(centre[-1])]
+                routes[i]["rail"] = drawn[i]
+                routes[i]["lens_form"] = "offset-pair"
+            report["railed"].append("%s<->%s" % (a, b))
+        return report
+
     # -- group consistency (table I2) --------------------------------------
     def _anchor_face(self, v, pt):
         """Which face of box v the point sits on: n/e/s/w, or None."""
@@ -5182,3 +5260,9 @@ class Router:
                 seg_cache.pop(i, None)   # this edge was re-routed: old cache invalidated
                 out[i] = info
         return out
+
+
+def _node_rect(n):
+    """Router box caliber (cx, cy, hw, hh) -> delivery rect (x, y, w, h)."""
+    cx, cy, hw, hh = n
+    return (cx - hw, cy - hh, 2.0 * hw, 2.0 * hh)

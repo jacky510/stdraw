@@ -651,6 +651,12 @@ def _agr9_lens(meta, edges, pitch_ok, snap, chk):
     _open = []
     for A, B, _d in _lens.get("pairs") or []:
         _fa, _fb = _rts.get((A, B), {}), _rts.get((B, A), {})
+        # table 1.2: a mutual pair on the figure's axis is delivered as a rail
+        # (two parallel straight lines, lens_form = "offset-pair"); it is closed
+        # by construction, so the lens bulge contract does not apply to it.
+        if _fa.get("lens_form") == "offset-pair" and \
+                _fb.get("lens_form") == "offset-pair":
+            continue
         if _fa.get("kind") != "arc" or _fb.get("kind") != "arc":
             _open.append((A, B))
             continue

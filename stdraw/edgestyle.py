@@ -279,3 +279,34 @@ def apply_consistency(decisions: Mapping[int, Decision],
                 if Y_GROUP not in out[i].yielded:
                     out[i].yielded.append(Y_GROUP)
     return out
+
+def rail_paths(pts, sep: float = RAIL_SEP_MIN):
+    """Two parallel polylines offset +-sep/2 from a straight chord (§1.2).
+
+    The rail is the axis form of a mutual pair: the axis itself stays straight
+    and the two directions ride either side of it, so the figure keeps its
+    mirror even though two lines occupy the same corridor.  The caller keeps
+    the centre line as the edge's canonical route (metrics and gates then see
+    a straight line, which is what a rail is) and carries these two polylines
+    for the renderer.
+    """
+    (x1, y1), (x2, y2) = pts[0], pts[-1]
+    d = math.hypot(x2 - x1, y2 - y1) or 1.0
+    nx, ny = -(y2 - y1) / d, (x2 - x1) / d
+    half = sep / 2.0
+    left = [[p[0] + nx * half, p[1] + ny * half] for p in pts]
+    right = [[p[0] - nx * half, p[1] - ny * half] for p in pts]
+    return left, right
+
+
+def is_axis_pair(node_a, node_b, tol: float = 0.5) -> bool:
+    """Are two boxes stacked on one vertical axis (§1.2 proxy)?
+
+    ``node_a`` / ``node_b`` are (x, y, w, h) rects in delivery coordinates.
+    The axis is given by the layout: two boxes whose centres share an x are
+    the figure's spine, and a mutual pair living there must be drawn as a
+    rail -- never as a lens (which would bend the spine).
+    """
+    ca = node_a[0] + node_a[2] / 2.0
+    cb = node_b[0] + node_b[2] / 2.0
+    return abs(ca - cb) <= tol
