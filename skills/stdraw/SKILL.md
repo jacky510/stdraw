@@ -128,11 +128,41 @@ deliverables). Single source:
 
 - Small graphs: pass `--pitch 62` to clear the min-gap gate.
 - `loops_audit.json` `problems` must be 0 before trusting declared loops.
-- Loop polarity is shown by edge color (light theme: single-loop R vermilion `#c2410c` /
-B drafting blue `#1e6fae`; dark theme `#ffb454` / `#6ec6ff` - single source
-`stdraw/themes.py`; mixed/acyclic neutral, negative edges dashed) - no
-letter badges; the loop-center labels carry the loop id + name only. Manual
-touch-up loop: render with `--interactive`, drag nodes in `demo-2d.html`,
-export layout,
-re-run with `--from-layout` (waypoints included) - see AGENTS.md.
+- Edge color is keyed to **each edge's own sign**, never to loop membership
+  (light theme: `+` vermilion `#c2410c` / `-` drafting blue `#1e6fae`; dark
+  theme `#ffb454` / `#6ec6ff`; single source `stdraw/themes.py`). Since 0.10.1
+  the per-loop id pills are gone: a drawing with loops carries one corner
+  legend naming the two inks (`Positive link (+)` / `Negative link (−)`;
+  Chinese figures get the same two entries from `stdraw/legend.py`)
+  and nothing else — do **not** read a warm line as "reinforcing loop":
+  measured over the corpus, 43.8% of warm edges sit inside balancing loops.
+  Manual touch-up loop: render with `--interactive`, drag nodes in
+  `demo-2d.html`, export layout, re-run with `--from-layout` (waypoints
+  included) - see AGENTS.md.
 - All outputs are deterministic — safe to commit; re-runs diff clean.
+
+## Release Procedure (version closure)
+
+A version bump is **five places plus one gate** — miss one and CI goes red in
+both `checks-units` and `checks-pytest` (`scripts/check_docs_consistency.py`
+compares them all):
+
+1. `pyproject.toml` `version`
+2. `stdraw/__init__.py` `__version__`
+3. `README.md` badge **and** the "current engine (vX.Y.Z)" sentence
+4. `README_zh-CN.md` badge **and** the same sentence
+5. `AGENTS.md` → `## Version` → `Current **X.Y.Z**` (protected file: owner
+   approval required) + a bullet for the release
+
+Then, because the certificate stamps `stdraw.__version__`:
+`python -m stdraw layout examples/classic-cld-growth-and-burden.cld --name
+classic-cld` and copy `certificate.json` over `demos/classic-certificate.json`
+(the demo freshness gate pins it byte-for-byte; the two `debt-spiral` pages and
+`classic-loops-audit.json` carry no version).
+
+Run these three locally before pushing:
+`python scripts/check_docs_consistency.py`,
+`python tests/check_language_policy.py`,
+`STDRAW_CI_PHASES=I python tests/ci_checks.py`.
+Note the language gate treats `AGENTS.md` as an **English face**: describe
+Chinese wording in English there, never paste literal CJK.
