@@ -101,3 +101,37 @@ def test_renderer_draws_the_rail_line_only():
     assert "translate(243.0 120.0)" in svg
     # the centre line (240, ...) must not be drawn on top of the rail line
     assert 'M 240.0 120.0 L 240.0 240.0' not in svg
+
+
+def test_on_failure_mode_rails_a_pair_the_lens_could_not_build():
+    router = _stacked_router()
+    router.mutual_lens_report = {"pairs": [{"pair": ["a", "b"],
+                                            "status": "blocked"}]}
+    routes = {0: {"kind": "line", "points": [[240.0, 120.0], [240.0, 240.0]]},
+              1: {"kind": "line", "points": [[240.0, 240.0], [240.0, 120.0]]}}
+    rec = router.apply_axis_rail(routes, mode="on_failure")
+    assert rec["railed"] == ["a<->b"]
+
+
+def test_on_failure_mode_keeps_a_ring_the_lens_built():
+    router = _stacked_router()
+    router.mutual_lens_report = {"pairs": [{"pair": ["a", "b"],
+                                            "status": "built"}]}
+    routes = {0: {"kind": "arc", "points": [[240.0, 120.0], [240.0, 240.0]],
+                  "ctrl": [226.0, 180.0]},
+              1: {"kind": "arc", "points": [[240.0, 240.0], [240.0, 120.0]],
+                  "ctrl": [254.0, 180.0]}}
+    rec = router.apply_axis_rail(routes, mode="on_failure")
+    assert rec["railed"] == [] and not routes[0].get("rail")
+
+
+def test_always_mode_overrides_a_built_ring():
+    router = _stacked_router()
+    router.mutual_lens_report = {"pairs": [{"pair": ["a", "b"],
+                                            "status": "built"}]}
+    routes = {0: {"kind": "arc", "points": [[240.0, 120.0], [240.0, 240.0]],
+                  "ctrl": [226.0, 180.0]},
+              1: {"kind": "arc", "points": [[240.0, 240.0], [240.0, 120.0]],
+                  "ctrl": [254.0, 180.0]}}
+    rec = router.apply_axis_rail(routes, mode="always")
+    assert rec["railed"] == ["a<->b"]

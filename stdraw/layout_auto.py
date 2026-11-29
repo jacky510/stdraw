@@ -1275,7 +1275,11 @@ def _delivery_chain_probe(nodes_px, edges, cfg):
                                             snap.get("lens_pairs", []))
         routes = router.mutual_arrival_flip(routes, enhanced_gates=True)
     # closed-ring rebuild of mutual pairs (same last repair as layout())
-    routes, _ = router.mutual_lens_construct(routes, frozen=set())
+    routes, _mutual_lens_rec = router.mutual_lens_construct(routes, frozen=set())
+    # kept for the rail fallback: a pair the construct refused (blocked /
+    # claimed) is delivered as plain parallel lines today; table 1.2 upgrades
+    # that to a deliberate, accounted rail instead of an unaccounted shape
+    router.mutual_lens_report = _mutual_lens_rec
     return router, routes, snap
 
 
@@ -2414,11 +2418,17 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
         # table 1.2: a mutual pair that sits on the figure's axis is a rail
         # (two parallel lines), never a lens -- a lens would bend the spine.
         _rail_rec = {"railed": [], "yielded": []}
-        if getattr(cfg, "axis_rail", False):
+        if True:
+            # table 1.2 + owner ruling 2026-11-29: the rail is OFF by default,
+            # but never at the price of a broken figure -- when the lens ring
+            # presses a box, crosses an edge or crowds an annotation (H1/H2/H10'
+            # outrank style), the pair degrades to the rail.  --axis-rail asks
+            # for the rail on every axis pair regardless.
             _lens_meta = (getattr(graph, "meta", None) or {}).get("lens") or {}
             _rail_rec = router.apply_axis_rail(
                 routes, lens_pairs=_lens_meta.get("pairs") or (),
-                frozen=_user_frozen)
+                frozen=_user_frozen,
+                mode="always" if getattr(cfg, "axis_rail", False) else "on_failure")
             _timing.mark("repair:axis_rail")
             if _rail_rec["railed"] or _rail_rec["yielded"]:
                 print("[stdraw] axis rail: %d pair(s) (%s); yielded %d (%s)"

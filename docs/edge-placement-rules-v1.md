@@ -647,6 +647,8 @@ shifting-the-burden 2/2、escalation 4/4、fixes-that-fail 2/2、tragedy-of-the-
 | P0 | 0.1 | `--from-layout` / waypoint / `@anchors` / 用户线型 | 听人 | 听人 | 违 H → `anchor-rejected`；覆盖透镜 → Y6；豁免 3.3/3.4 |
 | P1 | 1.1 | 互指对 a⇄b，**不在轴上** | 水平对→朝向角点；垂直对→黄金点；弦长 < `LENS_CORNER_MIN_CHORD`(98) 退黄金点 | 透镜双弧，各 `sag/chord ≥ 15%` | `lens-anchor-fallback` |
 | P1 | 1.2 | **轴上互指对** | 同一面上的对称黄金点对（如 n-g1 / n-g2） | **铁轨双直线**，间距 ≥ `RAIL_SEP_MIN`(6px)，**永不画弧** | `lens-offset-pair`；黄金点间距不足（左右边 4.5px）→ 破轴：一半留中轴、另一半成弧并记 Y1+Y2 |
+
+**1.2 的启用口径（owner 2026-11-29 当面定）**：铁轨**默认关**（透镜环优先）。只有环破坏更高优先级的硬门时降级为铁轨——透镜构造拒绝（`blocked` / `claimed` / `tilt`），或交付的环压框（H1）、产生交叉（H2）、压标注（H10′）。优先级写作 **H > 铁轨 > 透镜环**；铁轨也过不了门才走 Y8。`--axis-rail` 则对**所有**轴上互指对强制铁轨（可见风格选择，不在默认路径）。
 | P1 | 1.3 | **中轴单边** | 只在中轴共线锚位间选（中点 / 同轴黄金点） | 直线（禁弧）；直线不可行 → 折线 | Y1 |
 | P1 | 1.4 | **被迫弯**：本面已分配锚位内无直连过 H1–H4 者 | 代价最小的已分配锚位对 | 弧，`sag/chord ≥ 10%`，`len/chord ≤ 3.5` | —— |
 | P1 | 1.5 | dense hub 辐条（最大度 ≥ 10）且已分配 dense 锚位下存在直连可行者 | dense 锚位（≥12°、槽距 ≥6px、每槽 ≤4） | 直线 | —— |
@@ -720,7 +722,7 @@ shifting-the-burden 2/2、escalation 4/4、fixes-that-fail 2/2、tragedy-of-the-
 |---|---|
 | 判决层 `stdraw/edgestyle.py` | 已落地：0.1 / 1.1 / 1.2 / 1.3 / 1.4 / 1.5 / 1.6 / 3.1 / F / T + I1 / I2 + 3.3 / 3.4 数值带；`tests/test_edgestyle_table.py` 26 例 |
 | I2 后置一致性 `Router.apply_group_consistency` | 已接线（路由后、退化弧 pass 之后）：同框同面 + 参考弦长 ≤20% 的混合组统一为直线，过不了硬门的成员保持原状并记 `group_yielded` |
-| 1.2 铁轨双直线（渲染） | **未落地**：需两条平行线的渲染支持，待下一步 |
+| 1.2 铁轨双直线（渲染 + 降级口径） | **已落地**：`apply_axis_rail(mode="on_failure")` 默认生效（环坏了才降级），`mode="always"` 走 `--axis-rail`；渲染、证书记账、`check.py` 契约均已同步 |
 | 1.1 透镜锚位与 1.6 模板锚位接入 | **未落地**：现有 `lenslayout` / 模板引擎仍按旧口径，需逐引擎替换 |
 | 1.3 轴上禁弧（后置强制） | **未落地**：需把轴属性从布局族传入路由层 |
 

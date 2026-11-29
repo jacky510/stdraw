@@ -3801,7 +3801,7 @@ class Router:
         return routes, report
 
     # -- axis rail (table 1.2) ---------------------------------------------
-    def apply_axis_rail(self, routes, lens_pairs=(), frozen=()):
+    def apply_axis_rail(self, routes, lens_pairs=(), frozen=(), mode="always"):
         """Draw an axis mutual pair as two parallel lines (no lens, no arc).
 
         §1.2: when both boxes of a mutual pair sit on the figure's axis, a lens
@@ -3818,16 +3818,45 @@ class Router:
         offset, the other still on the centre line, which trips the coincidence
         criterion by construction).
         """
+        # Modes: "always" -- every axis mutual pair is a rail (CLI
+        # --axis-rail; a visible style choice, off by default).
+        # "on_failure" -- the ring stands unless it breaks a hard gate: a pair
+        # the lens construct refused (blocked / claimed / tilt), or whose
+        # delivered arcs press a box (H1) or cross an edge (H2), degrades to
+        # the rail.  H outranks style, so this mode is always on.
         report = {"railed": [], "yielded": []}
         lens_pairs = {tuple(sorted(p)) for p in lens_pairs if len(p) == 2}
+        _lens_state = {}
+        for _row in (getattr(self, "mutual_lens_report", None) or {}).get("pairs") or []:
+            _p = _row.get("pair") or []
+            if len(_p) == 2:
+                _lens_state[tuple(sorted(_p))] = _row.get("status")
         for a, b in sorted(self.mutual):
             # A pair the lens template planned keeps its ring (§1.6): the
             # template owns those anchors and the certificate's closed-ring
             # contract measures them.  The rail is for mutual pairs the layout
             # did NOT build as a lens -- e.g. a shared edge on a figure's
             # spine (owner ruling S7, 2026-11-29).
-            if tuple(sorted((a, b))) in lens_pairs:
+            _key = tuple(sorted((a, b)))
+            if _key in lens_pairs:
                 continue
+            if mode == "on_failure":
+                _st = _lens_state.get(_key)
+                if _st in ("lens", "built", "slim"):
+                    continue                   # the ring holds: nothing to fix
+                _broken = _st in ("blocked", "claimed", "tilt")
+                if not _broken:
+                    # H outranks style: a delivered ring that presses a box or
+                    # crosses an edge is not a ring we are allowed to keep
+                    for _i in (self.eidx.get((a, b)), self.eidx.get((b, a))):
+                        if _i is None or _i not in routes:
+                            continue
+                        _st5 = self._edge_stats(_i, routes)
+                        if (_st5[0] or 0) > 0 or (_st5[3] or 0) > 0:
+                            _broken = True
+                            break
+                if not _broken:
+                    continue
             ia, ib = self.eidx.get((a, b)), self.eidx.get((b, a))
             if ia is None or ib is None or ia in frozen or ib in frozen:
                 continue
