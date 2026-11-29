@@ -227,16 +227,21 @@ def test_mutual_pair_non_arc_members_are_listed_in_fallbacks():
     when it is delivered as a non-arc the record still lists it: every
     non-arc loop-member route of line_kind_counts has a fallback entry.
 
-    population-logistic still delivers one mutual-pair member as a non-arc
-    (the pair is frozen by the column layout, recorded under
-    mutual_pairs_exempt); growth-and-underinvestment has its mutual pair
-    rebuilt as a closed lens, so no non-arc member is left and the record is
-    empty."""
+    Since the degenerate-arc fallback (0.10.2) a non-arc member can be a
+    third thing: a loop-side arc that was delivered below the readable floor
+    and replaced by its straight chord.  Those entries carry the measured
+    ``degenerate-arc (sag=... < 6.0px)`` reason and are counted in the
+    straight/detour bucket, never as a mutual pair.
+
+    population-logistic delivers one mutual-pair member as a non-arc (the
+    pair is frozen by the column layout) plus the two flattened members the
+    floor straightens; growth-and-underinvestment rebuilds its mutual pair as
+    a closed lens and straightens the flattened chain instead.
+    """
     classic = os.path.join(ROOT, "benchmarks", "corpus", "classic")
-    cases = ((os.path.join(classic, "population-logistic.cld"), {"poly"}),
-             (os.path.join(os.path.dirname(RING), "growth-and-underinvestment.cld"),
-              set()))
-    for path, delivered in cases:
+    cases = (os.path.join(classic, "population-logistic.cld"),
+             os.path.join(os.path.dirname(RING), "growth-and-underinvestment.cld"))
+    for path in cases:
         g = parse(open(path, encoding="utf-8").read())
         v4 = layout(g)
         cert = certificate_auto(scene_from_auto(v4),
@@ -244,27 +249,47 @@ def test_mutual_pair_non_arc_members_are_listed_in_fallbacks():
         rec = cert["loop_arcs"]
         member_pairs = {(u, v) for lp in g.loops
                         for u, v in zip(lp.nodes, lp.nodes[1:] + lp.nodes[:1])}
+        pairs = {(e["a"], e["b"]) for e in v4["edges"]}
         non_arc = sorted("%s->%s" % (e["a"], e["b"]) for e in v4["edges"]
                          if e["route"]["kind"] != "arc"
                          and (e["a"], e["b"]) in member_pairs)
-        assert len(non_arc) == len(delivered), (path, non_arc)
-        assert sorted(f["edge"] for f in rec["fallbacks"]) == non_arc
-        assert rec["mutual_pair_non_arc"] == len(non_arc)
-        assert rec["arced"] == rec["preferred"]          # scoring scope unchanged
+        # only the mutual pairs that were actually delivered as a non-arc are
+        # in the mutual-pair bucket; a mutual pair delivered as an arc (lens)
+        # is not a fallback at all
+        mutual_names = sorted("%s->%s" % (e["a"], e["b"]) for e in v4["edges"]
+                              if (e["b"], e["a"]) in pairs
+                              and (e["a"], e["b"]) in member_pairs
+                              and e["route"]["kind"] != "arc")
+        # every non-arc member is listed, exactly once, and the mutual-pair
+        # bucket counts only the mutual ones
+        assert sorted(f["edge"] for f in rec["fallbacks"]) == non_arc, (path, non_arc)
+        assert rec["mutual_pair_non_arc"] == len(mutual_names), (path, mutual_names)
+        # each entry carries the reason that belongs to its bucket
+        by_edge = {f["edge"]: f for f in rec["fallbacks"]}
+        for name in mutual_names:
+            assert "not scored: mutual pair" in by_edge[name]["preferred_arc"], name
+        for name in non_arc:
+            if name in mutual_names:
+                continue
+            assert "degenerate-arc" in by_edge[name]["preferred_arc"], name
+            assert "delivered" in by_edge[name]
+        # scoring scope unchanged: every preferred member is either delivered
+        # as a loop-side arc or recorded as a fallback (straightened included)
+        # scoring scope: every preferred (in-scope) member is either arced or
+        # recorded as a straight/detour fallback; the mutual-pair bucket is
+        # outside the scope and does not enter this identity
+        assert rec["arced"] + len(rec["fallbacks"]) - len(mutual_names)             == rec["preferred"], (path, rec["arced"], len(rec["fallbacks"]), rec["preferred"])
         assert rec["opposite_side_arcs"] == 0 and rec["templated"] == 0
-        assert {f["delivered"] for f in rec["fallbacks"]} == delivered
-        assert all("not scored: mutual pair" in f["preferred_arc"]
-                   for f in rec["fallbacks"])
         note = cert["reports"]["loop_arcs_note"]
-        assert "0 straight/detour fallback" in note
-        clause = "%d mutual-pair loop member(s) delivered as a non-arc" % len(non_arc)
-        if non_arc:
+        # the note's straight/detour count excludes the mutual-pair bucket
+        non_mutual = len([n for n in non_arc if n not in mutual_names])
+        assert "%d straight/detour fallback(s)" % non_mutual in note, (path, note)
+        clause = "%d mutual-pair loop member(s) delivered as a non-arc" % len(mutual_names)
+        if mutual_names:
             assert clause in note
         else:
             assert "mutual-pair loop member" not in note
 
-
-# -- 6. edge placement rules v1 amend ------------------------------------------
 def test_edgerules_presets_loop_member_r_line_as_arc():
     nodes = {"a": (0.0, 0.0, 100.0, 40.0), "b": (200.0, 0.0, 100.0, 40.0),
              "c": (100.0, 140.0, 100.0, 40.0)}

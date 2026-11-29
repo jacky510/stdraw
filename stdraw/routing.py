@@ -37,10 +37,15 @@ MIN_READ_SAG = 6.0        # readable-arc floor, px: |ctrl - chord midpoint| / 2
                           # wobble -> the line-type ladder delivers the chord
                           # (or raises the bulge to this floor)
 DEGENERATE_ARC_SAG = MIN_READ_SAG   # historic alias (same single source)
-DEGENERATE_ARC_RAISE_FACTORS = (1.05, 1.12, 1.2, 1.35)   # sag = floor x factor
-                          # ladder for the raise branch; 1.05 first: the delivery
-                          # rounds to 0.1px, so 6.30px keeps the delivered sag
-                          # above the 6.0px floor
+DEGENERATE_ARC_RAISE_FACTORS = (1.05, 1.12, 1.2, 1.35, 1.6, 2.0, 2.5, 3.2, 4.0)
+                          # sag = floor x factor -- ladder for the raise branch;
+                          # 1.05 first: the delivery rounds to 0.1px, so 6.30px
+                          # keeps the delivered sag above the 6.0px floor.  The
+                          # ladder keeps climbing because the chord can be
+                          # blocked by something that only a visibly bowed arc
+                          # can clear (an other-box edge sits 12px off the
+                          # chord: the arc has to bow >= 16px to keep its own
+                          # clearance floor)
 
 
 def _dbg(msg_fn):
