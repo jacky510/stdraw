@@ -167,3 +167,34 @@ def test_edge_that_merely_joins_two_column_boxes_is_not_the_axis():
                   "ctrl": [300.0, 180.0]}}
     rec = router.apply_axis_straight(routes, engine="column-construct")
     assert rec["straightened"] == [] and routes[0]["kind"] == "arc"
+
+
+def test_on_failure_mode_rails_a_ring_that_presses_a_box():
+    """H1 outranks the ring: a lens arc that runs into a third box degrades.
+
+    The pair sits on the axis (a above b), the ring bulges left towards a box
+    that stands in the way, and the delivered arc really does intersect it --
+    so the pass must not keep the ring just because it is a ring.
+    """
+    nodes = {"a": (240.0, 100.0, 96.0, 40.0),
+             "b": (240.0, 260.0, 96.0, 40.0),
+             "c": (152.0, 190.0, 96.0, 40.0)}     # 104..200 x 170..210
+    router = Router(nodes, [("a", "b"), ("b", "a")])
+    # left-bulging ring: apex around x=190, i.e. inside c.  The delivered
+    # points must carry the sampled curve (the gates measure the polyline, not
+    # the control point).
+    from stdraw.routing import quad_points
+    ctrl0, ctrl1 = [150.0, 180.0], [330.0, 180.0]
+    routes = {0: {"kind": "arc",
+                  "points": [[float(q[0]), float(q[1])] for q in quad_points(
+                      [240.0, 120.0], ctrl0, [240.0, 240.0], 16)],
+                  "ctrl": ctrl0},
+              1: {"kind": "arc",
+                  "points": [[float(q[0]), float(q[1])] for q in quad_points(
+                      [240.0, 240.0], ctrl1, [240.0, 120.0], 16)],
+                  "ctrl": ctrl1}}
+    press_before = router._edge_stats(0, routes)[0]
+    assert press_before > 0, "the fixture must actually press c"
+    rec = router.apply_axis_rail(routes, mode="on_failure")
+    assert rec["railed"] == ["a<->b"]
+    assert routes[0]["lens_form"] == "offset-pair" and routes[0].get("rail")
