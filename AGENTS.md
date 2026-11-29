@@ -444,9 +444,24 @@ will be updated with the integration method.
 
 ## Version
 
-Current **0.10.1** (`stdraw.__version__`, consistent with `pyproject.toml`).
+Current **0.10.2** (`stdraw.__version__`, consistent with `pyproject.toml`).
 The DSL is a v0.1 draft; backward-compatible upgrades will bump in sync with
 the spec documents.
+
+- **v0.10.2** (released 2026-11-29; full change list in CHANGELOG.md 0.10.2):
+  the line type and the anchor pair become ONE decision in one table
+  (`docs/edge-placement-rules-v1.md` section 21, English edition included) --
+  an arc needs a golden-point slot, a straight line wants the face midpoint,
+  and deciding them apart is what produced "same box, same condition, one arc
+  one line". Enforced by four post-routing passes: the degenerate-arc pass
+  (1.4), `apply_group_consistency` (I2), `apply_axis_straight` (1.3: an edge
+  on the spine is never an arc) and `apply_axis_rail` (1.2: a mutual pair on
+  the spine is two parallel straight lines, `lens_form = "offset-pair"`).
+  The rail is OFF by default and degrades from the ring only when the ring is
+  refused or breaks a hard gate (gates > rail > ring); `--axis-rail` is the
+  experimental "always" switch. `stdraw/edgestyle.py` is the pure decision
+  layer (26 tests) and the rail/axis suites add 15 more. Golden set stays
+  byte-identical.
 
 - **v0.10.1** (released 2026-11-29; full change list in CHANGELOG.md 0.10.1,
   drift ledger entry #12): the per-loop id pills are retired in favour of a

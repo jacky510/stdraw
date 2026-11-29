@@ -4,7 +4,7 @@ Notable user-visible changes to **stdraw**. Entries before 0.8.0 are not
 reproduced here; the engineering version history lives in
 [AGENTS.md](AGENTS.md) ("Version" section) — pointer, not a copy.
 
-## 0.10.2 (unreleased)
+## 0.10.2 (2026-11-29)
 
 - **an arc too flat to read is no longer delivered as a wobble** — the
   loop-direction default (0.10.0) makes a loop-member line prefer a
@@ -29,6 +29,33 @@ reproduced here; the engineering version history lives in
   section 20.1 (the three-branch criterion, the 2-D semantics × geometry
   table, and the owner's four criteria mapped to mechanical tests) and its
   English summary.
+
+- **the line type and the anchor pair are now one decision, in one table** —
+  an arc needs a golden-point slot so its bulge has room, a straight line
+  wants the face midpoint, so deciding them apart is what produced "same box,
+  same condition, one arc one line". `docs/edge-placement-rules-v1.md`
+  section 21 is that table (premises, hard gates H1-H9 + the post-check H10,
+  rows P0 / 1.1-1.6 / I1-I3 / 3.1 / 3.3 / 3.4 / F / T, and the yield codes),
+  and `stdraw/edgestyle.py` is its pure decision layer. Four post-routing
+  passes enforce it: `straighten_degenerate_arcs` (1.4), the new
+  `apply_group_consistency` (I2: edges leaving the same box by the same face
+  over a similar reference chord share one line type), the new
+  `apply_axis_straight` (1.3: an edge on the figure's spine is never an arc;
+  axis membership comes from the layout, and an endpoint must sit within
+  0.5px of the axis line, so a wrap-around arm is not an axis edge) and the
+  new `apply_axis_rail` (1.2). The English edition carries the same table.
+- **a mutual pair on the spine is a rail, and the rail is a safety net** —
+  the owner's ruling: two parallel straight lines at least 6px apart,
+  `lens_form = "offset-pair"` in the route record (a legal shape, not a
+  degrade; `check.py` keeps the bulge contract for real lenses only). It is
+  OFF by default -- the lens ring keeps the pair -- and degrades to the rail
+  when the ring was refused (`blocked` / `claimed` / `tilt`) or when it
+  presses a box, crosses an edge or crowds an annotation: the precedence is
+  hard gates > rail > ring. `--axis-rail` asks for the rail on every axis
+  pair (experimental; the default path never needs it). Measured on the
+  archetype figure: grade best, 14/14 gates, both pairs still closed,
+  `arc 5 / line 3` -> `line 5 / arc 3`; golden set stays byte-identical with
+  the switch off.
 
 ## 0.10.1 (2026-11-29)
 
