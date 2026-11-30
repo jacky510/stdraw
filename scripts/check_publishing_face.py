@@ -48,6 +48,21 @@ def sha256(path):
     return h.hexdigest()
 
 
+def sha256_source(path):
+    """Hash of a TEXT source (demo page / certificate JSON), line-ending agnostic.
+
+    The repo stores LF (``core.autocrlf`` gives a CRLF working tree on Windows),
+    and CI checks the tree out on Linux, so a raw byte hash of a source file
+    differs between the machine that took the screenshot and the machine that
+    runs the gate.  The shot is stale or not for *content* reasons only, so the
+    source pin hashes CRLF-normalised bytes -- which equal the git blob and are
+    therefore identical on every OS.  PNG bytes stay raw (binary).
+    """
+    with open(path, "rb") as f:
+        data = f.read()
+    return hashlib.sha256(data.replace(bytes.fromhex("0d0a"), bytes.fromhex("0a"))).hexdigest()
+
+
 def demo_files():
     out = []
     for name in sorted(os.listdir(os.path.join(ROOT, "demos"))):
@@ -129,7 +144,7 @@ def check_gallery(failures):
             failures.append("FAIL gallery: %s records source %r which does not exist"
                             % (name, src))
             continue
-        ssha = sha256(spath)
+        ssha = sha256_source(spath)
         if ssha != e.get("source_sha256"):
             failures.append(
                 "FAIL gallery: source %s changed (%s != %s) but %s was not "
