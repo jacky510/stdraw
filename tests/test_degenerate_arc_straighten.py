@@ -21,7 +21,10 @@ Coverage:
      gate-clean, the arc is kept but its bulge is raised to the readable floor
      on the same anchors and the same side (``arc_raised_from`` /
      ``arc_raised_sag``);
-  9. layout() integration: the classic column-chain figure delivers the
+  9. the caliper is the apex's own perpendicular offset off the chord (the one
+     ``gates.arc_bulge`` divides by the chord): the read test and the raise
+     sizing both use it, so a sheared control point cannot be read as a bow;
+ 10. layout() integration: the classic column-chain figure delivers the
      near-pair lines straight with the provenance marker and no non-mutual
      arc below the floor, deterministically across two runs.
 """
@@ -125,6 +128,47 @@ def test_degenerate_arc_raise_branch():
     assert side == before_side
 
 
+def test_sag_caliper_ignores_the_along_chord_component():
+    """sag = the apex's PERPENDICULAR offset off the chord (the caliper
+    ``gates.arc_bulge`` divides by the chord).  A control point sheared along
+    the chord bows the drawn curve only by its across-chord component, so a
+    sheared 5px bow must not be read as the 9.4px the old euclidean /2 reported
+    (which let a flat arc skip the pass entirely)."""
+    rtr = _router(NODES_PAIR, [("a", "b")])
+    ctrl = [10.0, 56.0]        # midpoint (0, 40): 10px across, 16px along the chord
+    pts = [list(p) for p in R.quad_points(PA, ctrl, PB)]
+    assert R.arc_sag(pts, ctrl) == 5.0
+    euclid = ((ctrl[0] - 0.0) ** 2 + (ctrl[1] - 40.0) ** 2) ** 0.5 / 2.0
+    assert euclid > R.DEGENERATE_ARC_SAG          # the retired caliper skipped this arc
+    routes = {0: {"kind": "arc", "points": pts, "ctrl": ctrl}}
+    rtr.straighten_degenerate_arcs(routes)
+    assert routes[0]["kind"] == "line"
+    assert routes[0]["straightened_sag"] == 5.0
+
+
+def test_raise_branch_delivers_the_perpendicular_rung():
+    """The raised arc is sized by the caliper it is judged with: a sheared input
+    arc is raised to the rung measured ACROSS the chord, not along its old
+    offset direction (which would land short of the rung)."""
+    nodes = dict(NODES_PAIR)
+    nodes["c"] = (12.0, 40.0, 2.0, 6.0)
+    rtr = _router(nodes, [("a", "b")])
+    ctrl = [-5.0, 48.0]        # midpoint (0, 40): 5px across, 8px along the chord
+    routes = {0: {"kind": "arc",
+                  "points": [list(p) for p in R.quad_points(PA, ctrl, PB)],
+                  "ctrl": ctrl}}
+    rep = rtr.straighten_degenerate_arcs(routes)
+    r = routes[0]
+    assert rep["raised"], rep
+    assert r["arc_raised_sag"] == rep["raised"][0]["to_sag"]
+    assert r["arc_raised_sag"] >= R.DEGENERATE_ARC_SAG
+    assert abs(R.arc_sag(r["points"], r["ctrl"]) - r["arc_raised_sag"]) < 1e-9
+    # the retired sizing -- step 2 * rung along the SHEARED offset direction --
+    # would have delivered only |across| / 2 = 2.5px of real bulge for this arc
+    sheared_ux = -5.0 / (5.0 ** 2 + 8.0 ** 2) ** 0.5
+    assert 0.5 * abs(sheared_ux * 2.0 * r["arc_raised_sag"]) < R.DEGENERATE_ARC_SAG
+
+
 def test_mutual_pair_never_straightened():
     rtr = _router(NODES_PAIR, [("a", "b"), ("b", "a")])
     routes = {0: _arc_route(PA, PB, 2.5, sign=1),
@@ -191,14 +235,14 @@ def test_layout_integration_and_determinism():
         assert e["route"]["kind"] == "line"
         assert e["route"]["straightened_from"] == "degenerate-arc"
         assert e["route"]["straightened_sag"] < R.DEGENERATE_ARC_SAG
-    # no non-mutual arc below the readable floor survives
+    # no non-mutual arc below the readable floor survives (perpendicular
+    # caliper -- the one gates.arc_bulge and the pass itself share)
     pairs = {frozenset((e["a"], e["b"])) for e in edges}
     for e in edges:
         r = e["route"]
         if r["kind"] != "arc" or not r.get("ctrl"):
             continue
         anc = e["anchors"]
-        mx = (anc["a"][0] + anc["b"][0]) / 2.0
-        my = (anc["a"][1] + anc["b"][1]) / 2.0
-        sag = ((r["ctrl"][0] - mx) ** 2 + (r["ctrl"][1] - my) ** 2) ** 0.5 / 2.0
+        pts = [list(anc["a"]), list(anc["b"])]
+        sag = R.arc_sag(pts, r["ctrl"])
         assert sag >= R.DEGENERATE_ARC_SAG - 0.01, (e["a"], e["b"], sag)

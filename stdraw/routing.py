@@ -667,6 +667,25 @@ def quad_points(p0, ctrl, p1, n=24):
     return pts
 
 
+def arc_sag(pts, ctrl):
+    """Readable-arc bulge of a quadratic arc, in px, off its own chord.
+
+    The delivered apex sits at ``midpoint + 0.5 * (ctrl - midpoint)``, and only
+    the component PERPENDICULAR to the chord bows the drawn curve: a control
+    offset that runs along the chord shifts the apex along a straight line the
+    reader cannot see.  So the caliper is the perpendicular offset (same one
+    ``gates.arc_bulge`` divides by the chord -- one caliper, two uses).
+    """
+    (x0, y0), (x1, y1) = pts[0], pts[-1]
+    mx, my = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+    ox, oy = ctrl[0] - mx, ctrl[1] - my
+    chord = math.hypot(x1 - x0, y1 - y0)
+    if chord < 1e-9:                      # degenerate chord: nothing to project on
+        return 0.5 * math.hypot(ox, oy)
+    ux, uy = (x1 - x0) / chord, (y1 - y0) / chord
+    return 0.5 * abs(ox * uy - oy * ux)
+
+
 def min_pair_dist(pts_a, pts_b, early_px=1.0):
     """Minimum point distance between two sampled point sequences (mutual-pair separation accounting).
 
@@ -4094,8 +4113,10 @@ class Router:
         tier, so a short chord (two boxes one card-gap apart) is routinely
         delivered as an arc whose apex sits only a few px off its chord --
         too flat to read as a curve, and drawn as a wobble.  For every such
-        arc (sag = |ctrl - chord midpoint| / 2 < DEGENERATE_ARC_SAG) this
-        pass applies the line-type ladder, in this order:
+        arcs (sag = arc_sag(pts, ctrl) < DEGENERATE_ARC_SAG, measured as the
+        apex's perpendicular distance off the chord -- the same caliper
+        ``gates.arc_bulge`` uses, so "routing sag" and "drawn bulge" cannot
+        disagree) this pass applies the line-type ladder, in this order:
 
           1. STRAIGHT when the chord itself clears the hard gates -- box
              press zero, edge-box clearance, no new crossings, departure
@@ -4137,7 +4158,7 @@ class Router:
             ctrl = r["ctrl"]
             mx = (pts[0][0] + pts[-1][0]) / 2.0
             my = (pts[0][1] + pts[-1][1]) / 2.0
-            sag = math.hypot(ctrl[0] - mx, ctrl[1] - my) / 2.0
+            sag = arc_sag(pts, ctrl)
             if sag >= DEGENERATE_ARC_SAG:
                 continue
             pa, pb = list(pts[0]), list(pts[-1])
@@ -4169,14 +4190,21 @@ class Router:
                                                pb[1] - pa[1]), 1)})
                 continue
             # -- branch 2: raise the bulge on the same anchors / side ------
-            ox, oy = ctrl[0] - mx, ctrl[1] - my
-            olen = math.hypot(ox, oy)
-            if olen > 1e-9:
-                ux, uy = ox / olen, oy / olen
-            else:                             # sag 0: deterministic chord normal
-                dx, dy = pb[0] - pa[0], pb[1] - pa[1]
-                dlen = math.hypot(dx, dy) or 1.0
+            # The raise is judged by the same caliper as the read test above, so
+            # the control point moves along the chord NORMAL: nudging it along
+            # its old (possibly sheared) offset direction would deliver a
+            # perpendicular sag below the requested rung.  Same side always --
+            # a raise must never flip the bow.
+            dx, dy = pb[0] - pa[0], pb[1] - pa[1]
+            dlen = math.hypot(dx, dy)
+            if dlen > 1e-9:
                 ux, uy = -dy / dlen, dx / dlen
+            else:                  # degenerate chord: keep the offset direction
+                ox, oy = ctrl[0] - mx, ctrl[1] - my
+                olen = math.hypot(ox, oy)
+                ux, uy = (ox / olen, oy / olen) if olen > 1e-9 else (1.0, 0.0)
+            if (ctrl[0] - mx) * ux + (ctrl[1] - my) * uy < 0:
+                ux, uy = -ux, -uy
             nseg = max(len(before_pts) - 1, 2)
             for factor in DEGENERATE_ARC_RAISE_FACTORS:
                 tgt = DEGENERATE_ARC_SAG * factor
