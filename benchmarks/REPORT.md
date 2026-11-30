@@ -605,6 +605,31 @@ Honest notes on the DNF counts (wall-budget timeouts, §2 protocol):
   exceeds 350s on this machine. This is a real wall-clock regression
   signal on the layered-path tail, registered for the next optimization
   target (§10.3 already localizes the wall: routing/polish, not CP-SAT).
+- **Correction / deeper attribution (re-verified 2026-11-30 on the current
+  engine, commit 436c1ad; full report `docs/p0-n10-dnf-attribution.md`)**:
+  the sentence above mis-locates the wall. The five DNF graphs never reach
+  the gated-reorder path -- their stage tables carry no
+  `polish_gated_reorder` segment at all. Re-running the same five graphs on
+  the current engine with an extended budget (1200s) and `STDRAW_TIMING=1`
+  shows all five run the **ring-construct mode chain**, and 97.1-99.2% of the
+  wall sits in the ring-reposition neighborhood scan (`_ring_reposition`,
+  introduced in 6f9d2b6 on 2026-11-13, i.e. *after* the WS4/WS5 sweep): each
+  demotion candidate x 11 rotation offsets runs a full delivery-chain probe,
+  and a failed scan burns 1 + k*11 probes (k = 9 or 10 demotion candidates on
+  these graphs; the in-process count on i08 is 100 probes), while the ring
+  re-fit itself is negligible. On failed scans the scan cost is unmarked (the
+  `ring_reposition` mark only fires on adoption) and lands in the
+  `route_final` bucket, so the §10.3 `route_final` share over-states routing
+  on ring-path graphs. The same five graphs re-run on the historical engine
+  state (63f5962, the tree that produced the §4 sweep -- no mode chain, no
+  timing layer there) all finish ok in 53.7-95.5 s. Verdict: **caliber change
+  (new mode chain), not a complexity regression of an existing path**; the
+  unbounded probe count is a fixable hotspot (bounded probe / early-stop
+  proposals are registered as pending in `docs/p0-n10-dnf-attribution.md`,
+  section 8, not implemented). Budget-edge context: the same five graphs
+  complete inside the 350s budget on a quieter machine, inside the §10.3
+  +/-2x variance band -- DNF vs ok on these graphs is a wall-budget edge
+  phenomenon.
 - n20: 2/20 ok at the 100s budget — consistent with the §4 runtime-caliber
   note (current-engine n20 median 97.1s, per-graph max ~144s, i.e. the
   wall median sits at the budget line; any wall-budgeted sweep yields a
