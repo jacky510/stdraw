@@ -1114,3 +1114,56 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 - 金标准 8 图：只有 `growth-and-underinvestment` 的 3 条边变化，已在 #13.3 重录（`sha256.layout` / `sha256.certificate` 各 1 条）；其余 7 图逐字节不变。**本条未动 `tests/golden/baseline.json`**。
 - `tests/baselines/`（ortho-v1）：已退役，无基线可动。
 - **byte-pinned 消费方（STDRAW_PIN 0.8.1 未动）**：若消费方整文件 pin `layout.json` / `certificate.json` / `demo-2d.html`，上述 16 图会不同（边型由弧变直线 + `metrics.line_kind_counts` + `loop_arcs.fallbacks`）；`loops_audit.json` / `graph.json` / `graph.cld` 逐字节不变，若只消费这三类则零影响。
+
+## 15. 登记 #15：退化弧 `sag` 口径统一为垂距（验收 D5，2026-11-30）
+
+### 15.1 来源、性质与两腿口径
+
+- **来源**：2026-11-30 验收（stdraw 0.10.2 §21 真渲染逐项复核）缺陷 D5——`Router.straighten_degenerate_arcs` 用欧氏 `|ctrl − 弦中点| / 2`（含沿弦分量），`gates.arc_bulge` 用「顶点到弦的垂距 / 弦长」：同一根弧两个量器。`classic-cld-growth-and-burden` 的 `crowding->rate` routing sag **6.72px**（≥6 门 ⇒ 跳过回落）而实绘弓高仅 **3.16px**，读者看到的是带 3px 抖动的直线。
+- **批准**：operator（default）2026-11-30 15:2x 裁决取 **A**（合入 D5 + 重渲 classic 交付面 + 登记本条）。依据：① 口径内部矛盾消除（不是放宽门：`gates.arc_bulge` 阈值零改动）；② 金标准 8/8 零字节漂移（不触发重祝福）；③ owner 同日对同图 `sideeffect->crowding` 的当面裁定「明显的弧应为直线」。
+- **变更本体**：`stdraw/routing.py` 的 `arc_sag()` = 弧顶到弦的**垂距**（与 `gates.arc_bulge` 同源），读判与抬高支共用；抬高支沿**弦法线**移动 `2 × 目标 sag`，故 `arc_raised_sag` 记录的就是画出来的弓高。`docs/edge-placement-rules-v1.md` §20.1 写明该口径。
+- **两腿**：基线腿 = 0.10.2 主干 `436c1ad` vs 改后腿 = 分支 `stdraw/deg-arc-sag-perp`（合入前 `eae64fe`，已 rebase 到当前主干之上）。同机同解释器（Python 3.12 + ortools 9.15.6755），逐图 `python -m stdraw layout <cld> --outdir <leg>`，金标准 GaU 带 `--pitch 96`（与 `tests/golden_gate.py` 同配方）。
+- **比对面**：`layout.json` 逐边 `(kind, ctrl, npts, straightened_from, arc_raised_sag, lens_form, rail)` + `straightened_sag` 溯源值；`certificate.json` 的 grade / gates_passed / 失败门集合；另记 `graph.json` / `graph.cld` / `geometry_report.json` / `loops_audit.json` / `demo-2d.html` 的整文件字节是否变化。
+
+### 15.2 汇总（程序现读 `d5_ab.json`，2026-11-30）
+
+| 项 | 数 |
+|---|---|
+| 语料 | 85 个 `.cld` |
+| 两腿均出图（可比） | **65 图**（另 20 个 n20 随机图两腿同 rc=3 结构化拒绝；`refusal.json` 两腿逐字节相同） |
+| 边变化 | **6 图 / 11 条边** |
+| 其中几何变化 | **2 条**（同一图 2 份拷贝，`arc → line`） |
+| 其中只变溯源数值 | **9 条**（线型不变，只 `straightened_sag` 数值变） |
+| 节点移动 / viewBox 变化 | **0 图 / 0 图** |
+| grade 变化 | **0 图**（41 `best` / 17 `uncertified` / 7 `crossed-certified`，两腿相同） |
+| `gates_passed` / 失败门集合变化 | **0 图 / 0 图** |
+| 整文件字节 | `graph.json` / `graph.cld` / `geometry_report.json` / `loops_audit.json` **0 图**；`layout.json` **6 图**；`certificate.json` **5 图**；`demo-2d.html` **2 图** |
+| 反向变化（line → arc） | **0 条** |
+
+### 15.3 几何变化逐图（2 条 = 同一图两份拷贝）
+
+| 图 | 变化边 | 前 → 后 | 说明 |
+|---|---|---|---|
+| `benchmarks/corpus/classic/classic-cld-growth-and-burden.cld` | `crowding->rate` | `arc`（npts 25，ctrl `431.9,325.4`）→ `line`（npts 2）+ `straightened_from=degenerate-arc` / `straightened_sag=3.15` | 正是 D5 靶点：旧口径读 sag 6.72 ≥ 6 ⇒ 跳过回落 |
+| `examples/classic-cld-growth-and-burden.cld` | `crowding->rate` | 同上 | 同一张图的另一份拷贝 |
+
+### 15.4 只变溯源数值（9 条，线型 / 几何不变）
+
+| 图 | 边 | `straightened_sag` 前 → 后 |
+|---|---|---|
+| `benchmarks/corpus/classic/fixes-that-fail.cld` | `relief->problem` | 4.5 → 3.98 |
+| `benchmarks/corpus/classic/fixes-that-fail.cld` | `consequence->problem` | 4.5 → 3.98 |
+| `benchmarks/corpus/classic/learning-flywheel.cld` | `skill->confidence` | 5.55 → 5.39 |
+| `benchmarks/corpus/classic/learning-flywheel.cld` | `confidence->practice` | 5.55 → 5.39 |
+| `benchmarks/corpus/classic/learning-flywheel.cld` | `challenge->practice` | 4.64 → 4.11 |
+| `benchmarks/corpus/random/random-n10-i05.cld` | `N03->N04` | 5.0 → 4.92 |
+| `examples/longtail-coupled-loops.cld` | `b4->b1` | 2.53 → 2.52 |
+| `examples/longtail-coupled-loops.cld` | `a2->b2` | 2.53 → 2.52 |
+| `examples/longtail-coupled-loops.cld` | `b3->a3` | 2.53 → 2.52 |
+
+### 15.5 交付面、冻结基线与消费方
+
+- **金标准 8 图**：`python tests/golden_gate.py` **8/8 ALL GREEN（baseline identical）**——`tests/golden/baseline.json` 未动、未重祝福。
+- **同批交付面重渲**：`demos/classic-cld-2d.html`（h1 `line kinds arc 8 / line 5` → `arc 7 / line 6`）与 `demos/classic-certificate.json`（`line_kind_counts` 5/8 → 6/7、`loop_arcs.arced` 5 → 4、新增 `crowding->rate` 回落条目）；`demos/classic-loops-audit.json` 逐字节不变。`docs/gallery/classic-cld-2d.png` 与 `certificate.png` 同源重拍并更新 `docs/gallery/manifest.json`（成对哈希），发布面门 `scripts/check_publishing_face.py` 绿。
+- `tests/baselines/`（ortho-v1）：已退役，无基线可动。
+- **byte-pinned 消费方**：整文件 pin 的消费方在 `layout.json` 6 图 / `certificate.json` 5 图 / `demo-2d.html` 2 图上会看到差异（只与线型分布和 `straightened_sag` 溯源值相关）；`graph.json` / `graph.cld` / `geometry_report.json` / `loops_audit.json` 逐字节不变，只消费这四类则零影响。

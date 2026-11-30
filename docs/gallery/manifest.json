@@ -1,14 +1,14 @@
 {
  "_meta": {
-  "recipe": "Playwright bundled Chromium 153, page scrollbars kept, viewport = PNG size, device-scale-factor 1, scroll to top, viewport screenshot (docs/a-tier-drift-registry.md 4.5); the gate pins the pairing, not PNG bytes across machines",
+  "recipe": "Playwright 1.63 + local Chrome (headed, classic scrollbars kept), device-scale-factor 1, scroll to top, 300ms settle. demo shots: viewport = PNG size (classic-cld-2d 1280x860; debt-spiral-2d / -en 1280x920), viewport screenshot. certificate.png: same page with h1 and #stdraw-svg hidden and html overflow hidden, viewport = measured content width 1312, clip to scrollHeight (certificate panel + loop audit only). The gate pins the pairing (png sha vs source sha), not PNG bytes across machines (docs/a-tier-drift-registry.md 4.5)",
   "gate": "scripts/check_publishing_face.py"
  },
  "images": [
   {
    "png": "classic-cld-2d.png",
-   "sha256": "c5bfc9c2b7c4ad05478a6b6fac4761097ec58a9bc5394b507c62fbc07e97e7ca",
+   "sha256": "d5fbaf9a3adbffe51c578b7f11695e9967d5b4aa38b0eac625723927d50ab5b7",
    "source": "demos/classic-cld-2d.html",
-   "source_sha256": "956d31241456e38d9e22e2d25a116428cfc8959b9eb88462a7972194349687de"
+   "source_sha256": "0715e66d95daeef5eae378a2d185af96c5115c2712451fe6a52b1210070e0bdf"
   },
   {
    "png": "debt-spiral-2d.png",
@@ -24,9 +24,9 @@
   },
   {
    "png": "certificate.png",
-   "sha256": "8a056353315a3c91536abd8329923b66ffc6250a5d829b08f95b6ccf840d78de",
+   "sha256": "152475013f0108b9ff4e7c51a3013c04d13557b917c396810c230ed666bf6def",
    "source": "demos/classic-certificate.json",
-   "source_sha256": "cd61251a57a5d6055c79e63c980dee931153a22a9f325ca11dd77c2b5971340e"
+   "source_sha256": "37d461bad58b7739167061344b74211cd90511daf5e46992ce54092479391bb3"
   }
  ]
 }
