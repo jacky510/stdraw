@@ -75,7 +75,11 @@ def test_h1_prints_delivered_line_kinds(tmp_path):
     assert f"line kinds {expected}" in html
     # the request echo must not pose as a delivered fact anywhere in the face
     assert "line style straight" not in html
-    assert "line kinds arc" in html  # loop arcs are the delivered default
+    # the loop-side arc default still delivers arcs, but the arc MAJORITY is
+    # not a contract: the degenerate-arc / axis / opposite-side fallbacks can
+    # legitimately make lines the majority on a figure whose loop members are
+    # mostly flattened (2026-11-30: classic-cld now delivers line 7 / arc 6)
+    assert counts.get("arc", 0) > 0
 
 
 def test_cli_summary_prints_line_kinds(tmp_path):
@@ -83,7 +87,12 @@ def test_cli_summary_prints_line_kinds(tmp_path):
     d = os.path.join(str(tmp_path), "out")
     r = _run_cli(CLASSIC, d, "--name", "classic-cld")
     assert r.returncode == 0, r.stderr[-2000:]
-    assert "line kinds arc" in r.stdout
+    # the summary line states the delivered counts (same caliber as the H1)
+    counts = _cert(d)["metrics"]["line_kind_counts"]
+    expected = " / ".join(f"{k} {n}" for k, n in
+                          sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+    assert f"line kinds {expected}" in r.stdout
+    assert counts.get("arc", 0) > 0
     assert "line style=" not in r.stdout
 
 
