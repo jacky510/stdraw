@@ -141,10 +141,16 @@ python t4_sweep.py <leg> <abs_out_dir>     # 脚本随卡归档；core 循环 = 
 - 作用域 = `layout()` 级 `routing.loop_arc_context(graph.loops)`：放置试验 / polish / 最终路由 / 修复探针里
   构造的每个 `Router` 读同一份 `loop_arc_sides`（按当前盒中心现算侧别）。**不能只包第一阶段**——
   最终 Router 在第二阶段才构造，拿不到偏好就会交付直线（实测踩坑）。手工路径与无回路图不进上下文。
-- 候选序（`_candidates_linearc`，成员线且非互指对）：顺向弧（5 元组，规则罚 0）→ 反向弧（`ARC_NEAR_PENALTY` 25）
-  → 直线（`STRAIGHT_FALLBACK_PENALTY` 30，低于折线类型代价 40）。`_candidates` 的 memo 键含 `pref`；
-  5 元组 / 6 元组混排对评分与下界剪枝透明（`cand[5]` 缺省 = 0.0）。互指对与非成员线走 legacy 分支，逐字节不变。
+- 候选序（`_candidates_linearc`，成员线且非互指对）：顺向弧（5 元组，规则罚 0）→ 直线
+  （`STRAIGHT_FALLBACK_PENALTY` 30，低于折线类型代价 40）→ 反向弧（`ARC_NEAR_PENALTY` 35）。`_candidates`
+  的 memo 键含 `pref`；5 元组 / 6 元组混排对评分与下界剪枝透明（`cand[5]` 缺省 = 0.0）。互指对与非成员线走
+  legacy 分支，逐字节不变。
 - 几何项权重照旧主导（压框 4000 / 交叉 40 / 净距 30）：干净的直线（+30）输给干净的顺向弧（+0）；
-  压框或交叉的顺向弧输给干净的反向弧（+25）或干净的直线（+30）。兜底是算出来的，不是阈值放出来的。
+  压框或交叉的顺向弧先让位给干净的直线（+30），直线也过不了门才用反向弧（+35）。兜底是算出来的，
+  不是阈值放出来的。
+- 反向弧排在直线之后（2026-11-30，owner 当面裁定）：反向弧朝所属回路质心一侧**向内鼓**，把回路压凹，
+  与该默认「让回路读成一个圆」的功能相反；实测 `classic-cld-growth-and-burden` 的 `sideeffect->crowding`
+  弦 101.9px / 鼓包 32.5px（线长 +23%），而同一对锚点直连全程干净（0 压框 / 0 交叉 / 16px 净距不侵）。
+  故 `ARC_NEAR_PENALTY`（35）> `STRAIGHT_FALLBACK_PENALTY`（30）：顺向弧不可行时**先试直线**。
 - 证书记录在交付层重算（`routing.loop_arc_audit` 对最终坐标重评顺向弧候选 → 实测原因），
   不读路由器内部状态；anchor-snap 联合绕行、构造模板几何各带来源标注。

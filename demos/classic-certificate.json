@@ -203,7 +203,7 @@
   "rule": "loop-member lines (not mutual pairs) default to an arc bulging away from the centroid of their declared loops; straight / polyline are scored fallbacks",
   "preferred": 9,
   "arced": 4,
-  "opposite_side_arcs": 1,
+  "opposite_side_arcs": 0,
   "templated": 1,
   "mutual_pair_non_arc": 2,
   "fallbacks": [
@@ -239,7 +239,7 @@
    },
    {
     "edge": "sideeffect->crowding",
-    "delivered": "arc (opposite side)",
+    "delivered": "line",
     "preferred_arc": "presses 1 box(es)"
    }
   ]
@@ -258,7 +258,7 @@
   "anchor_details": [],
   "anchor_standard_violations": 0,
   "anchor_standard_details": [],
-  "avg_edge_length": 154.4,
+  "avg_edge_length": 148.9,
   "row_align_rate": 0.625,
   "min_card_gap": 35.0,
   "spacing_cv": 0.128,
@@ -290,8 +290,8 @@
   },
   "center_offset_x": 16.6,
   "line_kind_counts": {
-   "line": 6,
-   "arc": 7
+   "line": 7,
+   "arc": 6
   },
   "bbox": [
    692,
@@ -348,7 +348,7 @@
   "row_align_ge_060": true,
   "row_align_note": "report item: row alignment is no longer a veto (hand-pulled samples show row_align delta ~= 0)",
   "loop_edges_arced": false,
-  "loop_arcs_note": "report item: 4/9 loop-member lines delivered as loop-side arcs, 1 by the placement mode's constructed template; 3 straight/detour fallback(s) and 1 opposite-side arc(s) with measured reasons in loop_arcs.fallbacks; 2 mutual-pair loop member(s) delivered as a non-arc (lens / rule-8 contract, not scored)"
+  "loop_arcs_note": "report item: 4/9 loop-member lines delivered as loop-side arcs, 1 by the placement mode's constructed template; 4 straight/detour fallback(s) and 0 opposite-side arc(s) with measured reasons in loop_arcs.fallbacks; 2 mutual-pair loop member(s) delivered as a non-arc (lens / rule-8 contract, not scored)"
  },
  "grade": "best",
  "grade_note": "all hard gates passed (box press 0 / clearance >=16 / anchors smooth / regularity) + 0 line crossings",

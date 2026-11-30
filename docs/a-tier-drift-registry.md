@@ -1167,3 +1167,43 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 - **同批交付面重渲**：`demos/classic-cld-2d.html`（h1 `line kinds arc 8 / line 5` → `arc 7 / line 6`）与 `demos/classic-certificate.json`（`line_kind_counts` 5/8 → 6/7、`loop_arcs.arced` 5 → 4、新增 `crowding->rate` 回落条目）；`demos/classic-loops-audit.json` 逐字节不变。`docs/gallery/classic-cld-2d.png` 与 `certificate.png` 同源重拍并更新 `docs/gallery/manifest.json`（成对哈希），发布面门 `scripts/check_publishing_face.py` 绿。
 - `tests/baselines/`（ortho-v1）：已退役，无基线可动。
 - **byte-pinned 消费方**：整文件 pin 的消费方在 `layout.json` 6 图 / `certificate.json` 5 图 / `demo-2d.html` 2 图上会看到差异（只与线型分布和 `straightened_sag` 溯源值相关）；`graph.json` / `graph.cld` / `geometry_report.json` / `loops_audit.json` 逐字节不变，只消费这四类则零影响。
+
+## 16. 登记 #16：反侧弧排在干净直线之后（`ARC_NEAR_PENALTY` 25 → 35，2026-11-30）
+
+### 16.1 来源、性质与两腿口径
+
+- **来源**：2026-11-30 operator 当面看 `demos/classic-cld-2d.html`（源图 `examples/classic-cld-growth-and-burden.cld`），指着 `sideeffect->crowding` 问「这个明显的弧有必要吗？应该是直线更好啊」。实测该边（基线腿现读）：交付 `arc`，弧两端跨距 101.9px / 鼓包 32.5px（31.9%）；鼓包朝**所属 R2 回路质心一侧**（质心在弦法线正向 +41.6px，弧顶同侧），与「弧背背离质心」的回路方向默认相反；同一对锚点直连全程干净（0 压框 / 0 交叉 / 16px 净距不侵），弧线走位比直连多绕约 23%。
+- **根因**：`ARC_NEAR_PENALTY`（反侧弧）25 低于 `STRAIGHT_FALLBACK_PENALTY`（直线）30 ⇒ 顺向弧压框出局后，评分永远挑便宜 5 分的反侧弧，干净直线从未进入最优解。
+- **变更本体**：`stdraw/routing.py` 的 `ARC_NEAR_PENALTY` 由 25.0 抬到 35.0（排在直线之后），常量注释写明排序理由（向内鼓的弧破坏回路可读性，比直线更差）。**未动**：顺向弧的 0 罚分、回路成员画弧这一默认本身、`stdraw/edgestyle.py`、`docs/edge-placement-rules-v1.md` §21 判决表本体（那条更大的决定另开卡等 operator 拍板）。
+- **两腿**：基线腿 = 主干 `3a13224`（= `origin/main`）vs 改后腿 = 分支 `stdraw/opposite-arc-penalty`（挂在 `3a13224` 之上）。同机同解释器（Python 3.12 + ortools 9.15.6755），逐图 `python -m stdraw layout <cld> --outdir <leg>`；金标准 GaU 带 `--pitch 96`（与 `tests/golden_gate.py` 同配方）。
+- **比对面**：`layout.json` 逐边 `(kind, ctrl, npts, straightened_from, arc_raised_sag, lens_form, rail)` + 节点坐标 + viewBox；`certificate.json` 的 grade / `gates_passed` / 失败门集合；七个产物的整文件字节（`graph.json` / `graph.cld` / `geometry_report.json` / `loops_audit.json` / `layout.json` / `certificate.json` / `demo-2d.html`）。
+
+### 16.2 汇总（程序现读，2026-11-30）
+
+| 项 | 数 |
+|---|---|
+| 卡面口径语料（`benchmarks/corpus/classic` 20 + `examples` 4 + `tests/golden` 8） | **32 图** |
+| 变化 | **3 图 / 3 条边**（2 张不同图：`classic-cld-growth-and-burden` 的两份拷贝 + `fishing-collapse`） |
+| 反向变化（`line` → `arc`） | **0 条** |
+| 节点移动 / viewBox 变化 | **0 图 / 0 图** |
+| grade 变化 | **0 图**（全部 `best` → `best`） |
+| `gates_passed` / 失败门集合变化 | **0 图 / 0 图** |
+| 扩面复核（`benchmarks/corpus/longtail` 11 图 + `random-n10` i00–i07 + `demos/debt-spiral-en`） | 20 图**逐字节不变** |
+| n30 / n50 | 按硬限不跑 |
+
+### 16.3 逐图变化（3 条全部 `arc` → `line`）
+
+| 图 | 变化边 | 前 → 后 | `loop_arcs.opposite_side_arcs` | `line_kind_counts` | grade / 门 |
+|---|---|---|---|---|---|
+| `benchmarks/corpus/classic/classic-cld-growth-and-burden.cld` | `sideeffect->crowding` | `arc`（npts 25，ctrl `642.7,216.6`，弧两端 101.9px / 鼓包 32.5px）→ `line`（npts 2） | 1 → 0 | `line 6 / arc 7` → `line 7 / arc 6` | `best` → `best`，15/15 → 15/15 |
+| `examples/classic-cld-growth-and-burden.cld`（同一张图的另一份拷贝，也是 demo 源图） | `sideeffect->crowding` | 同上 | 1 → 0 | `line 6 / arc 7` → `line 7 / arc 6` | `best` → `best`，15/15 → 15/15 |
+| `benchmarks/corpus/classic/fishing-collapse.cld` | `catch_amount->profit` | `arc`（npts 25，ctrl `200.2,335.5`，弧两端 293.5px / 鼓包 21.4px，同样向内鼓）→ `line`（npts 2） | 1 → 0 | `arc 7 / line 2` → `arc 6 / line 3` | `best` → `best`，13/13 → 13/13 |
+
+### 16.4 交付面、冻结基线、消费方与口径备注
+
+- **金标准 8 图**：`python tests/golden_gate.py` **8/8 ALL GREEN（baseline identical）**——`tests/golden/baseline.json` 未动、未重祝福；两腿 A/B 里这 8 图同样逐字节相同（两道关互相印证）。
+- **同批交付面重渲**：`demos/classic-cld-2d.html`（h1 `line kinds arc 7 / line 6` → `line 7 / arc 6`）、`demos/classic-certificate.json`（`loop_arcs.arced` 4 不变、`loop_arcs.opposite_side_arcs` 1 → 0、`sideeffect->crowding` 的兜底条目由「反向弧」改为「直线」）；`demos/classic-loops-audit.json` 逐字节不变；`demos/debt-spiral-2d*.html` 与两张债务螺旋 gallery PNG 逐字节不变（未重渲，不是陈旧）。`docs/gallery/classic-cld-2d.png` 与 `certificate.png` 同源重拍并更新 `docs/gallery/manifest.json`（成对哈希），发布面门 `scripts/check_publishing_face.py` 7/7 绿。
+- **截图配方自证**：用本卡配方拍**未改动页面**（基线腿渲染的 demo），与仓库已发布的 `classic-cld-2d.png` / `certificate.png` 逐像素差 **0.000%**（完全一致）；再拍改后页面，两张图的差异仅 0.156%（demo，bbox 落在图形区）与 0.009%（证书行），即内容级差异而非配方漂移。
+- `tests/baselines/`（ortho-v1）：已退役，无基线可动。
+- **byte-pinned 消费方**：整文件 pin 的消费方会在 `layout.json`（3 图）、`certificate.json`（3 图）、`demo-2d.html`（3 图）上看到差异（只与这一条边的线型和 `loop_arcs` 计数相关）；`graph.json` / `graph.cld` / `geometry_report.json` / `loops_audit.json` 逐字节不变，只消费这四类则零影响。
+- **口径备注**：`docs/routing-gates.md` §8 的候选序（含 25 / 30 这两个数）已同步为「顺向弧 0 → 直线 30 → 反侧弧 35」并补排序理由；`docs/edge-placement-rules-v1.md` §20 已被 §21.8 列为删除项，本卡**未改**该文件，§21 判决表本体留给「回路成员一律画弧」整条废除的另卡决定。

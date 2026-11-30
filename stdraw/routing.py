@@ -475,7 +475,15 @@ DENSE_SPOKE_STRAIGHT_PENALTY = 120.0
 # penalties for bending away from the rule geometry -- arc on the
 # non-rule side / straight where a B line wants its golden-point arc.
 # Hard gates (press / crossings) still dominate via their own weights.
-ARC_NEAR_PENALTY = 25.0
+# Ordering rule for the opposite-side arc: an arc that bulges INTO the
+# loop it belongs to (against the loop-centroid direction of the
+# loop-arc default) ranks BELOW a clean straight line.  An inward bulge
+# dents the loop instead of reading it as a circle, so the straight
+# chord is the better fallback.  The penalty therefore sits ABOVE
+# STRAIGHT_FALLBACK_PENALTY: when the preferred-side arc is infeasible
+# the engine tries the straight line FIRST and only falls back to the
+# opposite-side arc when the straight line fails a hard gate as well.
+ARC_NEAR_PENALTY = 35.0
 # Straight line where the rules want an arc (a B line whose golden-point arc
 # is infeasible, or a loop-member line under the loop-direction arc default).
 # Sits BELOW the polyline type cost (40) on purpose: the documented order is
