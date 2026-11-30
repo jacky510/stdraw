@@ -1,0 +1,32 @@
+{
+ "_meta": {
+  "recipe": "Playwright bundled Chromium 153, page scrollbars kept, viewport = PNG size, device-scale-factor 1, scroll to top, viewport screenshot (docs/a-tier-drift-registry.md 4.5); the gate pins the pairing, not PNG bytes across machines",
+  "gate": "scripts/check_publishing_face.py"
+ },
+ "images": [
+  {
+   "png": "classic-cld-2d.png",
+   "sha256": "c5bfc9c2b7c4ad05478a6b6fac4761097ec58a9bc5394b507c62fbc07e97e7ca",
+   "source": "demos/classic-cld-2d.html",
+   "source_sha256": "956d31241456e38d9e22e2d25a116428cfc8959b9eb88462a7972194349687de"
+  },
+  {
+   "png": "debt-spiral-2d.png",
+   "sha256": "c0b3f877184a0d4829122540e8f2bdf3ab1f889935b530e8ae17d8c97f7a9463",
+   "source": "demos/debt-spiral-2d.html",
+   "source_sha256": "aaf572d46eceb8e45d4f6ecc0f06bb8074ae4af874a50559bc1a8f7b5171d340"
+  },
+  {
+   "png": "debt-spiral-2d-en.png",
+   "sha256": "378fd6897d520e0b59ec456e4af22d47100cf25ca994313677cb99aff96485cc",
+   "source": "demos/debt-spiral-2d-en.html",
+   "source_sha256": "07e9bfe37639086c788b1c119c0a3e9361642f3aaff7074b728dc359c0cded0a"
+  },
+  {
+   "png": "certificate.png",
+   "sha256": "8a056353315a3c91536abd8329923b66ffc6250a5d829b08f95b6ccf840d78de",
+   "source": "demos/classic-certificate.json",
+   "source_sha256": "cd61251a57a5d6055c79e63c980dee931153a22a9f325ca11dd77c2b5971340e"
+  }
+ ]
+}

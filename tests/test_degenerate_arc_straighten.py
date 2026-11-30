@@ -17,7 +17,11 @@ Coverage:
      exactly once, monotonically (no 1 -> line, 3 -> arc, 4 -> line jitter);
   7. the loop_arcs audit reports the measured reason
      ``degenerate-arc (sag=Xpx < 6.0px)`` for a straightened loop member;
-  8. layout() integration: the classic column-chain figure delivers the
+  8. the raise branch (rule §20.1 branch 2): when the chord itself is not
+     gate-clean, the arc is kept but its bulge is raised to the readable floor
+     on the same anchors and the same side (``arc_raised_from`` /
+     ``arc_raised_sag``);
+  9. layout() integration: the classic column-chain figure delivers the
      near-pair lines straight with the provenance marker and no non-mutual
      arc below the floor, deterministically across two runs.
 """
@@ -92,6 +96,33 @@ def test_straight_blocked_keeps_arc():
     assert "ctrl" in routes[0]
     assert "straightened_from" not in routes[0]
     assert rep["blocked"] and rep["blocked"][0]["edge"] == "a->b"
+
+
+def test_degenerate_arc_raise_branch():
+    """Rule §20.1 branch 2: the chord is not gate-clean (a box sits inside the
+    clearance band), so the arc is kept and its bulge is raised to the readable
+    floor on the SAME anchors and the SAME side."""
+    from stdraw import gates as G
+    nodes = dict(NODES_PAIR)
+    nodes["c"] = (12.0, 40.0, 2.0, 6.0)   # 12px off the chord: below the 16px band
+    rtr = _router(nodes, [("a", "b")])
+    routes = {0: _arc_route(PA, PB, 2.5)}
+    before_side = -1                      # _arc_route(sign=1) bows to the left
+    rep = rtr.straighten_degenerate_arcs(routes)
+    r = routes[0]
+    assert rep["straightened"] == [] and rep["blocked"] == []
+    assert rep["raised"] and rep["raised"][0]["edge"] == "a->b"
+    assert "straightened_from" not in r
+    assert r["kind"] == "arc" and r["ctrl"] is not None
+    assert r["arc_raised_from"] == 2.5
+    to_sag = rep["raised"][0]["to_sag"]
+    assert r["arc_raised_sag"] == to_sag
+    # the delivered bulge clears the readable floor by the gate's own caliper
+    ratio, side = G.arc_bulge(r["points"], r["ctrl"])
+    chord = ((PB[0] - PA[0]) ** 2 + (PB[1] - PA[1]) ** 2) ** 0.5
+    assert ratio * chord >= R.DEGENERATE_ARC_SAG - 0.01
+    # same side as the arc it replaced (a raise must never flip the curve)
+    assert side == before_side
 
 
 def test_mutual_pair_never_straightened():

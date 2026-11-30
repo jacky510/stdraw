@@ -1007,6 +1007,33 @@ def main():
             # K. Language policy gate: repo-wide bilingual partition
         mark("I: demo/certificate freshness (1 re-render)")
 
+        # ── I2. Publishing-face pins (2026-11-30) ────────────────────────
+        # The byte-exact demo pin above only covered demos/classic-cld-2d.html;
+        # the two debt-spiral pages and all four gallery shots sat outside every
+        # gate and shipped a stale 0.10.1 rendering (acceptance D1).  This check
+        # pins EVERY demos/*-2d*.html to a fresh render (an unmapped page fails
+        # instead of skipping) and pairs every docs/gallery PNG with the exact
+        # demo / certificate bytes it was shot from (docs/gallery/manifest.json),
+        # so "the demo moved but the shot did not" is a hard FAIL.
+        if _on("I"):
+            r_face = subprocess.run(
+                [sys.executable,
+                 os.path.join(root, "scripts", "check_publishing_face.py")],
+                capture_output=True, text=True, encoding="utf-8",
+                errors="replace")
+            print(r_face.stdout.rstrip())
+            if r_face.returncode != 0:
+                face_fails = [ln[5:].strip() for ln in
+                              (r_face.stdout or "").splitlines()
+                              if ln.startswith("FAIL")]
+                if face_fails:
+                    failures.extend("publishing face: " + f for f in face_fails)
+                else:
+                    failures.append("publishing face: gate exited %d -- %s"
+                                    % (r_face.returncode,
+                                       (r_face.stderr or "")[-400:]))
+        mark("I2: publishing-face pins (3 demo re-renders + gallery pairing)")
+
         # ── M. Golden archetype set (tests/golden/*.cld, gate script
         # tests/golden_gate.py, docs/validation-tiers.md section 10): the
         # small hard acceptance baseline for engine changes.  Every classic

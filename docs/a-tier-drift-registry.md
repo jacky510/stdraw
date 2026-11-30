@@ -1054,5 +1054,63 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 ### 13.4 明写不解决项
 
 1. **构造模板几何不经此 pass**：`candidate_sources` 的模板 wrapper 只回位置、丢弃模板几何（边随后由 Router 重布），因此对称/环/梳等构造模式的弧仍由 Router 交付——本 pass 对它们生效的是 Router 那一段。若某图的两条镜像边一条可直一条不可直，pass 会**各自独立判定**，可能出现镜像不对称的线型组合；实测 WorkBuddy 4 图中未出现（`fixes-that-fail` 两条镜像边同时变直，轴 x=240 逐坐标镜像）。**建议后续加一条「对称轨道」约束**（同一镜像对共享线型判定），本卡不做。
-2. **`arc_raised_from` 分支在现有语料上未被触发**（本地 8 金标准 + WorkBuddy 4 图 + classic 19 图全部落在「直连可行」或「直连不可行但直连也不过」两侧），只有合成用例覆盖（`tests/test_degenerate_arc_straighten.py::test_straight_blocked_keeps_arc` 与其抬高用例）。
+2. **`arc_raised_from` 分支在现有语料上未被触发**（8 金标准 + WorkBuddy 4 图 + classic 19 图 + examples / demos 全部落在「直连可行」或「两支都不过」两侧）。该分支由合成用例覆盖：`tests/test_degenerate_arc_straighten.py::test_degenerate_arc_raise_branch`（障碍贴弦 12px ⇒ 直连不过、抬高到 sag 6.3 过硬门，锚点与弧侧不变；交付弓高按 `gates.arc_bulge` 同源口径复核 ≥ 6px）。注意 `test_straight_blocked_keeps_arc` 覆盖的是**第三支（两支都不过 ⇒ 保留压缩弧）**，不是抬高支——本条早先的措辞把两者混为一谈，已按实测改正（`grep -rn "arc_raised_from\|arc_raised_sag" tests/` 现有 1 处，即上述新用例）。
 3. `docs/edge-placement-rules-v1.en.md` 为摘要版，本条的完整推演只在中文正本 §20.1。
+4. **本登记的影响面登记不全（勘误，2026-11-30）**：原文只记金标准 1 图（3 条边）+ WorkBuddy 4 图（8 条边），漏记其余 12 图 / 28 条边。两腿（`56fc00e` v0.10.1 vs `436c1ad` main）全语料实测为 **16 图 / 39 条边**变化，逐图补登记见 **登记 #14**。
+
+## 14. 登记 #14：退化弧回落 pass 的全语料影响面补登记（2026-11-30）
+
+### 14.1 来源、性质与两腿口径
+
+- **来源**：2026-11-30 验收（stdraw 0.10.2 §21 真渲染逐项复核）缺陷 D2——登记 #13 只登记金标准 1 图（3 条边）+ WorkBuddy 4 图（8 条边），漏记其余 12 图 / 28 条边。
+- **性质**：**纯补登记**，不改代码、不改门阈值、不重祝福基线；变更本体仍是登记 #13 的 `routing.Router.straighten_degenerate_arcs` + `gates.STRAIGHTEN`，批准口径沿用 #13（同一次默认行为变更）。
+- **两腿**：基线腿 = v0.10.1 `56fc00e`（`git archive` 解包到临时树）vs 改后腿 = 主干 `436c1ad`（0.10.2）。同机同解释器（Python 3.12.10 + ortools 9.15.6755），逐图 `python -m stdraw layout <cld> --outdir <leg>`，金标准 GaU 带 `--pitch 96`（与 `tests/golden_gate.py` 同配方）。
+- **比对面**：`layout.json` 逐边 `(kind, ctrl, npts, straightened_from, arc_raised_sag, lens_form, rail)`；`certificate.json` 的 `grade` / `gates_passed` / 失败门集合。本条的边清单与验收方 `ab_full.json` 逐图比对 **0 处不一致**。
+
+### 14.2 汇总（程序现读，2026-11-30）
+
+| 项 | 数 |
+|---|---|
+| 语料 | 33 个 `.cld`（金标准 8 + classic 20 + examples 4 + demos 1） |
+| 两腿均出图（rc=0） | 33 / 33 |
+| 边变化的图 / 边数 | **16 图 / 39 条边**（#13 已登记 4 图 11 条；本条补 12 图 28 条） |
+| 节点移动 / viewBox 变化 | **0 图 / 0 图** |
+| grade 变化 | **0 图**（两腿均 32 `best` + 1 `uncertified`） |
+| `gates_passed` 变化 | **0 图** |
+| 失败门集合变化 | **0 图** |
+| 产物字节漂移（同两腿） | `demo-2d.html` 16 图；`geometry_report.json` **2 图**（`fixes-that-fail` / `learning-flywheel`，只变第 3 条 check 的实测最小净距明细：44.2 → 41.3 / 44.3 → 41.3，门仍 ≥16 通过）；`loops_audit.json` / `graph.json` / `graph.cld` **0 图** |
+| `layout.json` / `certificate.json` 全文件 | 33 图全变，**与几何无关**：`layout.engine_version` 与 `certificate.version` 随版本号 0.10.1 → 0.10.2 变（口径见登记 #8 / #9），故本条按逐边指纹比对，不按整文件字节 |
+
+变化形态单一：`kind: arc → line`、`npts 25 → 2`、新增 `straightened_from="degenerate-arc"` + `straightened_sag`；**无一条边由直线变弧**，`arc_raised_*` 分支全语料 0 触发。
+
+### 14.3 补登记逐图（12 图 28 条）
+
+| 图 | 引擎 | 变化边 | grade 前 → 后 | 门 前 → 后 |
+|---|---|---|---|---|
+| `benchmarks/corpus/classic/burnout-attrition.cld` | column-construct | 3 条：`workload->overtime`, `burnout->attrition`, `attrition->workload` | best → best | 14/14 → 14/14 |
+| `benchmarks/corpus/classic/debt-spiral.cld` | ring-construct | 1 条：`rate->interest` | best → best | 13/13 → 13/13 |
+| `benchmarks/corpus/classic/induced-demand.cld` | ring-construct | 1 条：`car_trips->expansion` | best → best | 13/13 → 13/13 |
+| `benchmarks/corpus/classic/learning-flywheel.cld` | sym-construct | 3 条：`skill->confidence`, `confidence->practice`, `challenge->practice` | best → best | 13/13 → 13/13 |
+| `benchmarks/corpus/classic/population-logistic.cld` | column-construct | 2 条：`population->rpc`, `rpc->births` | best → best | 14/14 → 14/14 |
+| `benchmarks/corpus/classic/renewable-resource.cld` | column-construct | 2 条：`harvest->profit`, `profit->economy` | best → best | 14/14 → 14/14 |
+| `benchmarks/corpus/classic/soil-erosion.cld` | ring-construct | 2 条：`farming->vegetation`, `vegetation->erosion` | best → best | 13/13 → 13/13 |
+| `benchmarks/corpus/classic/tragedy-of-the-commons.cld` | column-construct | 3 条：`usage->total_usage`, `total_usage->resource`, `individual_gain->usage` | best → best | 14/14 → 14/14 |
+| `benchmarks/corpus/classic/urban-migration.cld` | column-construct | 3 条：`amenity->in_migration`, `in_migration->population`, `population->jobs` | best → best | 14/14 → 14/14 |
+| `examples/limits-to-growth.cld` | column-construct | 3 条：`word->rate`, `adopters->crowding`, `crowding->rate` | best → best | 14/14 → 14/14 |
+| `examples/longtail-coupled-loops.cld` | cp-sat | 4 条：`b2->b3`, `b4->b1`, `a2->b2`, `b3->a3` | uncertified → uncertified | 10/11 → 10/11 |
+| `demos/debt-spiral-en.cld` | ring-construct | 1 条：`rate->interest` | best → best | 13/13 → 13/13 |
+
+### 14.4 #13 已登记的 4 图（合计 16 图 39 条）
+
+| 图 | 变化边 | grade | 门 |
+|---|---|---|---|
+| `tests/golden/growth-and-underinvestment.cld`（`--pitch 96`） | 3 条：`limit->need`, `need->invest`, `invest->capacity` | best → best | 14/14 → 14/14 |
+| `benchmarks/corpus/classic/limits-to-growth.cld` | 3 条：`word->rate`, `adopters->crowding`, `crowding->rate` | best → best | 14/14 → 14/14 |
+| `benchmarks/corpus/classic/bullwhip.cld` | 3 条：`forecast->orders`, `orders->factory`, `inventory->forecast` | best → best | 14/14 → 14/14 |
+| `benchmarks/corpus/classic/fixes-that-fail.cld` | 2 条：`relief->problem`, `consequence->problem` | best → best | 13/13 → 13/13 |
+
+### 14.5 冻结基线与消费方
+
+- 金标准 8 图：只有 `growth-and-underinvestment` 的 3 条边变化，已在 #13.3 重录（`sha256.layout` / `sha256.certificate` 各 1 条）；其余 7 图逐字节不变。**本条未动 `tests/golden/baseline.json`**。
+- `tests/baselines/`（ortho-v1）：已退役，无基线可动。
+- **byte-pinned 消费方（STDRAW_PIN 0.8.1 未动）**：若消费方整文件 pin `layout.json` / `certificate.json` / `demo-2d.html`，上述 16 图会不同（边型由弧变直线 + `metrics.line_kind_counts` + `loop_arcs.fallbacks`）；`loops_audit.json` / `graph.json` / `graph.cld` 逐字节不变，若只消费这三类则零影响。

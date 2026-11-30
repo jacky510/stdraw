@@ -606,7 +606,7 @@ shifting-the-burden 2/2、escalation 4/4、fixes-that-fail 2/2、tragedy-of-the-
 
 ## 21. 线型与锚位联合判决表（2026-11-29，owner 当面定稿，取代规则 3 的隐式判据）
 
-**为什么合并**：弧要黄金点留鼓包空间、直线要走法向中点，**锚位与线型不能分开判**。旧文档把它拆成"先锚位后线型"两段，导致"同框类似条件、一孤一直"（判决输入不受控）。本节是**唯一判据**：表外任何条件不得改变线段形态。
+**为什么合并**：弧要黄金点留鼓包空间、直线要走法向中点，**锚位与线型不能分开判**。旧文档把它拆成"先锚位后线型"两段，导致"同框类似条件、一孤一直"（判决输入不受控）。本节是线型与锚位判据的**唯一规格**：表外任何条件不得改变线段形态。**实现落地状态见 §21.9**——判决层 `stdraw/edgestyle.py` 目前是规格 + 单测，产品交付路径的实际判据仍是 router 的候选评分 + 四个后置 pass，两者尚未合并。
 
 **代码**：`stdraw/edgestyle.py`（纯判决层）+ `Router.apply_group_consistency`（I2 后置一致性）。行号与上方表格一一对应，`tests/test_edgestyle_table.py` 逐行断言。
 
@@ -716,15 +716,18 @@ shifting-the-burden 2/2、escalation 4/4、fixes-that-fail 2/2、tragedy-of-the-
 5. `--linestyle arc` 作为正式口径（降为实验开关）
 6. "先锚位后线型两阶段 + 吸附回校"结构（由联合判决取代）
 
-### 21.9 落地状态（2026-11-29）
+### 21.9 落地状态（2026-11-29 登记；2026-11-30 按实测口径改写）
+
+口径来源：2026-11-30 验收（真渲染逐项复核）发现原文把判决层写成「已落地」，与交付路径不符。本表改为**实测状态**：静态 `grep -rn "\bdecide(\|apply_consistency(\|sag_ok(\|length_ok(" stdraw/ --include=*.py | grep -v edgestyle.py` = 空；把 `edgestyle` 的公开函数逐个包计数器后跑真实 `layout()`：`decide` 0 次 / `apply_consistency` 0 次 / `sag_ok` 0 次 / `length_ok` 0 次，同一插桩对 `Router.straighten_degenerate_arcs` / `apply_group_consistency` / `apply_axis_straight` / `apply_axis_rail` 各计 1–4 次（仪器有判别力）。
 
 | 部件 | 状态 |
 |---|---|
-| 判决层 `stdraw/edgestyle.py` | 已落地：0.1 / 1.1 / 1.2 / 1.3 / 1.4 / 1.5 / 1.6 / 3.1 / F / T + I1 / I2 + 3.3 / 3.4 数值带；`tests/test_edgestyle_table.py` 26 例 |
-| I2 后置一致性 `Router.apply_group_consistency` | 已接线（路由后、退化弧 pass 之后）：同框同面 + 参考弦长 ≤20% 的混合组统一为直线，过不了硬门的成员保持原状并记 `group_yielded` |
+| 判决层 `stdraw/edgestyle.py` | **规格 + 单测，产品路径未接线**：0.1 / 1.1 / 1.2 / 1.3 / 1.4 / 1.5 / 1.6 / 3.1 / F / T + I1 / I2 + 3.3 / 3.4 数值带在模块里逐行实现，`tests/test_edgestyle_table.py` 26 例逐行断言；**`decide` / `apply_consistency` / `sag_ok` / `length_ok` 当前无任何产品调用方**（只有单测调用）。产品代码只用到两个纯函数：`is_axis_pair` / `rail_paths`（仅在 `Router.apply_axis_rail` 内） |
+| 交付路径的实际判据 | **router 候选评分 + 四个后置 pass**：`Router.straighten_degenerate_arcs`（§20.1 退化弧回落）→ `apply_group_consistency`（I2）→ `apply_axis_straight`（1.3 轴上禁弧）→ `apply_axis_rail`（1.2 铁轨，`mode="on_failure"`）。本表的行号用于**描述这些 pass 与评分函数的判定内容**，不是一条调用链 |
+| I2 后置一致性 `Router.apply_group_consistency` | 已接线（`stdraw/layout_auto.py`，路由后、退化弧 pass 之后）：同框同面 + 参考弦长 ≤20% 的混合组统一为直线，过不了硬门的成员保持原状并记 `group_yielded` |
 | 1.2 铁轨双直线（渲染 + 降级口径） | **已落地**：`apply_axis_rail(mode="on_failure")` 是唯一交付口径（环坏了才降级），**无 CLI 开关**；渲染、证书记账、`check.py` 契约均已同步 |
 | 1.1 透镜锚位与 1.6 模板锚位 | **无需新代码**：`routing._LENS_ANCHORS`（水平角点 / 垂直黄金点）与各模板引擎的锚位构造**已经是**表里的口径，本节只是把它写成唯一判据 |
-| 1.4 / 1.5 由路由直接判（非后置） | **仍在路由的候选评分里**：`edgestyle.decide` 目前作为一致性层使用；让路由完全以本表为唯一权威是一次更大的重构，暂缓并在此登记 |
+| 1.4 / 1.5 由路由直接判（非后置） | **仍在路由的候选评分里**（`routing.Router` 的候选枚举与评分）；`edgestyle.decide` **未被调用**。让路由完全以本表为唯一权威是一次更大的重构，暂缓并在此登记 |
 | 1.3 轴上禁弧（后置强制） | **已落地**：`Router.axis_column(engine)` + `apply_axis_straight`；轴属性由布局族给出（column / bowtie / sym / spine），端点必须落在轴线上才算轴边；弧→直线过 `gates.STRAIGHTEN`，过不了记 Y1 并保留弧 |
 
 ### 21.10 实测（2026-11-29）
