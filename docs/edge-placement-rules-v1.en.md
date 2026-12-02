@@ -64,17 +64,23 @@ certificate
    decision D1-A). Capacity overflow spills (rule 6).
 3. **Line kind**: R/N straight, B arc (`adaptive_arc_k` curvature). The arc
    bulges AWAY from the midpoint line (or, when no midpoint line exists,
-   away from the center-to-center line). **Loop-member lines default to a
-   loop-side arc** (2026-11-25), and since 2026-11-29 an arc whose delivered
-   sag falls under `DEGENERATE_ARC_SAG` (6px — too flat to read, too curved
-   to be a line) is treated as an infeasible arc: the straight chord is
-   delivered when it clears the hard gates, otherwise the bulge is raised to
-   the floor on the same anchors, and if neither branch clears, the
-   compressed arc stays and the certificate records
-   `degenerate-arc blocked (sag=… < 6px)`. Mutual pairs (the lens contract)
-   and user-authority edges are exempt. Full rationale, the 2-D
-   semantics × geometry table and the owner's four criteria mapped to
-   mechanical tests: section 20.1 of the Chinese master document.
+   away from the center-to-center line). **Loop-member lines are straight
+   by default since 2026-11-30** (owner ruling "the straight line is
+   right"; the 2026-11-25 "default to a loop-side arc" caliber was
+   repealed by section 21.8 and the verdict-table row is section 21.4 row
+   3.0 of the Chinese master document) — an arc is drawn only where the
+   straight chord fails the hard gates. Since 2026-11-29 an arc whose
+   delivered sag falls under `DEGENERATE_ARC_SAG` (6px — too flat to
+   read, too curved to be a line) is treated as an infeasible arc: the
+   straight chord is delivered when it clears the hard gates, otherwise
+   the bulge is raised to the floor on the same anchors, and if neither
+   branch clears, the compressed arc stays and the certificate records
+   `degenerate-arc blocked (sag=… < 6px)`. Mutual pairs (the lens
+   contract) and user-authority edges are exempt. Full rationale, the
+   2-D semantics × geometry table and the owner's four criteria mapped to
+   mechanical tests: section 20.1 of the Chinese master document
+   (historical — the section-20 arc default is repealed, see the banner
+   there).
 4. **B golden-pair choice**: pick the pair whose arc vertex (t = 0.5) has
    the LARGER perpendicular distance to the midpoint line (far side, rule 9
    mirror pairing keeps both ends on the same global side). Near side only
@@ -161,6 +167,16 @@ table below is the single criterion; nothing outside it may change a shape.
 Code: `stdraw/edgestyle.py` (pure decision layer) plus four post-routing passes
 on `Router` -- `straighten_degenerate_arcs`, `apply_group_consistency` (I2),
 `apply_axis_straight` (1.3) and `apply_axis_rail` (1.2).
+
+Loop-member lines (non-mutual, non-axis, non-template, non-chord) deliver a
+**straight chord** by default (2026-11-30 owner ruling; row 3.0): an arc is
+drawn only where the straight chord fails the hard gates (outward arc 35 ->
+polyline 40 -> inward arc 55 in the candidate scoring), and the certificate
+`loop_arcs` block records every forced arc with the measured straight-chord
+defects. Loop chords (section 21.4 row 3.1) still default to an arc — the
+chord is only readable as a chord when it bends inside the ring. The
+row-by-row verdict table lives in the Chinese canonical edition, section
+21.4; this file is a companion summary and the Chinese text prevails.
 
 ### Premises
 

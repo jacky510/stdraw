@@ -1207,3 +1207,133 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 - `tests/baselines/`（ortho-v1）：已退役，无基线可动。
 - **byte-pinned 消费方**：整文件 pin 的消费方会在 `layout.json`（3 图）、`certificate.json`（3 图）、`demo-2d.html`（3 图）上看到差异（只与这一条边的线型和 `loop_arcs` 计数相关）；`graph.json` / `graph.cld` / `geometry_report.json` / `loops_audit.json` 逐字节不变，只消费这四类则零影响。
 - **口径备注**：`docs/routing-gates.md` §8 的候选序（含 25 / 30 这两个数）已同步为「顺向弧 0 → 直线 30 → 反侧弧 35」并补排序理由；`docs/edge-placement-rules-v1.md` §20 已被 §21.8 列为删除项，本卡**未改**该文件，§21 判决表本体留给「回路成员一律画弧」整条废除的另卡决定。
+
+## 17. 登记 #17：回路成员不再默认画弧（owner 2026-11-30 裁定「直线是对的」，§21.8 第 2 条生效）
+
+### 17.1 来源、性质与两腿口径
+
+- **来源**：2026-11-30 operator 当面裁定「推。直线是对的」——对线型口径的直接裁定，执行 `docs/edge-placement-rules-v1.md` §21.8 删除项第 2 条：回路成员一律画弧 + 质心在弦上的 0 分支作废，回路成员**默认交付直线**，只有「直连压框 / 交叉绕行 / 互指对透镜 / 回路和弦」四类读者能从图上验证出理由的场合才画弧。上一条登记（#16）只修了反侧弧的排序，本条把整条被废除的默认从评分层退成兜底。
+- **变更本体**：`stdraw/routing.py` `_candidates_linearc` 候选序反转为「直线 0 罚 → 外弧 35 → 折线 40 → 内弧 55」（新常量 `ARC_LOOP_OPPOSITE_PENALTY` = 55）；`loop_arc_audit` 记账反转（直线 = 合规不计条目，被迫弧对最终坐标重评直线候选记实测原因，`rule` 文案更新，新增 `straight_delivered` 计数）；`stdraw/edgerules.py` 成员边不再 preset 弧（`style = line`，B 线保留金点弧 = §21.8 第 1 条不动，透镜不动）；`stdraw/metrics.py` 报告项 `loop_edges_arced`/`loop_arcs_note` 改为 `loop_lines_straight`/`loop_lines_note`；`stdraw/repair.py` 软目标清单同步。判决表显式化：`docs/edge-placement-rules-v1.md` §21.4 新增行 3.0（回路成员 ⇒ 直线），§3 规则 3 表 / §3 鼓出方向段 / §20 动机段（作废横幅，历史保留）/ §20 二维默认表 / 英文版 4 处旧表述全部清矛盾；H8 / 行 1.1 / 行 1.2 / §21.5 四处漂移按裁定口径改写。`stdraw/edgestyle.py` 未动（规格 + 单测，产品路径不调用）。
+- **未动**：§21.8 删除项第 1 条（B 平衡线）与第 3 条（6px 绝对 sag 阈值）；轴上边 / 铁轨 / 退化弧三支判据；互指对透镜契约；`--linestyle` 请求回显；版本号（不 bump，0.11.0 级观感变更的收尾由 owner 另行决定）。
+- **两腿**：基线腿 = 主干 `bee10f5ee3eb`（= `origin/main`，detached 工作树钉死）；改后腿 = 分支 `stdraw/loop-member-straight`（挂同一主干之上）。同机同解释器（Python 3.12 + ortools 9.15.6755），逐图 `python -m stdraw layout <cld> --outdir <leg>`，4 worker 并行、单图 240s 超时。
+- **语料**：`benchmarks/corpus/classic` 20 + `examples` 4 + `tests/golden` 8 + `benchmarks/corpus/longtail` 12 = **44 图**（含同名拷贝 2 组，按文件计）。
+- **比对面**：逐边 `route.kind` + 节点坐标 + viewBox + grade + `gates_passed` + 失败门集合 + `line_kind_counts` + `loop_arcs` 记账块。
+
+### 17.2 汇总（程序现读）
+
+| 项 | 数 |
+|---|---|
+| 语料 | 44 图 |
+| 变化 | **19 图 / 64 条边**（60 条成员弧 `arc` → `line` + 4 条阶梯溢出，见 17.4） |
+| 反向变化（`line` → `arc`） | **0 条** |
+| 逐字节不变 | 25 图 |
+| rc 问题（超时 / 崩溃 / 两腿不一致） | **0** |
+| grade 变化 | **0 图**（19 图前后 grade 全部相同，含 `uncertified` 的 longtail 例图） |
+| `gates_passed` / 失败门集合变化 | **0 图 / 0 图** |
+| 节点 / viewBox 变化 | **1 图**（`examples/longtail-coupled-loops.cld`，见 17.4；其余 18 图 0 移动） |
+| n30 / n50 | 按硬限不跑 |
+
+### 17.3 逐图逐边变化（19 图 / 64 边，全部程序现读）
+
+| 图 | 变化边（前 → 后） | `line_kind_counts` 前 → 后 | grade / 门 |
+|---|---|---|---|
+| `benchmarks/corpus/classic/arms-race.cld` | `our_arms->their_fear` arc → line；`our_fear->our_arms` arc → line；`their_arms->our_fear` arc → line；`their_fear->their_arms` arc → line | arc 4 → line 4 | best → best，13/13 → 13/13（同） |
+| `benchmarks/corpus/classic/brand-flywheel.cld` | `ad_spend->ad_effect` arc → line；`awareness->sales` arc → line；`budget->ad_spend` arc → line；`sales->budget` arc → line；`sales->wom` arc → line；`wom->awareness` arc → line | arc 8 → line 6 / arc 2 | best → best，13/13 → 13/13（同） |
+| `benchmarks/corpus/classic/burnout-attrition.cld` | `burnout->productivity` arc → line；`productivity->workload` arc → line | line 3 / arc 3 → line 5 / arc 1 | best → best，14/14 → 14/14（同） |
+| `benchmarks/corpus/classic/classic-cld-growth-and-burden.cld` | `adopters->crowding` arc → line；`adopters->word` arc → line；`quickfix->sideeffect` arc → line；`word->rate` arc → line | line 7 / arc 6 → line 11 / arc 2 | best → best，15/15 → 15/15（同） |
+| `benchmarks/corpus/classic/debt-spiral.cld` | `credit->rate` arc → line；`debt->credit` arc → line；`debt->interest` arc → line；`deficit->debt` arc → line；`interest->deficit` arc → line | arc 5 / line 1 → line 6 | best → best，13/13 → 13/13（同） |
+| `benchmarks/corpus/classic/fishing-collapse.cld` | `fish_stock->price` arc → line；`fleet->catch_amount` arc → line；`price->profit` arc → line；`profit->fleet` arc → line | arc 6 / line 3 → line 7 / arc 2 | best → best，13/13 → 13/13（同） |
+| `benchmarks/corpus/classic/induced-demand.cld` | `congestion->driving_cost` arc → line；`driving_cost->car_trips` arc → line；`expansion->road_capacity` arc → line；`road_capacity->congestion` arc → line | arc 6 / line 1 → line 5 / arc 2 | best → best，13/13 → 13/13（同） |
+| `benchmarks/corpus/classic/limits-to-growth.cld` | `adopters->potential` vg → line；`potential->rate` arc → line | arc 3 / line 3 / vg 1 → line 5 / arc 2 | best → best，14/14 → 14/14（同） |
+| `benchmarks/corpus/classic/soil-erosion.cld` | `abandonment->farming` arc → line；`erosion->abandonment` arc → line；`erosion->soil_quality` arc → line；`soil_quality->crop_yield` arc → line | arc 6 / line 2 → line 6 / arc 2 | best → best，13/13 → 13/13（同） |
+| `benchmarks/corpus/classic/success-to-the-successful.cld` | `b_perf->a_alloc` arc → line | line 4 / arc 4 / poly 2 → line 5 / arc 3 / poly 2 | best → best，13/13 → 13/13（同） |
+| `benchmarks/corpus/classic/urban-migration.cld` | `congestion->amenity` arc → line；`housing_cost->amenity` arc → line；`population->congestion` arc → line；`population->housing_cost` arc → line | arc 5 / line 3 → line 7 / arc 1 | best → best，14/14 → 14/14（同） |
+| `examples/classic-cld-growth-and-burden.cld` | `adopters->crowding` arc → line；`adopters->word` arc → line；`quickfix->sideeffect` arc → line；`word->rate` arc → line | line 7 / arc 6 → line 11 / arc 2 | best → best，15/15 → 15/15（同） |
+| `examples/limits-to-growth.cld` | `adopters->potential` vg → line；`potential->rate` arc → line | arc 3 / line 3 / vg 1 → line 5 / arc 2 | best → best，14/14 → 14/14（同） |
+| `examples/longtail-coupled-loops.cld` | `a1->a2` arc → line；`a3->a4` vg → line；`a4->a1` arc → line；`p2->a4` poly → vg | line 7 / vg 4 / poly 3 / arc 2 → line 10 / vg 4 / poly 2 | uncertified → uncertified，10/11 → 10/11（节点/viewBox 移动（17.4）） |
+| `tests/golden/escalation.cld` | `a_activity->b_threat` arc → line；`a_threat->a_activity` arc → line；`b_activity->a_threat` arc → line；`b_threat->b_activity` arc → line | arc 4 → line 4 | best → best，13/13 → 13/13（同） |
+| `tests/golden/fixes-that-fail.cld` | `consequence->problem` arc → line；`fix->consequence` arc → line | arc 4 → arc 2 / line 2 | best → best，13/13 → 13/13（同） |
+| `tests/golden/limits-to-growth.cld` | `limit->action` arc → line；`state->limit` arc → line | arc 4 → arc 2 / line 2 | best → best，13/13 → 13/13（同） |
+| `tests/golden/shifting-the-burden.cld` | `side_effect->fundamental` arc → line；`symptomatic->side_effect` arc → line | arc 6 → arc 4 / line 2 | best → best，13/13 → 13/13（同） |
+| `tests/golden/tragedy-of-the-commons.cld` | `resource->gain` arc → line；`total->gain` arc → line；`total->resource` arc → line；`usage->total` arc → line | arc 6 → line 4 / arc 2 | best → best，13/13 → 13/13（同） |
+
+改后腿 `loop_arcs` 记账（19 图中带成员线的图，程序现读）：
+
+| 图 | `straight_delivered`/`preferred` | `arced`（被迫） | `templated` |
+|---|---|---|---|
+| `benchmarks/corpus/classic/arms-race.cld` | 4/4 | 0 | 0 |
+| `benchmarks/corpus/classic/brand-flywheel.cld` | 6/6 | 0 | 0 |
+| `benchmarks/corpus/classic/burnout-attrition.cld` | 5/6 | 0 | 1 |
+| `benchmarks/corpus/classic/classic-cld-growth-and-burden.cld` | 9/9 | 0 | 0 |
+| `benchmarks/corpus/classic/debt-spiral.cld` | 6/6 | 0 | 0 |
+| `benchmarks/corpus/classic/fishing-collapse.cld` | 5/5 | 0 | 0 |
+| `benchmarks/corpus/classic/induced-demand.cld` | 5/5 | 0 | 0 |
+| `benchmarks/corpus/classic/limits-to-growth.cld` | 5/7 | 1 | 1 |
+| `benchmarks/corpus/classic/soil-erosion.cld` | 6/6 | 0 | 0 |
+| `benchmarks/corpus/classic/success-to-the-successful.cld` | 1/2 | 0 | 0 |
+| `benchmarks/corpus/classic/urban-migration.cld` | 7/8 | 0 | 1 |
+| `examples/classic-cld-growth-and-burden.cld` | 9/9 | 0 | 0 |
+| `examples/limits-to-growth.cld` | 5/7 | 1 | 1 |
+| `examples/longtail-coupled-loops.cld` | 8/10 | 0 | 0 |
+| `tests/golden/escalation.cld` | 4/4 | 0 | 0 |
+| `tests/golden/fixes-that-fail.cld` | 2/2 | 0 | 0 |
+| `tests/golden/limits-to-growth.cld` | 2/2 | 0 | 0 |
+| `tests/golden/shifting-the-burden.cld` | 2/2 | 0 | 0 |
+| `tests/golden/tragedy-of-the-commons.cld` | 4/4 | 0 | 0 |
+
+### 17.4 四条阶梯溢出（非本卡目标行为，逐条交代）
+
+| 图 | 边 | 前 → 后 | 改前为什么不是直线 / 改后为什么赢（对最终坐标重评候选族） | 读者视角 |
+|---|---|---|---|---|
+| `benchmarks/corpus/classic/limits-to-growth.cld` | `adopters->potential` | `vg` → `line` | 改前直线干净但要背被废除默认的直线罚 30（复评 31.16 分），决策时被评分逼进 vg 绕行；改后直线 0 罚（1.16 分）直接赢，成员线线型变化让出的走廊让决策时直线即可行 | vg 直角绕行消失，改直线，**变好** |
+| `examples/limits-to-growth.cld` | `adopters->potential` | `vg` → `line` | 同上（同一张图的另一份拷贝） | 同上 |
+| `examples/longtail-coupled-loops.cld` | `a3->a4` | `vg` → `line` | 改前直线 31.19 分（含罚 30）、决策时走 vg；改后直线 1.19 分胜出 | 绕行消失，**变好** |
+| `examples/longtail-coupled-loops.cld` | `p2->a4` | `poly` → `vg` | 改前折线交叉 2 条已布线（复评 133.46 分）；改后 vg 通道只交叉 1 条（165.19 分），该边交叉 2 → 1 | 交叉减少，**变好**（全图 visual_crossings 4 → 3） |
+
+**渲染对比（`examples/longtail-coupled-loops.cld`，两腿各渲一张 PNG 目检）**：改前`line 7 / vg 4 / poly 3 / arc 2`，改后 `line 10 / vg 4 / poly 2`——直角折线少一条、可见交叉少一处、更多直线弦，loopA / loopB 两条链读起来更干净；**结论：读者视角变好，不触发「明显变差即停手」**。该图是唯一节点 / viewBox 移动的图（viewBox 1080×640 → 1104×648；引擎因线型偏好变化选了不同布局候选），grade / 失败门集合前后相同（本就 `uncertified`：`visual_crossings_zero` + `loop_labels_clear`）。
+
+### 17.5 直线不干净而保留的弧（逐条原因，程序现读改后腿记账）
+
+- **被迫弧 1 类（真兜底）**：`limits-to-growth`（classic 与 examples 两份拷贝）的 `adopters->word`——直线候选对最终坐标复评「压 2 框 + 净距亏 13.0px」，外弧兜底，证书记 `forced` 实测原因。
+- **模板合同弧 12 条（14 文件次）**：`bullwhip` 2、`burnout-attrition` 1、`fixes-that-fail`（classic）2、`learning-flywheel` 1、`limits-to-growth` `rate->adopters`（2 份拷贝）、`renewable-resource` 1、`tragedy-of-the-commons` 2、`urban-migration` 1、`growth-and-underinvestment`（golden）1——全部 `arc (mode template)`，模板几何不走候选评分（规则 v1 §14 豁免），记账标 `not scored`。
+- **互指对透镜**：全部原样保留（`line_kind_counts` 里剩下的 `arc` 即透镜双弧；改动未触碰 lens 契约）。
+- 未出现「为了变直线而放宽硬门」：压框 / 交叉 / 净距 / 锚角判据零改动，新增的只有评分层的兜底排序。
+
+### 17.6 金标准重录（本卡授权范围内）
+
+- **重录前存档**：基线腿主干 `bee10f5ee3eb`（= `origin/main`）。
+- **只读门首跑**：**7/8 图漂移**（`eroding-goals` / `escalation` / `fixes-that-fail` / `growth-and-underinvestment` / `limits-to-growth` / `shifting-the-burden` / `tragedy-of-the-commons`，各 2 行：`sha256.certificate` + `sha256.layout`；`success-to-the-successful` 无回路、逐字节不变）。其中 `eroding-goals` 与 `growth-and-underinvestment` 边形态未变、仅锚位 / 路由几何与证书记账变化——漂移图数与派卡前的预估（6/8）差 1，以本条实测为准。
+- **grade / 门集合 / 交叉零变化**：8 图逐图核对 `grade`（全部 best）/ `gates_passed`（13/13、14/14、15/15）/`crossings` / `visual_crossings` / `box_press_1px` / `geometry_fail` 前后**逐项相同，MISMATCH = 0**——满足「任何 grade 或门集合变化即停手」的前置条件。
+- **重录**：`python tests/golden_gate.py --update-baseline`，14 行 sha 变更（7 图 × certificate+layout），`timing_ref` 与逐图 `seconds` 连带刷新（工具既有行为，如实披露，未手改 JSON）。
+- **重录后**：`python tests/golden_gate.py` **8/8 ALL GREEN（baseline identical）**。
+- **漂移 sha 明细（14 行，程序摘自重录输出）**：
+
+  - `eroding-goals: sha256.certificate 1908facd3eaa -> 74240ff93f51`
+  - `eroding-goals: sha256.layout 0d36b9e16fbe -> ed955d94a786`
+  - `escalation: sha256.certificate ba02516d91e7 -> 9d0c6856ad38`
+  - `escalation: sha256.layout 4329ec6f0de0 -> 3b9feac0c645`
+  - `fixes-that-fail: sha256.certificate 5b5af8be7483 -> 345bcd202a31`
+  - `fixes-that-fail: sha256.layout 645fc48fdbe3 -> a95dee51d96f`
+  - `growth-and-underinvestment: sha256.certificate a26b71257a1e -> 08bc324c227b`
+  - `growth-and-underinvestment: sha256.layout c95b7ccd9304 -> aa2365d90824`
+  - `limits-to-growth: sha256.certificate f2b3e2fa9169 -> 456a5c47e026`
+  - `limits-to-growth: sha256.layout 3553a2f257d1 -> 2c580c4504f3`
+  - `shifting-the-burden: sha256.certificate ac9832525327 -> 7ccd4ccd89a4`
+  - `shifting-the-burden: sha256.layout f7c665a9dfb9 -> 61c89daa423d`
+  - `tragedy-of-the-commons: sha256.certificate 13d1e94c220b -> 9c8a850f4810`
+  - `tragedy-of-the-commons: sha256.layout 200f2861f38f -> d90609cf9061`
+
+### 17.7 交付面
+
+- **重渲**：`demos/classic-cld-2d.html` + `demos/classic-certificate.json` + `demos/classic-loops-audit.json`（源 `examples/classic-cld-growth-and-burden.cld --name classic-cld`）、`demos/debt-spiral-2d.html`（corpus classic 源，5 条成员弧变直线）、`demos/debt-spiral-2d-en.html`——三页全部与现行引擎重渲逐字节一致。
+- **重拍**：`docs/gallery/` 四张 PNG（classic-cld-2d / debt-spiral-2d / debt-spiral-2d-en / certificate）同源重拍，`docs/gallery/manifest.json` 成对哈希重钉。
+- **发布面门**：`scripts/check_publishing_face.py` **7/7 OK**（3 demo pin + 4 gallery pin）；负控（翻转 `classic-cld-2d.png` 一个字节）红 1 项 FAIL，还原后复绿。
+- **金标准**：见 17.6。
+
+### 17.8 口径统一判据与剩余项
+
+- **判据（程序核过）**：中英双份 `edge-placement-rules-v1*.md` 里「回路成员 / loop member」每一处，要么落在 §21.4 表作为**直线**行（行 3.0 / §20 二维表 / §3 规则 3 表），要么带作废标注指向 §21.4（§20 动机段作废横幅、英文版规则 3 段历史标注）——不存在一处「回路成员 ⇒ 弧」而没有作废标记的表述。「回路和弦 / loop chord」每一处仍指向**弧**（行 3.1 / 二维表 / §3 鼓出方向段 / 英文版行 3.0 段），未被本卡顺手改成直线。
+- **J2 溢出机制**：轴上互指对「黄金点间距不足 → 溢出到相邻边（Y5）」**未实现**（现状回滚保留原状），登记为 G8 剩余项，由主 session 另拆小卡；本卡未为实现改表。
+- **A4 待 owner 补理由**：v4 判决表行 3「轴上允许折线却禁弧」缺读者可验证的几何理由——本卡不自行降级为报告项，留 owner 补。
+- **A2 真空格未触发**：行 1 列②「直连可行 + 透镜弧 sag<6px」的空格在本卡语料上未成为交付路径（互指对透镜按既有契约闭合），未需 owner 拍板。
+- **byte-pinned 消费方**：8777 STDRAW_PIN 类整文件 pin 的消费方会在 19 图的 `layout.json` / `certificate.json` / `demo-2d.html` 及 5 图 `loops_audit.json` 上看到差异（线型 + 记账块 + 证书报告项改名）；`graph.json` / `graph.cld` / `geometry_report.json` 字节不变的图占多数但含 `loop_arcs` 键的图 `layout.json` 会变——消费方升级时按本条逐类核对，不做静默假设。

@@ -321,11 +321,16 @@ removal):
   `fallbacks[]` too, under the separate `mutual_pair_non_arc` count --
   bookkeeping only: they are not scored against `preferred` (the pair's
   geometry belongs to the lens / rule-8 contract) and never touch
-  `reports.loop_edges_arced` or `grade`. `reports.loop_edges_arced` is
-  true only when every member line is a loop-side arc; a placement mode's
-  constructed template geometry never counts as an arc, so `false` is not
-  a quality failure and never touches `grade`. Caliber original:
-  `docs/edge-placement-rules-v1.md` section 20.
-- Byte-neutrality (loop arcs): a figure without declared loops, a figure
+  `reports.loop_lines_straight` or `grade`. Since the loop-member straight
+  default (owner ruling 2026-11-30, sections 21.4 / 21.8 of
+  `docs/edge-placement-rules-v1.md` — the former section-20 arc default is
+  repealed), `straight_delivered` counts the conforming straight chords,
+  `arced` counts FORCED arcs (drawn only where the straight chord failed
+  the hard gates, each with measured straight-chord defects in
+  `fallbacks[]`), and `reports.loop_lines_straight` is true only when no
+  forced arc remains; a placement mode's constructed template geometry is
+  labelled separately (`templated`), so it is not a quality failure and
+  never touches `grade`.
+- Byte-neutrality (loop lines): a figure without declared loops, a figure
   whose loops are all mutual pairs, and the `--from-layout` manual path
-  carry no `loop_arcs` key and no `loop_edges_arced` report.
+  carry no `loop_arcs` key and no `loop_lines_straight` report.
