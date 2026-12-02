@@ -1411,3 +1411,53 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 - `template_style` / `user_style` 本语料恒 None（模板 wrapper 丢弃线型几何，#13.4 注 1；夹具无用户线型）；`group_key` / `mirror_key` / `reference_chord` 未构造（`decide()` 不消费，属 `apply_consistency` 输入）。
 - n30 / n50 不跑（硬限）；金标准基线未碰。
 
+## 19. 登记 #19：§21.4 行 3.0 英文伴本补行（双语不同步）+ F2 成员弧终态直线复检（路由出口相位，2026-12-02）
+
+### 19.1 来源、性质与变更本体
+
+- **来源**：#18 验收时两处收口——①英文判决表 `docs/edge-placement-rules-v1.en.md` §21.4 缺行 3.0（中文正本有、英文伴本无；正文 prose 引用「row 3.0」在表内查不到，英文读者按表查会落到 F）；②#18.4 F2 两条成员弧（`fixes-that-fail` 的 `fix->relief` / `fix->consequence`）在终态弦 gate-clean（press 0 / 净距 43.7 / 出框角 29.2° / 交叉 0）时仍交付弧——弧是管道中段/放置模板选出的，路由定稿后没有再跑直线复检，与 owner 2026-11-30 裁定「回路成员不再默认画弧」冲突。
+- **变更本体**：
+  1. 英文伴本 §21.4 表补行 **3.0**（措辞逐条对应中文：回路成员 = 直线默认，硬门兜底外弧→折线→改布局→Y8）；同批补齐同一缺陷类的另外两处双语不同步：缺行 **3.2**（回路内弧向一致，中文镜像、不加条件）与首行标号 `P0`→`0.1`（对齐中文行号）。补行后中英两表行号序列逐行相等（17 = 17：0.1, 1.1–1.6, I1–I3, 3.0, 3.1, 3.2, 3.3, 3.4, F, T）。§1.1 / §3.1 两行一字未动（等 owner 裁定）。
+  2. `stdraw/routing.py` `straighten_degenerate_arcs` 新增 `loop_members` 参数：行 3.0 成员（声明回路相邻边；非互指对、非轴上）在**路由出口相位**对终态弦再跑一次 branch-1 硬门复检（复用同一 `gates.edge_gate_check(STRAIGHTEN)` 判据，零新几何、零门放宽）；净则转直线，记账 `straightened_from="loop-member-recheck"` + `straightened_sag`；弦不净则交付弧原样保留（无 raise、无 blocked 条目——`loop_arc_audit` 本就对被迫弧实测直线缺陷）。构造放置引擎的模板弧**在位**（与既有退化弧分支同口径）。`loop_arc_audit` 对 recheck 转直的条目按原因记「loop-member terminal recheck (sag=…px; the terminal chord is gate-clean…)」，不再误标 degenerate-arc 口径。`stdraw/layout_auto.py` 出口相位以 `router.arc_pref`（互指对天然排除）+ `axis_column`（轴上边归 §1.3）圈定复检范围。
+- **未动**：`stdraw/edgestyle.py`（规格层，产品路径仍 0 调用方）、§1.1 透镜与 §3.1 和弦两行规格、评分层候选序、全部硬门阈值、版本号、`AGENTS.md`。
+
+### 19.2 全库 A/B（44 图两腿，程序现读）
+
+- **口径**：#17 同款——基线腿 = 改前主干，改后腿 = 本分支；逐图 `python -m stdraw layout <cld> --outdir <腿>`（同机同解释器，4 worker 并行、单图 240s 超时）；比对逐边 `route.kind` / anchors / `straightened_from`、节点坐标、viewBox、grade、`gates_passed`、crossings、visual_crossings、box_press_1px、`line_kind_counts`、`loop_arcs` 记账块。语料 = `benchmarks/corpus/classic` 20 + `examples` 4 + `tests/golden` 8 + `benchmarks/corpus/longtail` 12 = 44 图。
+- **汇总**：变化 **2 图 / 3 条边**（下表）；**反向变化（line→arc）0 条**；其余 42 图逐字节同字段（节点 / viewBox / grade / 门集合 / 交叉 / 压框全零变化）；rc 问题 0（两腿各 44/44 ok）。
+
+### 19.3 逐图逐边变化（2 图 / 3 边，全部 `arc → line`）
+
+| 图 | 边 | 前 → 后 | 出框角 / 记账 | 图级字段 |
+|---|---|---|---|---|
+| `benchmarks/corpus/classic/fixes-that-fail.cld` | `fix->relief` | `arc`（鼓包 7.78px / 14.9%）→ `line` | 终态弦 gate-clean（press 0 / 净距 43.7 / 角 29.2° / 交叉 0），`straightened_from=loop-member-recheck` | `line_kind_counts` line 3 / arc 2 → line 5；grade best / 13/13 不变 |
+| `benchmarks/corpus/classic/fixes-that-fail.cld` | `fix->consequence` | `arc`（镜像边）→ `line` | 同上 | 同上 |
+| `benchmarks/corpus/classic/learning-flywheel.cld` | `skill->challenge` | `arc`（鼓包 6.77px）→ `line` | 终态弦 gate-clean，同口径记账 | `line_kind_counts` line 4 / arc 1 → line 5；grade best / 13/13 不变 |
+
+- `learning-flywheel` 的 `skill->challenge` 是 A/B 发现的**同类第三条**（不在 #18 语料内，#18 未测该图）：同一缺陷族（终态弦净而保留弧），由同一出口复检一并修复，逐字段可追溯如上。
+- 改后腿 `loop_arcs` 记账：`fixes-that-fail` `straight_delivered 5 / templated 0 / arced 0`（改前 3/2/0）；`learning-flywheel` `straight_delivered 5 / templated 0 / arced 0`（改前 4/0/1）。fallbacks 信息条目按原因记 `loop-member terminal recheck (sag=7.78px/6.77px; the terminal chord is gate-clean, so the straight chord is delivered)`，退化弧条目口径不变。
+
+### 19.4 conformance 复测（#18 量器原样复跑）
+
+| 项 | #18（改前） | 本登记（改后） |
+|---|---|---|
+| 一致 | 87/93 = 93.55% | **89/93 = 95.70%** |
+| F2 成员弧残留 | 2 条 | **0 条**（本卡修复） |
+| 余下背离 | 6 条 | 4 条：F1 回路和弦 1（golden tragedy `total->gain`，§3.1 等 owner 裁）+ F3 互指对直线化 3（§1.1 等 owner 裁 / F3a 出本卡范围） |
+
+`workbuddy__fixes-that-fail` 单图：3/5（60%）→ **5/5（100%）**。
+
+### 19.5 金标准 / 交付面 / 门
+
+- **金标准**：`tests/golden` 8 图在两腿 A/B 中逐字段零变化（不在 19.3 变化清单内），基线无需重录；`tests/golden_gate.py` 只读跑 8/8 ALL GREEN（结果见本卡验收报告）。
+- **交付面**：demo 源图（`classic-cld-growth-and-burden` 两份拷贝、`debt-spiral`）不在变化清单内，demos / gallery 字节不变，发布面 pin 无需重钉。
+- **门**：internal-leaks clean（1587 文件）、language policy OK、docs-consistency OK、publishing-face 7/7（负控见验收报告）。
+- **既有措辞遗留（未修，非本卡引入）**：`metrics.loop_lines_note` 把 `loop_arcs.fallbacks` 里已转直的信息条目数进「other non-straight delivery(ies）」（#17 引入的计数文案），读数偏大；只影响报告文案、不影响任何门与交付字节，留 owner 另裁。
+
+### 19.6 边界与不解决项
+
+- §1.1（F3b 窄缝互指对）与 §3.1（F1 和弦弧/直线）两处规格**一字未动**，仍等 owner 裁定；余下 4 条 conformance 背离全部落在这两族，本卡不追。
+- F3a（跨边界互指对补透镜候选）不做：`mutual_straight_reroute` 通道既有，扩候选池影响面未评估。
+- 复检只对 `arc` 形态的成员边生效；折线 / vg / lane 兜底形态不在行 3.0 的「直线默认」语义内，不动。
+- n30 / n50 不跑（硬限）。
+

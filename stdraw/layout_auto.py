@@ -2376,8 +2376,32 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
             if (manual_wps.get((_ea, _eb)) or manual_styles.get((_ea, _eb))
                     or manual_anchors.get((_ea, _eb))):
                 _user_frozen.add(_i)
+        _loop_members = set()
+        _ap = getattr(router, "arc_pref", None) or {}
+        if _ap:
+            # row 3.0 terminal recheck scope (owner ruling 2026-11-30,
+            # rules-v1 sections 21.4 / 21.8; registry #18.5): declared-loop
+            # adjacent members only -- not mutual pairs (arc_pref already
+            # excludes them; the lens contract is untouched), not axis edges
+            # (row 1.3 / apply_axis_straight own those).  Constructed
+            # mode-template arcs ARE in scope, exactly as in this pass's
+            # degenerate branch: a symmetric template arc whose terminal
+            # chord is gate-clean has no reader-visible reason to stay an
+            # arc (measured: workbuddy fixes-that-fail fix->relief /
+            # fix->consequence, registry #18.4 F2).  Same instruments, no
+            # second geometry: the pass reuses the straighten branch-1 gate
+            # check on the FINAL routes.
+            _ax = router.axis_column(engine)
+            for _i, (ea, eb) in enumerate(edges):
+                if _i not in _ap:
+                    continue
+                if (_ax is not None and abs(router.N[ea][0] - _ax) <= 0.5
+                        and abs(router.N[eb][0] - _ax) <= 0.5):
+                    continue
+                _loop_members.add(_i)
         _straight_rec = router.straighten_degenerate_arcs(routes,
-                                                          frozen=_user_frozen)
+                                                          frozen=_user_frozen,
+                                                          loop_members=_loop_members)
         _timing.mark("repair:straighten_degenerate_arcs")
         if (_straight_rec["straightened"] or _straight_rec["raised"]
                 or _straight_rec["blocked"]):
