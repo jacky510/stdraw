@@ -31,12 +31,16 @@ Caliber (deliberately aligned with the acceptance probe
     bulge measured by ``gates.arc_bulge`` (the same caliper as the
     certificate).
   * Consistency (what counts as a match): the delivered route is mapped to
-    the table's style vocabulary -- line -> "line"; arc of an off-axis
-    mutual pair -> "lens"; rail / lens_form "offset-pair" -> "rail"; any
-    polyline kind (vg / poly / lane / detour) -> "poly"; every other arc ->
-    "arc".  A match means the canonical delivered style EQUALS
-    ``Decision.style``.  lens vs arc is NOT a match (different §21 rows);
-    rail vs line is NOT a match (different §21 rows).
+    the table's style vocabulary.  Owner caliber 2026-12-02: an off-axis
+    mutual pair is a lens ONLY while its delivered arc reaches the readable
+    floor (sag >= MIN_ABS_SAG = 6px, the engine's MIN_READ_SAG); a flatter
+    delivered arc or a delivered straight line on such a pair is the
+    qualified lens-offset-pair form -> "rail" (not a degradation, no Y8).
+    Non-mutual: line -> "line"; any polyline kind (vg / poly / lane /
+    detour) -> "poly"; every other arc -> "arc".  A match means the
+    canonical delivered style EQUALS ``Decision.style``.  lens vs arc is
+    NOT a match (different §21 rows); rail vs line is NOT a match
+    (different §21 rows).
   * template_style / user_style: None for this corpus (no template ships
     line geometry -- registry #13.4 note 1; no user styles in .cld fixtures).
   * group_key / mirror_key / reference_chord: not populated -- they are
@@ -219,6 +223,28 @@ def analyze(tag, relpath, data, outdir):
     pairset = set(pairs)
     hub, dmax = dense_facts(pairs, nodes)
 
+    # -- mutual-pair deliverable-lens statuses (the delivery's own pass) ----
+    # The engine's mutual_lens_construct is the ONLY instrument that knows
+    # whether a readable lens is deliverable for a pair: it reports one row
+    # per pair (lens / slim / built / frozen / designated / tilt / claimed /
+    # blocked).  "built" rows carry the constructed arcs in the returned
+    # routes; every other non-closed status means delivery would keep the
+    # straight form (the qualified lens-offset-pair fallback).
+    import copy as _copy
+    mut_status = {}
+    built_routes = None
+    if any(p[0] < p[1] and (p[1], p[0]) in pairset for p in pairset):
+        try:
+            r2 = {i: _copy.deepcopy(r) for i, r in routes.items()}
+            r2, mrep = router.mutual_lens_construct(r2)
+            for row in (mrep.get("pairs") or []):
+                _p = row.get("pair") or []
+                if len(_p) == 2:
+                    mut_status[tuple(sorted(_p))] = row.get("status")
+            built_routes = r2
+        except Exception as exc:      # honest: instrument failed
+            print("[mutual-instrument] %s: %s" % (tag, exc))
+
     def baseline(i):
         return G.GateBaseline(
             stats={i: router._edge_stats(i, routes)},
@@ -266,31 +292,45 @@ def analyze(tag, relpath, data, outdir):
                          "points": [list(pa_r), list(pb_r)]}
         straight_ok = cand_ok(i, straight_cand, base) if chord > 0 else False
 
-        # arc candidates: engine curvature ladder on the DELIVERED endpoints,
-        # PLUS the delivered arc itself when kind == "arc" (the engine's own
-        # produced geometry -- preset/golden-point arcs sit ABOVE the plain
-        # ARC_KS ladder, measured bulge 49%-131% vs ladder max ~37%, so the
-        # ladder alone would mis-report arc feasibility on those edges)
+        # arc candidates.  Owner caliber 2026-12-02: for an off-axis mutual
+        # pair the ONLY deliverable arc is the engine's own mutual-lens
+        # geometry -- the delivered arc, or the arc mutual_lens_construct
+        # builds when it rebuilds the pair.  The ideal ARC_KS ladder is NOT
+        # deliverable for mutual pairs (measured phantom: probe classic-cld
+        # quickfix->crowding ladder candidate sag 14.34px vs 3.00-3.01px
+        # deliverable, a 4.7x over-report), so probing it here would judge
+        # lens where delivery can never build one.  The readability floor
+        # is the single shared threshold: MIN_ABS_SAG (6px) == the engine's
+        # MIN_READ_SAG; the delivered-style classification below uses the
+        # same threshold on the same caliper (gates.arc_bulge).
         dist = chord
-        ks = tuple(dict.fromkeys((R.adaptive_arc_k(dist),) + R.ARC_KS))
-        ux, uy = (-(pb_r[1] - pa_r[1]) / dist, (pb_r[0] - pa_r[0]) / dist) \
-            if dist > 1e-9 else (1.0, 0.0)
-        mx, my = (pa_r[0] + pb_r[0]) / 2.0, (pa_r[1] + pb_r[1]) / 2.0
-        sides = (1,) if mutual else (1, -1)
         arc_ok = False
         arc_probe = None
         arc_ok_source = ""
         probe_list = []
-        if kind == "arc" and r.get("ctrl") is not None:
-            probe_list.append(("delivered", dict(r)))
-        for k in ks:
-            for s in sides:
-                ctrl = [mx + ux * k * dist * s, my + uy * k * dist * s]
-                apts = [[float(p[0]), float(p[1])]
-                        for p in R.quad_points(pa_r, ctrl, pb_r, CHORD_NSEG)]
-                probe_list.append((("ladder", k, s),
-                                   {"kind": "arc", "points": apts,
-                                    "ctrl": list(ctrl)}))
+        if mutual and not on_axis:
+            st = mut_status.get(tuple(sorted(pr)))
+            if kind == "arc" and r.get("ctrl") is not None:
+                probe_list.append(("delivered", dict(r)))
+            elif st == "built" and built_routes is not None:
+                r2 = built_routes.get(i)
+                if r2 is not None and r2.get("ctrl") is not None:
+                    probe_list.append(("constructed", dict(r2)))
+        else:
+            if kind == "arc" and r.get("ctrl") is not None:
+                probe_list.append(("delivered", dict(r)))
+            ks = tuple(dict.fromkeys((R.adaptive_arc_k(dist),) + R.ARC_KS))
+            ux, uy = (-(pb_r[1] - pa_r[1]) / dist, (pb_r[0] - pa_r[0]) / dist) \
+                if dist > 1e-9 else (1.0, 0.0)
+            mx, my = (pa_r[0] + pb_r[0]) / 2.0, (pa_r[1] + pb_r[1]) / 2.0
+            for k in ks:
+                for s in (1, -1):
+                    ctrl = [mx + ux * k * dist * s, my + uy * k * dist * s]
+                    apts = [[float(p[0]), float(p[1])]
+                            for p in R.quad_points(pa_r, ctrl, pb_r, CHORD_NSEG)]
+                    probe_list.append((("ladder", k, s),
+                                       {"kind": "arc", "points": apts,
+                                        "ctrl": list(ctrl)}))
         for pkey, rcand in probe_list:
                 ok = cand_ok(i, rcand, base)
                 if not ok:
@@ -301,15 +341,20 @@ def analyze(tag, relpath, data, outdir):
                 sag = (ratio or 0.0) * chord
                 alen = sum(math.dist(apts[j], apts[j + 1])
                            for j in range(len(apts) - 1))
-                band = (es.sag_ok(sag, chord, forced=not straight_ok)
-                        and es.length_ok(alen, chord, style="arc",
-                                         forced=not straight_ok))
+                if mutual and not on_axis:
+                    band = (sag >= es.MIN_ABS_SAG
+                            and es.length_ok(alen, chord, style="arc",
+                                             forced=not straight_ok))
+                else:
+                    band = (es.sag_ok(sag, chord, forced=not straight_ok)
+                            and es.length_ok(alen, chord, style="arc",
+                                             forced=not straight_ok))
                 arc_probe = {"probe": pkey if not isinstance(pkey, tuple)
                              else list(pkey), "sag_px": round(sag, 2),
                              "band": band}
                 if band:
                     arc_ok = True
-                    arc_ok_source = ("delivered" if pkey == "delivered"
+                    arc_ok_source = (pkey if isinstance(pkey, str)
                                      else "ladder")
                     break
 
@@ -342,6 +387,12 @@ def analyze(tag, relpath, data, outdir):
             ok_l = cand_ok(i, {"kind": "line", "points": [list(p) for p in left]}, base)
             ok_r = cand_ok(i, {"kind": "line", "points": [list(p) for p in right]}, base)
             rail_ok = ok_l and ok_r
+        elif mutual and straight_ok:
+            # off-axis qualified fallback (§1.1, owner ruling 2026-12-02):
+            # parallel straight lines exist whenever the straight chord
+            # clears the gates; the pair separation is the delivery's own
+            # accounting (PAIR_SEP_MIN / LENS_PAIR_MIN_SEP).
+            rail_ok = True
 
         facts = es.EdgeFacts(
             a=pr[0], b=pr[1],
@@ -354,13 +405,31 @@ def analyze(tag, relpath, data, outdir):
             poly_ok=poly_ok, rail_ok=rail_ok)
         dec = es.decide(facts)
 
+        # -- delivered bulge (same caliper as the probe above) ---------------
+        dbulge = None
+        if kind == "arc" and r.get("ctrl") is not None:
+            dratio, _dside = G.arc_bulge(r["points"], r["ctrl"])
+            dbulge = {"ratio": round(dratio, 4) if dratio is not None else None,
+                      "px": round((dratio or 0.0) * chord, 2)}
+
         # -- delivered canonical style --------------------------------------
+        # Owner caliber 2026-12-02: an off-axis mutual pair is "lens" only
+        # while its delivered arc reaches MIN_ABS_SAG (6px); a flatter arc
+        # or a straight line on such a pair is the qualified
+        # lens-offset-pair form -> "rail" (same threshold, same caliper as
+        # the decision above -- classification can never say lens where the
+        # decision says rail).
         if r.get("rail") or r.get("lens_form") == "offset-pair":
             dstyle = "rail"
         elif kind == "line":
-            dstyle = "line"
+            dstyle = "rail" if (mutual and not on_axis) else "line"
         elif kind == "arc":
-            dstyle = "lens" if (mutual and not on_axis) else "arc"
+            if mutual and not on_axis:
+                dsag = (dbulge or {}).get("px")
+                dstyle = ("lens" if dsag is not None
+                          and dsag >= es.MIN_ABS_SAG else "rail")
+            else:
+                dstyle = "arc"
         else:
             dstyle = "poly"
 
@@ -369,11 +438,6 @@ def analyze(tag, relpath, data, outdir):
         y8_only = bool(yields) and set(yields) <= {es.Y_FALLBACK}
         # -- delivered self-check (delivery-side facts for the registry) ---
         dst = router._edge_stats(i, routes)
-        dbulge = None
-        if kind == "arc" and r.get("ctrl") is not None:
-            dratio, _dside = G.arc_bulge(r["points"], r["ctrl"])
-            dbulge = {"ratio": round(dratio, 4) if dratio is not None else None,
-                      "px": round((dratio or 0.0) * chord, 2)}
         rows.append({
             "graph": tag, "edge": "%s->%s" % pr, "engine": engine,
             "delivered_kind": kind, "delivered_style": dstyle,
@@ -387,6 +451,8 @@ def analyze(tag, relpath, data, outdir):
                       "chord": round(chord, 1)},
             "detail": {"arc_probe": arc_probe,
                        "arc_ok_source": arc_ok_source,
+                       "mutual_lens_status": (mut_status.get(tuple(sorted(pr)))
+                                              if mutual else None),
                        "delivered_bulge": dbulge,
                        "delivered_stats": {
                            "press": dst[0], "min_clear": dst[1],
@@ -479,18 +545,31 @@ def main():
         "caliber": {
             "match": "delivered canonical style == Decision.style; "
                      "lens/arc and rail/line are DIFFERENT styles (no match)",
-            "delivered_mapping": "line->line; arc & off-axis mutual->lens; "
-                                 "rail/lens_form offset-pair->rail; "
-                                 "vg/poly/lane/detour->poly; other arc->arc",
+            "delivered_mapping": "line -> line, EXCEPT an off-axis mutual "
+                                 "pair member delivered straight -> rail "
+                                 "(qualified lens-offset-pair); arc -> arc, "
+                                 "EXCEPT off-axis mutual: lens only when its "
+                                 "sag >= MIN_ABS_SAG (6px), else rail; "
+                                 "rail/lens_form offset-pair -> rail; "
+                                 "vg/poly/lane/detour -> poly",
             "axis": "engine in routing.AXIS_ENGINES + most-populated x "
                     "column + both endpoints within 0.5px (probe_table2)",
             "feasibility": "gates.edge_gate_check(STRAIGHTEN) vs delivered "
-                           "GateBaseline; arc candidates = adaptive_arc_k+"
+                           "GateBaseline; off-axis mutual arcs measured on "
+                           "the DELIVERABLE geometry only (the delivered "
+                           "arc, or the arc Router.mutual_lens_construct "
+                           "builds; the ideal ARC_KS ladder is NOT "
+                           "deliverable for mutual pairs -- measured "
+                           "phantom quickfix->crowding ladder 14.34px vs "
+                           "3.00-3.01px deliverable), readability floor "
+                           "MIN_ABS_SAG=6px (== routing.MIN_READ_SAG), "
+                           "same threshold as the classification; "
+                           "non-mutual arc candidates = adaptive_arc_k+"
                            "ARC_KS ladder on delivered endpoints UNION the "
-                           "delivered arc itself (engine-produced geometry; "
-                           "preset/golden-point arcs sit above the ladder); "
-                           "poly = Router._candidates non-line/arc pool; "
-                           "rail = edgestyle.rail_paths both offsets; "
+                           "delivered arc itself with the sag_ok/length_ok "
+                           "band; poly = Router._candidates non-line/arc "
+                           "pool; rail = edgestyle.rail_paths both offsets "
+                           "(axis) or straight_ok (off-axis fallback); "
                            "band = edgestyle.sag_ok/length_ok with "
                            "gates.arc_bulge",
             "y8": "mismatch counts Y8-only iff yielded == [honest-fallback]; "

@@ -1125,11 +1125,13 @@ def main():
         #      under --report-only) and on any fontful dev machine.
         #   2. scripts/conformance_baseline.py -- measured with the gate
         #      floor engaged: every corpus graph must render and the
-        #      matched-edge count must stay >= 89.  89 = the measured
-        #      baseline of the current engine (registry #18/#19 caliber,
-        #      89/93; the remaining 4 divergences sit in the two
-        #      owner-pending spec families §1.1/§3.1).  A regression
-        #      (any new mismatch or a render failure) turns the job red.
+        #      matched-edge count must stay >= 93.  93 = the measured
+        #      baseline after the owner rulings of 2026-12-02 (registry
+        #      #20 caliber: loop chords deliver the straight chord;
+        #      off-axis mutual pairs are lens only above the 6px readable
+        #      floor, else the qualified lens-offset-pair rail).  A
+        #      regression (any new mismatch or a render failure) turns
+        #      the job red.
         if _on("N"):
             r_sh = subprocess.run(
                 [sys.executable,
@@ -1146,15 +1148,15 @@ def main():
                 [sys.executable,
                  os.path.join(root, "scripts", "conformance_baseline.py"),
                  "--outdir", os.path.join(tmp, "N-conformance"),
-                 "--min-match", "89"],
+                 "--min-match", "93"],
                 cwd=root, capture_output=True, text=True, encoding="utf-8",
                 errors="replace")
             print(r_cf.stdout.rstrip())
             if r_cf.returncode != 0:
-                failures.append("conformance gate FAILED (--min-match 89, "
+                failures.append("conformance gate FAILED (--min-match 93, "
                                 f"exit {r_cf.returncode})\n"
                                 + (r_cf.stderr[-800:] or r_cf.stdout[-2000:]))
-        mark("N: font-independence shutter + conformance floor (89/93)")
+        mark("N: font-independence shutter + conformance floor (93/93)")
         mark("END")
         total = sum(d for _, d in _PHASES)
         print("\nPhase timing (local machine baseline / compare with GH runner):")

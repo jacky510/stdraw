@@ -110,7 +110,11 @@ def _ok(style: str, facts: EdgeFacts) -> bool:
     if style == POLY:
         return facts.poly_ok
     if style == RAIL:
-        return bool(facts.mutual and facts.axis and facts.rail_ok)
+        # rail = the axis form of a mutual pair (§1.2) OR the qualified
+        # off-axis fallback (§1.1, owner ruling 2026-12-02) when no
+        # readable lens is deliverable; the caller encodes which branch
+        # produced the facts.
+        return bool(facts.mutual and facts.rail_ok)
     if style == LENS:
         return bool(facts.mutual and not facts.axis and facts.arc_ok)
     return True
@@ -130,9 +134,22 @@ def decide(facts: EdgeFacts) -> Decision:
             return Decision(facts.user_style, note="user")
         return Decision(_fallback(facts), [Y_FALLBACK], note="user-style-infeasible")
 
-    # §1.1 mutual pair off the axis -> lens
-    if facts.mutual and not facts.axis and facts.arc_ok:
-        return Decision(LENS, note="mutual-pair lens")
+    # §1.1 mutual pair off the axis -> lens while a DELIVERABLE arc reaches
+    # the readable floor (arc_ok must be measured with the delivery's own
+    # instruments, never with the ideal candidate ladder).  When no readable
+    # lens is deliverable the parallel straight pair (lens-offset-pair) is a
+    # QUALIFIED form (owner ruling 2026-12-02), not a degradation: rail, no
+    # Y8.  This is a fallback only -- when the lens is feasible it is still
+    # judged lens.  Do NOT "simplify" this into defaulting mutual pairs to
+    # straight lines; the conformance caliper classifies delivered arcs by
+    # the same MIN_ABS_SAG threshold so the two sides cannot drift apart.
+    if facts.mutual and not facts.axis:
+        if facts.arc_ok:
+            return Decision(LENS, note="mutual-pair lens")
+        if facts.rail_ok:
+            return Decision(RAIL, [LENS_OFFSET_PAIR],
+                            note="mutual rail (no deliverable readable lens)")
+        # no lens, no rail: fall through to the forced-bend ladder below
 
     # §1.2 axis mutual pair -> rail; never an arc on the axis
     if facts.mutual and facts.axis:
@@ -174,9 +191,14 @@ def decide(facts: EdgeFacts) -> Decision:
             return Decision(POLY, note="forced detour")
         return Decision(_fallback(facts), [Y_FALLBACK], note="no feasible shape")
 
-    # §3.1 loop chord: voluntary arc, yields to everything above
-    if facts.loop_chord and facts.arc_ok:
-        return Decision(ARC, note="loop chord")
+    # §3.1 loop chord: STRAIGHT first (owner ruling 2026-12-02, same
+    # direction as row 3.0; the 2026-11-25 "voluntary arc" default for
+    # chords is repealed, together with the "sag/chord >= 10%" band that
+    # only existed to size that default arc).  When the straight chord
+    # fails the hard gates the §1.4 forced-bend ladder above already
+    # yields arc -> poly -> honest fallback, so no arc branch lives here.
+    if facts.loop_chord and facts.straight_ok:
+        return Decision(LINE, note="loop chord straight")
 
     # §F default
     return Decision(LINE, note="default")

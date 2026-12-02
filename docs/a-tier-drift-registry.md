@@ -1461,3 +1461,45 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 - 复检只对 `arc` 形态的成员边生效；折线 / vg / lane 兜底形态不在行 3.0 的「直线默认」语义内，不动。
 - n30 / n50 不跑（硬限）。
 
+## 20. 登记 #20：§21.4 两处 owner 裁定落表——回路和弦改直线 + 互指对平行直线为合格形态（conformance 89/93 → 93/93，交付零变化，2026-12-02 裁定 / 本卡落地）
+
+### 20.1 裁定原文与实测依据
+
+- **owner 2026-12-02 当面裁定（附例图）**：「第一套选直线。第二套平行直线是合格的。」对应 §21.4 行 3.1（回路和弦）与行 1.1（互指对）两处。与 #17（回路成员直线默认）同方向：**弧只在有读者能看见的理由时才用，不够就直**。
+- **裁定一（和弦 → 直线）实测**：`golden tragedy-of-the-commons` 的 `total->gain`（弦长 210px）同布局仅改该边线型渲染对比——直线 sag 0；弧 sag **18.20px** = 弦长的 **8.7%**。两条都过硬门，owner 仍选直线。**8.7% < 10%**：即使按旧规则画弧也过不了旧的 10% 带宽——「`sag/chord ≥ 10%` 带宽从来不是真门」的又一直接证据；带宽本体处置（G1）另卡，本登记只在行 3.1 内随弧一并作废该支，§3.3 行不动。
+- **裁定二（互指对平行直线合格）实测**：窄缝组（workbuddy shifting-the-burden，两框朝向面间距 8.41px）强行画弧每条只能鼓 **2.97 / 3.01px**，低于引擎可读下限 `MIN_READ_SAG` = 6px——几何上给不出合规透镜；`probe classic-cld-growth-and-burden` 的 `quickfix->crowding`（间距 15.54px，经 `mutual_straight_reroute` 从 298px 交叉折线救回直线）强行画弧实测也只有 **3.00 / 3.01px**。
+- **候选虚高实例（`arc_ok` 量器必须改的证据）**：conformance 旧量器对 `quickfix->crowding` 报弧候选 sag **14.34px「可行」**（`ARC_KS` 阶梯理想值），交付可达仅 3.00–3.01px，**虚高 4.7 倍**。互指对的弧可行性自此只允许用交付可达几何测（交付弧本身 ∪ `Router.mutual_lens_construct` 构造产物），禁用理想阶梯。
+- **名义透镜存量**：全库 14 图 25 条交付弧中 **10 条 sag < 6px**（引擎自己的可读下限），全部落 `straighten_degenerate_arcs` docstring 明写「Mutual pairs are exempt」的豁免面——「弧只在有理由时用」在互指对上从未执行。10 条清单：golden growth-and-underinvestment `efforts->performance`/反向（0.50px）；probe classic-cld `crowding->fundamental`/反向（0.55 / 0.57px）；golden tragedy-of-the-commons `gain->usage`/反向（3.00px）；golden shifting-the-burden `problem->symptomatic`/反向（3.00px）、`problem->fundamental`/反向（3.01px）。
+
+### 20.2 变更本体（改「表 + 判决 + 归类 + 门地板」，不改交付）
+
+1. **`stdraw/edgestyle.py` `decide()`**（规格层，交付 0 调用方，故零漂移）：
+   - 行 3.1：`loop_chord and straight_ok → LINE`（note `loop chord straight`）；直线过不了硬门时由行 1.4 被迫梯（弧→折线→兜底）接管，弧分支不再常驻 3.1。
+   - 行 1.1：`arc_ok → LENS` 不变（**透镜可行仍判透镜**，防止把可行透镜误降直线）；`arc_ok=False and rail_ok → RAIL`，记 `lens-offset-pair`，无 `honest-fallback`（合格形态、非降级、不记 Y8）；rail 判据机械化为「无可达 6px 的交付弧」。
+   - `_ok(RAIL)` 前置从「轴上互指对」放宽为「互指对且 rail_ok」（承载 1.1 兜底；1.2 语义不变）。
+2. **`scripts/conformance_baseline.py` 判定 + 归类同阈值**：互指弧 `arc_ok` 用交付可达几何（交付弧 ∪ mutual_lens_construct 构造）测，阈 `MIN_ABS_SAG` = 6px（= `routing.MIN_READ_SAG`，单一来源）；归类同步——off-axis 互指的交付弧 `sag ≥ 6px` 才算 `lens`，`< 6px` 与交付直线一律归 `rail`（合格形态）。判定与归类同一阈值、同一量器（`gates.arc_bulge`），消除「判定说 rail、归类说 lens」的错配面。
+3. **CI 地板**：`tests/ci_checks.py` 相位 N 的 conformance 判据 `--min-match` 89 → **93**（达到多少钉多少，不留余量），门注释同步改写（89 时代的「4 条残差属 owner 待裁两族」已不存在）。
+4. **文档**：`docs/edge-placement-rules-v1.md` 行 3.1 改直线默认（黄金点锚位随弧退役，改中点；10% 带宽支作废并记 G1）、行 1.1 补兜底句（机械判据，无「视情况而定」）、弧线鼓出方向段与二维默认表的「互指对禁退化」「回路和弦大弧」旧口径清除、`lens-offset-pair` 让位码释义扩为「1.2 + 1.1 兜底」；英文伴本 prose 与行 1.1/3.1 逐条镜像。中英 §21.4 行号序列程序比对 **17 = 17**（0.1, 1.1–1.6, I1–I3, 3.0, 3.1, 3.2, 3.3, 3.4, F, T）。
+5. **测试**：`tests/test_edgestyle_table.py` 行 3.1 改钉直线 + 新增「和弦直线不可行退被迫弧」「互指无可读透镜退合格 rail（无 Y8）」「互指无透镜无 rail 落被迫梯」三例，29/29 绿。
+
+### 20.3 汇总（程序现读，本卡分支树，基线 main `cd33190`）
+
+| 项 | 改前 | 改后 |
+|---|---|---|
+| conformance（14 图 93 边） | **89/93 = 95.70%**（#18/#19 量器） | **93/93 = 100.00%**（新量器，逐图 100%） |
+| 非 Y8 背离边 | 4 条（F1 和弦 1 + F3 互指 3） | **0** |
+| 金标准 baseline | 8/8 identical | **8/8 identical（逐行原文 `baseline identical`，ALL GREEN；未跑 `--update-baseline`）** |
+| demos / gallery / PNG | —— | **零重渲、零字节变化**（本卡不改路由 / 锚位 / `straighten_degenerate_arcs` 作用范围；金标准逐字节 identical 即零几何变化的门证据） |
+| 中英 §21.4 | 17 = 17 | **17 = 17** |
+
+### 20.4 quickfix->crowding 单列（候选虚高实证，非「未达标」）
+
+该边在 #18 被列为 F3 残差、在旧量器下「弧候选 14.34px 合规、交付却走 `mutual_straight_reroute` 直线」。新量器下：交付可达弧实测 **3.00 / 3.01px < 6px** → 归 `rail`，与交付平行直线一致。它是「`arc_ok` 必须用交付可达弧测」的直接实证——候选阶梯的理想值在互指对上系统性虚高（本例 4.7 倍）。表侧已按裁定二覆盖（兜底合格），owner 无需再裁。
+
+### 20.5 边界与不解决项
+
+- `decide()` / `apply_consistency()` 仍是 0 交付调用方（本登记未改变该事实）；把判决层接入出口 = A 路线后续卡，本卡不接线。
+- `sag/chord ≥ 10%` 相对带宽（§3.3）本体未动；「10% 带宽从来不是真门」的处置 = G1 另卡。
+- 10 条 < 6px 的存量「名义透镜」弧的**交付形态**未动（裁定二已把它们归为合格的平行直线形态语义，交付字节零变化；若 owner 未来要求几何上也改成真直线 / 抬高弧，属交付变更须另卡 + 重录授权）。
+- n30 / n50 不跑（硬限）；金标准基线未碰。
+

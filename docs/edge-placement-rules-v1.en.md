@@ -173,8 +173,15 @@ Loop-member lines (non-mutual, non-axis, non-template, non-chord) deliver a
 drawn only where the straight chord fails the hard gates (outward arc 35 ->
 polyline 40 -> inward arc 55 in the candidate scoring), and the certificate
 `loop_arcs` block records every forced arc with the measured straight-chord
-defects. Loop chords (section 21.4 row 3.1) still default to an arc — the
-chord is only readable as a chord when it bends inside the ring. The
+defects. Loop chords (section 21.4 row 3.1) deliver the straight chord too
+(2026-12-02 owner ruling: "the first set takes straight lines"); the arc
+default for chords — and the ">= 10% sag" band that sized it — is repealed;
+an arc appears only where the straight chord fails the hard gates, as a
+forced fallback like row 3.0. Mutual pairs deliver the lens double arc while
+each deliverable arc reaches the readable floor (6px); where no readable
+lens is deliverable the parallel straight pair (`lens-offset-pair`) is a
+QUALIFIED form (2026-12-02 owner ruling: "parallel straight lines are
+acceptable"), not a degradation. The
 row-by-row verdict table lives in the Chinese canonical edition, section
 21.4; this file is a companion summary and the Chinese text prevails.
 
@@ -216,7 +223,7 @@ joins two boxes of the column is not the skeleton.
 | level | condition | anchor | line |
 |---|---|---|---|
 | 0.1 | `--from-layout`, waypoint, `@anchors`, explicit style | user | user |
-| 1.1 | mutual pair, NOT on the axis | facing corners (horizontal) or golden points (vertical) | lens, each arc >= 15% of its chord |
+| 1.1 | mutual pair, NOT on the axis | facing corners (horizontal) or golden points (vertical) | lens, each arc >= 6px sag (closed lens still checked at 15% of chord); QUALIFIED fallback (2026-12-02 owner ruling, not a degradation, no Y8): when the deliverable arcs cannot reach the readable floor or the arc candidates fail the hard gates, parallel straight lines (`lens-offset-pair`, >= 12px apart) are acceptable -- a mechanical predicate, no "depends" clause; a feasible lens is still judged lens |
 | 1.2 | mutual pair ON the axis | symmetric golden pair on one face | rail: two parallel straight lines, >= 6px apart, never an arc |
 | 1.3 | single axis edge | axis-collinear anchors only | straight (a polyline when the chord is blocked) |
 | 1.4 | forced bend: no allocated anchor pair gives a clean chord | cheapest allocated pair | arc, >= 10% sag, length <= 3.5 x chord |
@@ -226,7 +233,7 @@ joins two boxes of the column is not the skeleton.
 | I2 | same box + same exit face + reference chords within 20% | same anchor pattern | same style |
 | I3 | slot budget exceeded | spill to the adjacent face | -- |
 | 3.0 | loop member (adjacent pair inside a declared loop of >= 3 nodes; not a mutual pair, not on the axis, not a template member, not a loop chord -- a chord is captured by 3.1 first) | midpoint | straight (2026-11-30 owner ruling "the straight line is right"; the 2026-11-25 "default arc" is repealed by section 21.8); only when the straight chord fails the hard gates it falls back to an outward arc -> polyline -> change the layout -> Y8, with the certificate recording the forced reason |
-| 3.1 | loop chord | golden points | arc, >= 10% sag, length <= 2.0 x chord |
+| 3.1 | loop chord | midpoint | straight (2026-12-02 owner ruling "the first set takes straight lines"; the old "arc, >= 10% sag" caliber is repealed with the arc -- the 8.7% < 10% measurement shows the 10% band was never a real gate; the band itself is a separate owner item); only when the straight chord fails the hard gates it falls back to an outward arc -> polyline -> change the layout -> Y8, with the certificate recording the forced reason |
 | 3.2 | arcs inside one loop bow the same way | -- | same direction, tie-break only (before T); never overrides I1/I2 |
 | 3.3 | sag band | -- | 10%..60% of the chord for voluntary arcs; forced arcs are exempt from the ceiling only |
 | 3.4 | length budget | -- | arc 2.0 voluntary / 3.5 forced; polyline 2.5 / 4.0 |
@@ -253,7 +260,7 @@ read as "you may pick how this is drawn".
 | `anchor-rejected` | a user or DSL anchor breaks a hard gate |
 | `snap-rejected` | every snap variant breaks a hard gate |
 | `lens-anchor-fallback` | corner anchors unavailable, fell back to goldens |
-| `lens-offset-pair` | axis mutual pair delivered as a rail (a legal shape, not a degrade) |
+| `lens-offset-pair` | mutual pair delivered as parallel straight lines -- the axis rail (1.2) or the off-axis qualified fallback when no readable lens is deliverable (1.1, 2026-12-02 owner ruling; a legal shape, not a degrade) |
 | `axis-yielded` (Y1) | the axis had to bend (always with Y2) |
 | `mirror-broken` (Y2) | no shape both mirror halves can deliver |
 | `group-yielded` (Y3) | a same-box group could not be unified |

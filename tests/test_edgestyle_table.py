@@ -27,7 +27,7 @@ def test_user_style_infeasible_is_recorded_not_silently_swapped():
     assert es.Y_FALLBACK in d.yielded
 
 
-# ── §1.1 lens ──────────────────────────────────────────────────────────────
+# ── §1.1 lens, plus the qualified rail fallback (owner ruling 2026-12-02) ──
 def test_mutual_pair_off_axis_is_a_lens():
     d = es.decide(facts(mutual=True, axis=False))
     assert d.style == es.LENS
@@ -36,6 +36,20 @@ def test_mutual_pair_off_axis_is_a_lens():
 def test_lens_requires_arcs():
     d = es.decide(facts(mutual=True, axis=False, arc_ok=False))
     assert d.style != es.LENS
+
+
+def test_mutual_pair_without_readable_lens_falls_back_to_a_qualified_rail():
+    # lens-offset-pair is a QUALIFIED form: no Y8, not a degradation.
+    d = es.decide(facts(mutual=True, axis=False, arc_ok=False))
+    assert d.style == es.RAIL
+    assert es.LENS_OFFSET_PAIR in d.yielded
+    assert es.Y_FALLBACK not in d.yielded
+
+
+def test_mutual_pair_without_lens_nor_rail_falls_to_the_forced_ladder():
+    d = es.decide(facts(mutual=True, axis=False, arc_ok=False, rail_ok=False,
+                        straight_ok=False))
+    assert d.style != es.LENS and d.style != es.RAIL
 
 
 # ── §1.2 axis mutual pair: rail, never an arc ─────────────────────────────
@@ -111,8 +125,18 @@ def test_forced_bend_falls_to_a_detour_then_to_an_honest_fallback():
 
 
 # ── §3.1 loop chord / §F default ───────────────────────────────────────────
-def test_loop_chord_is_a_voluntary_arc():
-    assert es.decide(facts(loop_chord=True)).style == es.ARC
+def test_loop_chord_is_straight():
+    # owner ruling 2026-12-02: chords deliver the straight chord; the
+    # 2026-11-25 "voluntary arc" default is repealed.
+    d = es.decide(facts(loop_chord=True))
+    assert d.style == es.LINE
+    assert d.note == "loop chord straight"
+
+
+def test_loop_chord_with_blocked_straight_falls_to_the_forced_arc():
+    d = es.decide(facts(loop_chord=True, straight_ok=False))
+    assert d.style == es.ARC
+    assert d.note == "forced bend"
 
 
 def test_default_is_straight():
