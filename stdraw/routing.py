@@ -94,13 +94,16 @@ def loop_arc_sides(centers, edges, loops):
     centers: {id: (cx, cy)}; edges: [(a, b)] directed; loops: declared loops
     (objects with a ``nodes`` sequence).  Returns {edge idx: +1 | -1 | 0} in
     the router quad parameterization of the a->b chord:
-      +1/-1 = bulge AWAY from the centroid of the union of the declared loops
-              the edge belongs to (each loop reads as a closed curved ring);
+      +1/-1 = outward side (bulge away from the centroid of the union of
+              the declared loops the edge belongs to) -- used only when an
+              arc is FORCED (the straight chord failed a hard gate) so the
+              forced arc reads the loop as a ring;
        0    = loop member whose loop centroid lies on its chord line (side
-              free, an arc is still preferred over a straight line).
+              free; a forced arc takes either side).
     Edges that are not loop members, and every mutual pair (a<->b), are
-    absent: non-loop lines stay straight and mutual pairs keep the lens /
-    edge-placement-rules-v1 rule-8 contract unchanged.  Deterministic.
+    absent.  Loop members deliver a straight chord by default (owner
+    ruling 2026-11-30, edge-placement-rules-v1 sections 21.4 / 21.8);
+    mutual pairs keep the lens / rule-8 contract unchanged.  Deterministic.
     """
     if not loops:
         return {}
@@ -198,25 +201,26 @@ def mutual_pair_members(edges, loops):
 
 def loop_arc_audit(nodes, edges, loops, routes, clearance=CLEARANCE, pitch=80,
                    templated=(), straightened=None, raised=None, blocked=None):
-    """Honest record of the loop-direction arc default on the DELIVERED
+    """Honest record of the loop-member straight default on the DELIVERED
     routes (certificate ``loop_arcs`` block; report item, not a gate).
 
-    Every loop-member line that is not a mutual pair is expected to be
-    delivered as an arc bulging away from its loop centroid.  For each line
-    that is not, the preferred-side arc (and, when the delivery is a
-    detour, the straight line) is re-scored against the delivered routes
-    of all OTHER lines and its hard-gate defects are recorded verbatim --
-    the fallback reason is measured, never assumed.  A mutual-pair loop
-    member is outside that scope (its geometry belongs to the lens / rule-8
-    contract, so there is no preferred side to score); when it is delivered
-    as a non-arc it is still listed in ``fallbacks`` and counted in
-    ``mutual_pair_non_arc``, so the record accounts for every non-arc
-    loop-member route that line_kind_counts reports.  ``templated``: edge
-    indices whose geometry a constructed placement engine delivers by its
-    own mode template (the candidate pool is skipped there); they are
-    recorded as template geometry.  Returns None when the scope has no
-    loop-member line (layout.json / certificate bytes then stay
-    unchanged)."""
+    Loop-member lines that are not mutual pairs are expected to be
+    delivered as straight chords (owner ruling 2026-11-30,
+    edge-placement-rules-v1 sections 21.4 / 21.8: an arc is drawn only
+    where the straight chord fails the hard gates).  For each line that is
+    NOT a straight chord, the best straight candidate is re-scored against
+    the delivered routes of all OTHER lines and its hard-gate defects are
+    recorded verbatim -- the forced-arc reason is measured, never assumed.
+    A mutual-pair loop member is outside that scope (its geometry belongs
+    to the lens / rule-8 contract, so there is no straight-chord
+    preference to score); when it is delivered as a non-arc it is still
+    listed in ``fallbacks`` and counted in ``mutual_pair_non_arc``, so the
+    record accounts for every non-straight loop-member route that
+    line_kind_counts reports.  ``templated``: edge indices whose geometry
+    a constructed placement engine delivers by its own mode template (the
+    candidate pool is skipped there); they are recorded as template
+    geometry.  Returns None when the scope has no loop-member line
+    (layout.json / certificate bytes then stay unchanged)."""
     templated = set(templated or ())
     straightened = dict(straightened or {})
     blocked = dict(blocked or {})
@@ -246,6 +250,7 @@ def loop_arc_audit(nodes, edges, loops, routes, clearance=CLEARANCE, pitch=80,
         return bst[1] if bst else None
 
     arced, opposite, fallbacks = 0, 0, []
+    straight_n = 0
     templated_n = 0
     mutual_non_arc = 0
     mutual = mutual_pair_members(edges, loops) - set(pref)
@@ -257,8 +262,9 @@ def loop_arc_audit(nodes, edges, loops, routes, clearance=CLEARANCE, pitch=80,
         kind = info.get("kind")
         if i in mutual:
             # mutual-pair loop member delivered as a non-arc: outside the
-            # arc default's scope, so nothing is scored -- only the delivery
-            # is recorded (accounting only, the drawing is untouched)
+            # straight-chord default's scope, so nothing is scored -- only
+            # the delivery is recorded (accounting only, the drawing is
+            # untouched)
             if kind == "arc":
                 continue
             mutual_non_arc += 1
@@ -276,41 +282,24 @@ def loop_arc_audit(nodes, edges, loops, routes, clearance=CLEARANCE, pitch=80,
         if kind == "arc" and len(pts) >= 2:
             sign = _bulge_sign(pts[0], pts[-1],
                                info.get("ctrl") or pts[len(pts) // 2])
-        if kind == "arc" and sign in sides and i in blocked:
-            # degenerate-arc fallback, neither branch taken: the preferred arc
-            # was delivered below the readable floor and BOTH the straight
-            # chord and the raised bulge failed the STRAIGHTEN gates (own-box
-            # intrusion / press / crossing / anchor angle).  The compressed
-            # arc is the honest fallback; the measured sag and the blocked
-            # verdict are recorded so the geometry is never silently wrong.
-            arced += 1
-            fallbacks.append({
-                "edge": "%s->%s" % (a, b),
-                "delivered": "arc (below readable floor)",
-                "preferred_arc": (
-                    "degenerate-arc blocked (sag=%.2fpx < %.1fpx; the straight "
-                    "chord and every raised bulge failed the STRAIGHTEN gates, "
-                    "so the compressed arc is delivered as the honest fallback)"
-                    % (blocked[i], DEGENERATE_ARC_SAG))})
-            continue
-        if kind == "arc" and sign in sides:
-            arced += 1
+        if kind == "line":
+            # conforming: the straight chord IS the default (owner ruling
+            # 2026-11-30, rules-v1 sections 21.4 / 21.8)
+            straight_n += 1
+            if i in straightened:
+                # informational only: a template / B-rule golden-point arc
+                # WAS requested here and the anchor-angle ladder flattened
+                # it below the readable floor, so the straight chord
+                # replaced it (gates.STRAIGHTEN recheck).  Under the
+                # straight default the delivery is conforming; the measured
+                # sag is kept so the geometry is never silently wrong.
+                fallbacks.append({
+                    "edge": "%s->%s" % (a, b),
+                    "delivered": "line",
+                    "preferred_arc": ("degenerate-arc (sag=%.2fpx < %.1fpx)"
+                                      % (straightened[i], DEGENERATE_ARC_SAG))})
             continue
         name = "%s->%s" % (a, b)
-        if i in straightened:
-            # degenerate-arc fallback (routing.DEGENERATE_ARC_SAG): the
-            # preferred-side arc WAS delivered, but the anchor-angle ladder
-            # flattened it below the readable floor, so the straight chord
-            # replaced it (gates.STRAIGHTEN recheck).  Measured sag, never
-            # assumed; a mode-template arc takes this reason too -- the
-            # template delivered an arc and the readable-arc floor still
-            # applies to what the reader sees.
-            fallbacks.append({
-                "edge": name,
-                "delivered": kind or "unknown",
-                "preferred_arc": ("degenerate-arc (sag=%.2fpx < %.1fpx)"
-                                  % (straightened[i], DEGENERATE_ARC_SAG))})
-            continue
         if i in templated:
             # constructed placement engine: the mode template (spine / comb
             # fan / bowtie mirror lines ...) delivers this line's own
@@ -324,9 +313,34 @@ def loop_arc_audit(nodes, edges, loops, routes, clearance=CLEARANCE, pitch=80,
                                                 "placement mode's constructed "
                                                 "template")})
             continue
+        if kind == "arc" and i in blocked:
+            # degenerate-arc fallback, neither branch taken: the requested
+            # arc (mode template / B rule) was delivered below the readable
+            # floor and BOTH the straight chord and the raised bulge failed
+            # the STRAIGHTEN gates (own-box intrusion / press / crossing /
+            # anchor angle).  The compressed arc is the honest fallback; the
+            # measured sag and the blocked verdict are recorded so the
+            # geometry is never silently wrong.
+            arced += 1
+            fallbacks.append({
+                "edge": name,
+                "delivered": "arc (below readable floor)",
+                "preferred_arc": (
+                    "degenerate-arc blocked (sag=%.2fpx < %.1fpx; the straight "
+                    "chord and every raised bulge failed the STRAIGHTEN gates, "
+                    "so the compressed arc is delivered as the honest fallback)"
+                    % (blocked[i], DEGENERATE_ARC_SAG))})
+            continue
         if kind == "arc":
-            opposite += 1
-            delivered = "arc (opposite side)"
+            # forced arc: the straight default lost to the hard gates;
+            # count the bulge side and measure the straight chord against
+            # the FINAL routes
+            arced += 1
+            if sign not in sides:
+                opposite += 1
+                delivered = "arc (opposite side)"
+            else:
+                delivered = "arc"
         elif info.get("joint_detour"):
             # anchor-snap repair pass: no standard-anchor pair admitted the
             # line at decision time, the whole edge was re-planned as a
@@ -334,37 +348,36 @@ def loop_arc_audit(nodes, edges, loops, routes, clearance=CLEARANCE, pitch=80,
             delivered = "%s (anchor-snap joint detour)" % kind
         else:
             delivered = kind or "unknown"
-        ia = _best(i, a, b, lambda c: c[0] == "arc"
-                   and _bulge_sign(c[2], c[3], c[4]) in sides)
+        il = _best(i, a, b, lambda c: c[0] == "line")
         rec = {"edge": name, "delivered": delivered,
-               "preferred_arc": ("no preferred-side arc candidate" if ia is None
-                                 else _candidate_defects(ia, clearance))}
-        if i in straightened:
-            # degenerate-arc fallback (routing.DEGENERATE_ARC_SAG): the
-            # preferred-side arc WAS delivered, but the anchor-angle ladder
-            # flattened it below the readable floor, so the straight chord
-            # replaced it (gates.STRAIGHTEN recheck).  The measured sag is
-            # recorded, the reason is never assumed.
+               "preferred_arc": ("forced: no gate-clean straight candidate"
+                                 if il is None
+                                 else "forced: " +
+                                 _candidate_defects(il, clearance))}
+        if kind == "arc" and i in straightened:
+            # degenerate-arc (routing.DEGENERATE_ARC_SAG): the requested arc
+            # was flattened below the readable floor and the straight chord
+            # replaced it, yet an arc is delivered here again (anchor-snap
+            # refit) -- keep the measured sag, never assumed.
             rec["preferred_arc"] = ("degenerate-arc (sag=%.2fpx < %.1fpx)"
                                     % (straightened[i], MIN_READ_SAG))
-        if delivered.endswith("joint detour)") and rec["preferred_arc"] == "clean":
+        if delivered.endswith("joint detour)") and \
+                rec["preferred_arc"] == "forced: clean":
             rec["preferred_arc"] = ("clean against the FINAL routes, but no "
                                     "standard-anchor pair admitted it at "
                                     "decision time")
-        if kind not in ("line", "arc"):
-            il = _best(i, a, b, lambda c: c[0] == "line")
-            rec["straight_line"] = (_candidate_defects(il, clearance)
-                                    if il else "no straight candidate")
         fallbacks.append(rec)
     raised_recs = [{"edge": "%s->%s" % (edges[i][0], edges[i][1]),
                     "from_sag": v[0], "to_sag": v[1]}
                    for i, v in sorted(raised.items())]
-    out = {"rule": ("loop-member lines (not mutual pairs) default to an "
-                    "arc bulging away from the centroid of their declared "
-                    "loops; straight / polyline are scored fallbacks"),
-           "preferred": len(pref), "arced": arced,
-           "opposite_side_arcs": opposite, "templated": templated_n,
-           "mutual_pair_non_arc": mutual_non_arc}
+    out = {"rule": ("loop-member lines (not mutual pairs) default to a "
+                    "straight chord (owner ruling 2026-11-30, "
+                    "edge-placement-rules-v1 sections 21.4 / 21.8); an arc "
+                    "is drawn only where the straight chord fails the hard "
+                    "gates (forced arc, measured reason in fallbacks)"),
+           "preferred": len(pref), "straight_delivered": straight_n,
+           "arced": arced, "opposite_side_arcs": opposite,
+           "templated": templated_n, "mutual_pair_non_arc": mutual_non_arc}
     if raised_recs:
         # degenerate arcs that could NOT be straightened (the chord is not
         # gate-clean) and were re-fitted to the readable floor instead
@@ -475,20 +488,26 @@ DENSE_SPOKE_STRAIGHT_PENALTY = 120.0
 # penalties for bending away from the rule geometry -- arc on the
 # non-rule side / straight where a B line wants its golden-point arc.
 # Hard gates (press / crossings) still dominate via their own weights.
-# Ordering rule for the opposite-side arc: an arc that bulges INTO the
-# loop it belongs to (against the loop-centroid direction of the
-# loop-arc default) ranks BELOW a clean straight line.  An inward bulge
-# dents the loop instead of reading it as a circle, so the straight
-# chord is the better fallback.  The penalty therefore sits ABOVE
-# STRAIGHT_FALLBACK_PENALTY: when the preferred-side arc is infeasible
-# the engine tries the straight line FIRST and only falls back to the
-# opposite-side arc when the straight line fails a hard gate as well.
+# Fallback-arc cost for a loop-member line (owner ruling 2026-11-30,
+# edge-placement-rules-v1 sections 21.4 / 21.8: loop members deliver a
+# STRAIGHT chord by default; an arc is drawn only where the straight chord
+# fails the hard gates).  The rule-side arc (bulging away from the loop
+# centroid) carries this penalty; it sits BELOW the polyline type cost (40)
+# on purpose -- the documented order is straight -> arc -> polyline -> last
+# resort, and the previous straight-30 / arc-0 ranking was the repealed
+# section-20 default.
 ARC_NEAR_PENALTY = 35.0
-# Straight line where the rules want an arc (a B line whose golden-point arc
-# is infeasible, or a loop-member line under the loop-direction arc default).
-# Sits BELOW the polyline type cost (40) on purpose: the documented order is
-# arc -> straight -> detour machinery as last resort, and at the previous
-# 60 a clean straight line lost to a clean horizontal-lane polyline
+# An arc that bulges INTO the loop it belongs to (against the loop-centroid
+# direction) dents the ring instead of reading it as a circle.  When the
+# engine is forced off the straight chord it tries the outward arc (35,
+# still below the 40 polyline cost) first; this penalty puts the inward arc
+# BEHIND the polyline machinery as a last resort.
+ARC_LOOP_OPPOSITE_PENALTY = 55.0
+# Straight line where the rules still want an arc (a B line whose
+# golden-point arc is infeasible -- sections 21.8 item 1 keeps the B-line
+# arc).  Sits BELOW the polyline type cost (40) on purpose: the documented
+# order is arc -> straight -> detour machinery as last resort, and at the
+# previous 60 a clean straight line lost to a clean horizontal-lane polyline
 # (40 + 0.01 x length), turning blocked arcs into flowchart-style right-angle
 # polylines even where a clean straight line existed.
 STRAIGHT_FALLBACK_PENALTY = 30.0
@@ -1050,9 +1069,11 @@ class Router:
             # ref-scrubbed arc-curvature parameterization: first tier = chord-adaptive k (small bends for short edges,
             # capped for long ones), the ladder kept as a feasibility fallback; order-preserving dedupe, determinism unchanged
             ks = tuple(dict.fromkeys((adaptive_arc_k(dist),) + ARC_KS))
-            if loop_pref is None:
-                out.append(("line", (tuple(pa), tuple(pb)),
-                            tuple(pa), tuple(pb), None))
+            # straight chord first for EVERY scope: loop members deliver
+            # straight by default (owner ruling 2026-11-30, rules-v1
+            # sections 21.4 / 21.8) and non-members keep the legacy order
+            out.append(("line", (tuple(pa), tuple(pb)),
+                        tuple(pa), tuple(pb), None))
             sides = (mutual_side,) if mutual_side else \
                 ((loop_pref, -loop_pref) if loop_pref else (1, -1))
             for k in ks:
@@ -1062,12 +1083,16 @@ class Router:
                     ent = ("arc",
                            tuple(tuple(p) for p in quad_points(pa, ctrl, pb)),
                            tuple(pa), tuple(pb), (ctrl[0], ctrl[1]))
-                    if loop_pref is not None and loop_pref and s != loop_pref:
+                    if loop_pref is not None and loop_pref:
+                        # forced-arc fallback for a loop member: outward 35
+                        # (below the 40 polyline cost, arc before polyline);
+                        # inward 55 (behind the polyline machinery)
+                        ent = ent + (ARC_NEAR_PENALTY if s == loop_pref
+                                     else ARC_LOOP_OPPOSITE_PENALTY,)
+                    elif loop_pref == 0:
+                        # centroid on the chord: side-free forced arc
                         ent = ent + (ARC_NEAR_PENALTY,)
                     out.append(ent)
-            if loop_pref is not None:
-                out.append(("line", (tuple(pa), tuple(pb)), tuple(pa),
-                            tuple(pb), None, STRAIGHT_FALLBACK_PENALTY))
         return out
 
     @staticmethod
@@ -1086,10 +1111,11 @@ class Router:
     def _candidates(self, a, b, idx):
         """Fixed-order candidates: straight -> arc (left/right x curvature) -> detour channels, x anchor variants.
 
-        Loop-direction arc default (T10): for a loop-member edge (not a
-        mutual pair) the prefix order becomes arc on the loop side (penalty
-        0) -> arc on the other side (25) -> straight (30), so straight /
-        polyline are honest fallbacks scored behind the curve."""
+        Loop-member straight default (owner ruling 2026-11-30, rules-v1
+        sections 21.4 / 21.8): for a loop-member edge (not a mutual pair)
+        the straight chord carries no rule penalty and the arcs are scored
+        fallbacks (outward 35 -> polyline 40 -> inward 55), so the arc is
+        drawn only where the straight chord fails the hard gates."""
         if self.presets and idx in self.presets:
             return self._preset_candidates(a, b, idx)
         ec = self._ecache

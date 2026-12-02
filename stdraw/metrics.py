@@ -1309,22 +1309,24 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
                          "demoted to report items per owner ruling 2026-11-26")
     _la = scene.get("loop_arcs")
     if _la:
-        # loop-direction arc default (report item, not a gate): every
-        # loop-member line that is not a mutual pair should arrive as an arc
-        # bulging away from its loop centroid; the honest count and the
-        # measured fallback reasons ride in the certificate loop_arcs block.
-        reports["loop_edges_arced"] = (_la.get("arced", 0)
-                                       == _la.get("preferred", 0))
-        reports["loop_arcs_note"] = (
-            "report item: %d/%d loop-member lines delivered as loop-side "
-            "arcs, %d by the placement mode's constructed template; "
-            "%d straight/detour fallback(s) and %d opposite-side arc(s) "
-            "with measured reasons in loop_arcs.fallbacks"
-            % (_la.get("arced", 0), _la.get("preferred", 0),
-               _la.get("templated", 0),
-               len(_la.get("fallbacks") or []) - _la.get("opposite_side_arcs", 0)
-               - _la.get("templated", 0) - _la.get("mutual_pair_non_arc", 0),
-               _la.get("opposite_side_arcs", 0))
+        # loop-member straight default (owner ruling 2026-11-30, rules-v1
+        # sections 21.4 / 21.8; report item, not a gate): loop-member lines
+        # that are not mutual pairs should arrive as straight chords; an
+        # arc is drawn only where the straight chord fails the hard gates.
+        # The honest counts and the measured forced-arc reasons ride in the
+        # certificate loop_arcs block.
+        reports["loop_lines_straight"] = (_la.get("arced", 0) == 0)
+        reports["loop_lines_note"] = (
+            "report item: %d/%d loop-member lines delivered as straight "
+            "chords (owner ruling 2026-11-30), %d by the placement mode's "
+            "constructed template; %d forced arc(s) (%d bulging into the "
+            "loop) and %d other non-straight delivery(ies) with measured "
+            "reasons in loop_arcs.fallbacks"
+            % (_la.get("straight_delivered", 0), _la.get("preferred", 0),
+               _la.get("templated", 0), _la.get("arced", 0),
+               _la.get("opposite_side_arcs", 0),
+               len(_la.get("fallbacks") or []) - _la.get("templated", 0)
+               - _la.get("mutual_pair_non_arc", 0))
             + ("; %d mutual-pair loop member(s) delivered as a non-arc "
                "(lens / rule-8 contract, not scored)"
                % _la.get("mutual_pair_non_arc", 0)

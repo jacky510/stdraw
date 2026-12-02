@@ -7,11 +7,12 @@ Covers the ring-cycle reposition post-processing (layout_auto._ring_reposition):
   1. epidemic-feedback fixture (10 nodes / 14 edges / 5 loops, SIR +
      capacity-constraint structure): historically the selected 9-node main
      ring carried a chord crossing (uncertified, crossings=1 / visual=1)
-     and the post-processing rescued it.  Under the loop-reading layer
-     (loop-member lines delivered as loop-side arcs) the 9-node ring
-     arrives at 0 crossings directly, so no reposition is needed: the figure
-     must grade best with BOTH crossing calibers at 0, every hard gate
-     passing, and carry NO post_layout_reposition key.
+     and the post-processing rescued it.  Under the repealed loop-side arc
+     default the ring arrived at 0 crossings directly; since the loop-
+     member straight default (owner ruling 2026-11-30) the chord crossing
+     is back, the reposition fires again and must rescue the figure to
+     grade best with BOTH crossing calibers at 0, every hard gate passing,
+     and post_layout_reposition recorded on the trace.
   2. success-to-the-successful (the classic corpus fixture): still carries
      the chord crossing -- the post-processing must rescue it to grade=best
      with BOTH crossing calibers at 0 and record its decision on the
@@ -69,12 +70,11 @@ def _trace(out):
 
 
 def test_epidemic_rescued_to_best(tmp_path):
-    # Loop-reading layer: with loop-member lines delivered as loop-side arcs
-    # the 9-node main ring no longer carries the chord crossing the
-    # reposition used to rescue, so the figure arrives clean and the
-    # no-op post-processing writes no key (same contract as the healthy
-    # ring below).  The rescue path itself is covered by the
-    # success-to-the-successful case, which still needs it.
+    # Loop-reading layer: under the loop-member straight default (owner
+    # ruling 2026-11-30) the 9-node main ring DOES carry a chord crossing
+    # again, so the reposition rescue fires (post_layout_reposition in the
+    # trace) and rescues the figure to a clean best -- same contract as the
+    # success-to-the-successful case below.
     out = _render(tmp_path, "epidemic", EPIDEMIC)
     cert = _cert(out)
     assert cert["grade"] == "best", cert["grade"]
@@ -85,7 +85,7 @@ def test_epidemic_rescued_to_best(tmp_path):
     assert cert["placement"] == "ring-cycle", cert["placement"]
     m = cert["metrics"]
     assert m["crossings"] == 0 and m["visual_crossings"] == 0
-    assert "post_layout_reposition" not in _trace(out)
+    assert "post_layout_reposition" in _trace(out)
 
 
 def test_success_rescued_to_best(tmp_path):

@@ -469,8 +469,13 @@ def assign(nodes_px, edges, kinds, skip=(), dense_hub=None, loop_arcs=None):
     for i, (a, b) in enumerate(edges):
         if i in skip:
             continue
-        style = lens.get(i, "arc" if (kinds[i] == "B" or i in arc_sides)
-                         else "line")
+        # loop members are NOT preset as arcs any more (owner ruling
+        # 2026-11-30, rules-v1 sections 21.4 / 21.8: straight by default,
+        # arc only where the straight chord fails the hard gates); B lines
+        # keep the golden-point arc (section 21.8 item 1) and the lens
+        # contract is untouched.  arc_sides still steers the bulge side of
+        # an arc that IS delivered (B rule or forced fallback).
+        style = lens.get(i, "arc" if kinds[i] == "B" else "line")
         aid_a, aid_b = end_anchor.get((i, "a")), end_anchor.get((i, "b"))
         sd_a, sd_b = end_side.get((i, "a")), end_side.get((i, "b"))
         if aid_a is None or aid_b is None or sd_a is None or sd_b is None:

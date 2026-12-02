@@ -94,7 +94,7 @@ def certificate_repair_hints(gates: dict, metrics: dict) -> list:
     """T13: one structured suggestion per failing hard gate.
 
     Scope caliber: only FAILING BOOLEAN GATES produce hints. Report items
-    (crossings_zero / row_align_ge_060 / loop_edges_arced) are soft targets
+    (crossings_zero / row_align_ge_060 / loop_lines_straight) are soft targets
     by ruling — not gate FAILs — and all-pass certificates must keep their
     bytes byte-for-byte (golden set is byte-pinned; re-blessing needs
     explicit authorization). Annotation dicts (dense_mode /

@@ -289,8 +289,9 @@ def line_kind_summary(v4: dict, cert: dict = None) -> str:
     """Delivered line-kind facts for human-facing summaries (H1 / CLI).
 
     The request echo (meta.line_style = the --linestyle argument) is NOT
-    what the drawing shows: loop-member lines default to loop-side arcs
-    and placement modes may deliver their own constructed template
+    what the drawing shows: loop-member lines default to straight chords
+    (owner ruling 2026-11-30) and placement modes may deliver their own
+    constructed template
     geometry, so the request value can contradict the delivered drawing
     (e.g. every edge an arc while the request reads straight).  The
     delivered counts live on the certificate (metrics.line_kind_counts);
@@ -698,8 +699,9 @@ def render_auto_html(v4: dict, graph_name: str = "", cert: dict = None,
 
     engine = meta.get("position_engine", "construct")
     # Delivered line-kind facts, never the --linestyle request echo: with
-    # the loop-side arc default (and placement modes' constructed template
-    # geometry) the request value can contradict the delivered drawing.
+    # forced loop arcs (the straight default's hard-gate fallback) and
+    # placement modes' constructed template
+    # geometry the request value can contradict the delivered drawing.
     # Semantics documented in docs/grading-contract.md Appendix B.
     lk = line_kind_summary(v4, cert)
     # contract section 4.5: L1 output must not claim the RT theorem

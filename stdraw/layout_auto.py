@@ -2356,11 +2356,12 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
     routes, router_pairs = _route_stage_lens_post(
         router, routes, engine, er_presets, _snap_report, _snap_deferred,
         _snap_reverted, _frozen)
-    # last routing word: a loop-side arc compressed below the readable-arc
+    # last routing word: a requested arc (template / B rule) compressed
+    # below the readable-arc
     # floor (routing.DEGENERATE_ARC_SAG) is delivered as the straight chord
     # between its endpoints -- the owner's line-type ladder (docs/
-    # edge-placement-rules-v1.md section 20: arc infeasible = press /
-    # crossing / sag < 6px -> straight fallback).  Runs after every
+    # edge-placement-rules-v1.md section 21.4 row 3.0: loop members deliver
+    # a straight chord; an arc is only a hard-gate fallback).  Runs after every
     # endpoint-moving repair so the sag measured here is the delivered one;
     # anchors are untouched, only the line shape changes.  Manual layouts
     # keep user authority over styles (not applied there).
@@ -3174,9 +3175,10 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
     _dense_hub = cand["_dense_hub"]
     _dense_deg_max = cand["_dense_deg_max"]
     constructed = cand["constructed"]
-    # loop-direction arc default audit (CLD drawing quality T10): honest
-    # record of which loop-member lines were delivered as loop-side arcs
-    # and, for every other one, the measured fallback reason; rides
+    # loop-member straight default audit (owner ruling 2026-11-30,
+    # rules-v1 sections 21.4 / 21.8): honest record of which loop-member
+    # lines were delivered as straight chords and, for every other one
+    # (forced arc / template geometry / detour), the measured reason; rides
     # layout.json meta + the certificate as "loop_arcs" (key absent when no
     # loop-member line is in scope -- bytes unchanged).  The manual path
     # never applied the default, so it is never audited.

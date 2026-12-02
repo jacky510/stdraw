@@ -229,15 +229,24 @@ def test_layout_integration_and_determinism():
     b = layout(parse(open(CLASSIC, encoding="utf-8").read()))
     assert a == b                      # deterministic, same bytes
     edges = a["edges"]
+    # loop-member straight default (owner ruling 2026-11-30): no arc is
+    # requested for the loop members of this figure, so nothing can flatten
+    # below the readable floor here -- the degenerate machinery's corpus
+    # coverage moved to the template-arc figures (fixes-that-fail below).
     marked = [e for e in edges if e["route"].get("straightened_from")]
-    assert marked, "expected at least one degenerate arc in the classic figure"
+    assert marked == []
+    fixes = os.path.join(ROOT, "benchmarks", "corpus", "classic",
+                         "fixes-that-fail.cld")
+    v4 = layout(parse(open(fixes, encoding="utf-8").read()))
+    marked = [e for e in v4["edges"] if e["route"].get("straightened_from")]
+    assert marked, "expected degenerate template arcs in fixes-that-fail"
     for e in marked:
         assert e["route"]["kind"] == "line"
         assert e["route"]["straightened_from"] == "degenerate-arc"
         assert e["route"]["straightened_sag"] < R.DEGENERATE_ARC_SAG
     # no non-mutual arc below the readable floor survives (perpendicular
     # caliper -- the one gates.arc_bulge and the pass itself share)
-    pairs = {frozenset((e["a"], e["b"])) for e in edges}
+    edges = v4["edges"]
     for e in edges:
         r = e["route"]
         if r["kind"] != "arc" or not r.get("ctrl"):

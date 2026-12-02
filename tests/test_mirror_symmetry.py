@@ -114,16 +114,20 @@ class TestFlagOn(unittest.TestCase):
         self.assertTrue(report["exceptions"], "the reverted pair must be "
                         "recorded as an exception")
 
-    def test_arc_default_bowtie_mirrors_both_pairs_clean(self):
-        # Default caliber (loop-member lines are loop-side arcs): the pair
-        # that needed the revert under straight lines now mirrors cleanly,
-        # so nothing is reverted and the exceptions list stays empty.
+    def test_straight_default_bowtie_reverts_the_crossing_pair(self):
+        # Loop-member straight default (owner ruling 2026-11-30): the
+        # bowtie loop members deliver straight chords, so the pair that
+        # used to mirror cleanly under the repealed loop-side arc default
+        # is back to the legacy behavior -- mirroring it would create a
+        # visual crossing, the gate re-run reverts it and records it as an
+        # exception (same facts as the nullcontext leg below).
         on = _run(BOWTIE, True)
         self.assertEqual(_geo_fail(on), 0)
         report = on["meta"]["mirror_symmetry"]
         self.assertEqual(report["mirror_pairs"], 2)
-        self.assertEqual(report["mirrored"], 2)
-        self.assertEqual(report["exceptions"], [])
+        self.assertEqual(report["mirrored"], 1)
+        self.assertEqual(len(report["exceptions"]), 1)
+        self.assertIn("visual", report["exceptions"][0]["reason"])
 
     def test_mirror_metric_on_mirrored_subset(self):
         """Acceptance caliber: on the MIRRORED subset (the evaluable
