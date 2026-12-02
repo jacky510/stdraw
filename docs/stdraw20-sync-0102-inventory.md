@@ -17,7 +17,7 @@
 
 | 主题 | 上游提交（代表） | stdraw20 现状 | 裁定 |
 |---|---|---|---|
-| **线型阶梯 + §21 联合锚位+线型判决表**（环成员直线默认 + 可读弧地板 + 退化弧→弦/抬升 + 反侧弧罚 + STRAIGHTEN 门 + 三桶审计 + **纯决策层 edgestyle.py + conformance 探针**） | `1121b4d`/`8cf9bd7`/`eae64fe`/`cd9a537`/`fe1f4b4`/`12e5646` | 环弧偏好武装仍在（`_loop_arc_sides`，jacky 11-21 本地裁定——**被上游 11-30 新裁定取代**）；无退化弧处理；**纯决策层已移植（stdraw/edgestyle.py，零行为）、conformance 探针已建并出基线**（624 边：79% 匹配 / 133 分歧 / 55 clean-row contradiction，见 §二.1） | **卡 A 重定义（合并原 A+C）：表驱动联合判决**，三阶段——①探针基线（✅ 本轮已出）②纯层接管线型+锚位判决（休眠）③路由出口 veto 层（行为卡，全语料重祝福）。量化的分歧 population 见 §二.1 |
+| **线型阶梯 + §21 联合锚位+线型判决表**（环成员直线默认 + 可读弧地板 + 退化弧→弦/抬升 + 反侧弧罚 + STRAIGHTEN 门 + 三桶审计 + **纯决策层 edgestyle.py + conformance 探针**） | `1121b4d`/`8cf9bd7`/`eae64fe`/`cd9a537`/`fe1f4b4`/`12e5646` | 环弧偏好武装仍在（`_loop_arc_sides`，jacky 11-21 本地裁定——**被上游 11-30 新裁定取代**）；无退化弧处理；**纯决策层已移植（stdraw/edgestyle.py，零行为）、conformance 探针已建并出基线**（624 边：79% 匹配 / 133 分歧 / 55 clean-row contradiction，见 §二.1） | **卡 A 重定义（合并原 A+C）：表驱动联合判决**，三阶段——①探针基线（✅ 本轮已出）②**decide() 前置于锚位选择**（弧感知锚位：金点槽位随线型出；最小切口实验已证伪"单纯去偏好"，education 金丝雀 cb→uncert，见 §二.1）③路由出口 veto 层（行为卡，全语料重祝福）。分歧 population 见 §二.1 |
 | **manual 口径正则门降级**（cv_le_035 manual 永不门控） | `3469512` | manual 回放仍被 cv/pitch/column 拒（manual12 实证：0 交叉/0 压框仍拒证） | **✅ 本轮落地**（metrics.py，语义移植：manual 时三键移 reports + 分级读取 .get 安全；auto 字节不变） |
 | **路由提速包**（精确下界候选剪枝 + 互惠间距 memo + bbox 预检，byte-identical） | `a0e2b55` | **整体缺失**（无 EvalCache 类——上游缓存架构为 fork 后演进） | **立卡 B**：移植需连同 EvalCache 架构一起（非小卡），性能卡带墙钟协议 |
 | **3D 物理删除** | `81901db` | 仅休眠（layout3d/render3d 在、CLI 已 no-op） | **✅ 本轮落地**（文件删除 + themes 3D 组删除 + --theme-3d 删 + --skip-3d 静默 no-op；roadmap M4 片①前置已预授权） |
@@ -56,6 +56,17 @@
 
 clean-row contradiction（表行无豁免理由却被交付违反）= veto 层的真正
 目标群，55 条的逐边清单在 `w0/tools/conformance_baseline.json`。
+
+**最小切口实验（2026-12-02，已回退——金丝雀证据）**：直接停止
+`_loop_arc_sides` 的环弧武装（直线默认的最小实现）在全语料上
+**净 -1 图**：traffic 维持 cb，但 education-quality cb→uncert
+（3 处交叉：`classsize->attention` × `funding->teachers` 的直线弦
+互穿——旧外弓弧本可避开）。根因 = §21 表的核心论点本身："弧需要
+金点槽位出弓，直线要中点——**两者不可分离决策**"。锚位对按直线就近
+选择后，外弓弧候选在这对锚上不存在或压框（press 罚 4000），路由器
+只能选交叉直线。**结论：表驱动必须连同弧感知锚位一起落地
+（decide() 在锚位选择之前给线型），单纯去掉偏好是欠deliver的**。
+education-quality = 该卡的金丝雀。
 
 ### 2.2 其余落地
 
