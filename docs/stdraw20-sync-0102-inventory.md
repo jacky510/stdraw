@@ -17,7 +17,7 @@
 
 | 主题 | 上游提交（代表） | stdraw20 现状 | 裁定 |
 |---|---|---|---|
-| **线型阶梯**（环成员直线默认 + 可读弧地板 6px + 退化弧→弦/抬升阶梯 + 反侧弧罚 25→35 + STRAIGHTEN 门 + loop_arcs 三桶审计） | `1121b4d`/`8cf9bd7`/`eae64fe`/`cd9a537`/`6f2f105` | 环弧偏好武装仍在（`_loop_arc_sides`，jacky 11-21 本地裁定——**被上游 11-30 新裁定取代**）；无退化弧处理（grep 零命中） | **立卡 A（下一会话专项）**：行为卡，需全语料重祝福。本会话仅定案与移植设计 |
+| **线型阶梯 + §21 联合锚位+线型判决表**（环成员直线默认 + 可读弧地板 + 退化弧→弦/抬升 + 反侧弧罚 + STRAIGHTEN 门 + 三桶审计 + **纯决策层 edgestyle.py + conformance 探针**） | `1121b4d`/`8cf9bd7`/`eae64fe`/`cd9a537`/`fe1f4b4`/`12e5646` | 环弧偏好武装仍在（`_loop_arc_sides`，jacky 11-21 本地裁定——**被上游 11-30 新裁定取代**）；无退化弧处理；**纯决策层已移植（stdraw/edgestyle.py，零行为）、conformance 探针已建并出基线**（624 边：79% 匹配 / 133 分歧 / 55 clean-row contradiction，见 §二.1） | **卡 A 重定义（合并原 A+C）：表驱动联合判决**，三阶段——①探针基线（✅ 本轮已出）②纯层接管线型+锚位判决（休眠）③路由出口 veto 层（行为卡，全语料重祝福）。量化的分歧 population 见 §二.1 |
 | **manual 口径正则门降级**（cv_le_035 manual 永不门控） | `3469512` | manual 回放仍被 cv/pitch/column 拒（manual12 实证：0 交叉/0 压框仍拒证） | **✅ 本轮落地**（metrics.py，语义移植：manual 时三键移 reports + 分级读取 .get 安全；auto 字节不变） |
 | **路由提速包**（精确下界候选剪枝 + 互惠间距 memo + bbox 预检，byte-identical） | `a0e2b55` | **整体缺失**（无 EvalCache 类——上游缓存架构为 fork 后演进） | **立卡 B**：移植需连同 EvalCache 架构一起（非小卡），性能卡带墙钟协议 |
 | **3D 物理删除** | `81901db` | 仅休眠（layout3d/render3d 在、CLI 已 no-op） | **✅ 本轮落地**（文件删除 + themes 3D 组删除 + --theme-3d 删 + --skip-3d 静默 no-op；roadmap M4 片①前置已预授权） |
@@ -32,6 +32,32 @@
 | **上游 P1-3 已登记未修小缺陷** | phase-plan §4 | a) planarized worker 回退缺参——本仓 planarized.py 为独立移植，无此代码路径（N/A）；b) sweep 计数 62/60——本仓 sweep 同类计数已修（W1）；c) sweep WARN 盲点——**待查本仓 benchmarks/tools/sweep_tiers.py**（下一会话小修批） | 记入清单 |
 
 ## 二、本轮已落地
+
+### 2.1 表驱动联合判决：conformance 基线（点子采纳的第一步）
+
+方向（jacky 2026-12-02 指示）：锚位×线型的选择用一个二维判决表约束，
+取代散落各处的零散约束（edgerules 预设 / `_loop_arc_sides` / 路由罚项
+/ 锚角门的各自为政）。上游实现 = 纯决策层 `edgestyle.py`（EdgeFacts →
+有序不重叠行 decide() → I1/I2 一致性 → 曲率带/长度预算 → rail/lens
+语义前置）+ conformance 探针（交付形状 vs 同 facts 下表判决，逐边记账）。
+
+**本轮落地**：
+- `stdraw/edgestyle.py`：纯决策层移植（312 行自足、零引擎依赖、
+  零默认路径 import；本仓路由原语 ARC_KS/adaptive_arc_k/quad_points/
+  _candidates/_edge_stats 与上游同名同源，fact 面匹配）
+- `w0/tools/conformance_baseline.py`：探针（本仓原语适配版）+ 全语料基线：
+
+| 指标 | 值 |
+|---|---|
+| 图 / 边 | 30 / 624 |
+| 表判 = 交付 | **491（79%）** |
+| 分歧 | 133（21%），其中 Y8-only 34、**clean-row contradiction 55** |
+| 最大分歧对 | 交付弧 vs 表判直线 **61**（环弧偏好存量 = 卡 A 主目标）；交付弧 vs 表判绕行 36（曲率带违例 = 弧度问题量化）；交付绕行 vs 表判直线 **20**（绕远类量化）；交付弧 vs 表判 lens 7 |
+
+clean-row contradiction（表行无豁免理由却被交付违反）= veto 层的真正
+目标群，55 条的逐边清单在 `w0/tools/conformance_baseline.json`。
+
+### 2.2 其余落地
 
 | 卡 | 内容 | 验证 |
 |---|---|---|
