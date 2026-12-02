@@ -18,6 +18,7 @@ Determinism: CP-SAT fixed at num_workers=1 + random_seed; the constructive
 method has no RNG. Same input, same output.
 """
 import math
+import os
 import sys
 from collections import defaultdict
 
@@ -2463,7 +2464,8 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
             _rail_rec = router.apply_axis_rail(
                 routes, lens_pairs=_lens_meta.get("pairs") or (),
                 frozen=_user_frozen,
-                mode="on_failure")
+                mode="on_failure",
+                mutual_rail=os.environ.get("STDRAW_MUTUAL_RAIL") == "1")
             _timing.mark("repair:axis_rail")
             if _rail_rec["railed"] or _rail_rec["yielded"]:
                 print("[stdraw] axis rail: %d pair(s) (%s); yielded %d (%s)"
@@ -3346,6 +3348,9 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
             if "ctrl" in e["route"]:      # bugfix: arc control points must shift with dx/dy
                 e["route"]["ctrl"][0] += dx
                 e["route"]["ctrl"][1] += dy
+            if "rail" in e["route"]:      # the drawn rail rides the same shift
+                e["route"]["rail"] = [[px + dx, py + dy]
+                                      for px, py in e["route"]["rail"]]
         for v in nodes:
             pos[v] += dx
             y[v] += dy

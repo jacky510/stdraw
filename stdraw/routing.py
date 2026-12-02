@@ -3947,7 +3947,8 @@ class Router:
         return report
 
     # -- axis rail (table 1.2) ---------------------------------------------
-    def apply_axis_rail(self, routes, lens_pairs=(), frozen=(), mode="on_failure"):
+    def apply_axis_rail(self, routes, lens_pairs=(), frozen=(), mode="on_failure",
+                        mutual_rail=False):
         """Draw an axis mutual pair as two parallel lines (no lens, no arc).
 
         §1.2: when both boxes of a mutual pair sit on the figure's axis, a lens
@@ -3963,6 +3964,14 @@ class Router:
         them one at a time would test a state that is never delivered (one half
         offset, the other still on the centre line, which trips the coincidence
         criterion by construction).
+
+        ``mutual_rail`` is the candidate trial switch (env
+        STDRAW_MUTUAL_RAIL=1; default off): a pair the lens construct
+        refused (tilt / claimed / blocked) and a slim pair with a member
+        below the readable-arc floor (MIN_READ_SAG) then fall to the rail
+        even off the axis; both drawn lines must clear the gates together
+        and stay >= LENS_PAIR_MIN_SEP apart, else the pair is returned
+        byte-for-byte.
         """
         # Modes: "on_failure" (the delivered caliber) -- the ring stands
         # unless it breaks a hard gate: a pair the lens construct refused
@@ -3973,8 +3982,15 @@ class Router:
         # never a style choice, so there is no switch to get wrong.
         report = {"railed": [], "yielded": []}
         lens_pairs = {tuple(sorted(p)) for p in lens_pairs if len(p) == 2}
+        # Candidate flag: the per-pair lens states ride ``lens_report`` on
+        # the delivery path (stage repair:mutual_lens_construct) and
+        # ``mutual_lens_report`` on the probe path; without the flag the
+        # delivered caliber reads ``mutual_lens_report`` only (unchanged).
+        _lens_src = getattr(self, "mutual_lens_report", None)
+        if _lens_src is None and mutual_rail:
+            _lens_src = getattr(self, "lens_report", None)
         _lens_state = {}
-        for _row in (getattr(self, "mutual_lens_report", None) or {}).get("pairs") or []:
+        for _row in (_lens_src or {}).get("pairs") or []:
             _p = _row.get("pair") or []
             if len(_p) == 2:
                 _lens_state[tuple(sorted(_p))] = _row.get("status")
@@ -3989,9 +4005,30 @@ class Router:
                 continue
             if mode == "on_failure":
                 _st = _lens_state.get(_key)
-                if _st in ("lens", "built", "slim"):
+                if _st in ("lens", "built") and not mutual_rail:
                     continue                   # the ring holds: nothing to fix
-                _broken = _st in ("blocked", "claimed", "tilt")
+                if _st == "slim":
+                    if not mutual_rail:
+                        continue               # the ring holds: nothing to fix
+                    # candidate flag only: a slim pair keeps its ring
+                    # unless a member sits below the readable-arc floor
+                    _low = False
+                    for _i in (self.eidx.get((a, b)), self.eidx.get((b, a))):
+                        _r = routes.get(_i) if _i is not None else None
+                        if _r is None:
+                            continue
+                        if _r.get("kind") == "arc" and _r.get("ctrl") is not None:
+                            if arc_sag(_r["points"], _r["ctrl"]) < MIN_READ_SAG:
+                                _low = True
+                        else:
+                            _low = True
+                        if _low:
+                            break
+                    if not _low:
+                        continue
+                    _broken = True   # candidate: sub-floor slim pair
+                else:
+                    _broken = _st in ("blocked", "claimed", "tilt")
                 if not _broken:
                     # H outranks style: a delivered ring that presses a box or
                     # crosses an edge is not a ring we are allowed to keep
@@ -4007,7 +4044,8 @@ class Router:
             ia, ib = self.eidx.get((a, b)), self.eidx.get((b, a))
             if ia is None or ib is None or ia in frozen or ib in frozen:
                 continue
-            if not _es.is_axis_pair(_node_rect(self.N[a]), _node_rect(self.N[b])):
+            if not mutual_rail and not _es.is_axis_pair(
+                    _node_rect(self.N[a]), _node_rect(self.N[b])):
                 continue
             ra, rb = routes.get(ia), routes.get(ib)
             if not ra or not rb:
@@ -4033,6 +4071,14 @@ class Router:
             ok = all(_gates.edge_gate_check(self, i, routes, base, _gates.STRAIGHTEN,
                                            stats=self._edge_stats(i, routes))
                      for i in (ia, ib))
+            if ok and mutual_rail:
+                # candidate flag: the two drawn lines must also keep the
+                # pair separation floor between THEM (off-axis chords may
+                # differ, so the +-sep/2 guarantee does not hold)
+                _sep = min_pair_dist(sample_polyline(drawn[ia]),
+                                     sample_polyline(drawn[ib]))
+                if _sep is None or _sep < LENS_PAIR_MIN_SEP - 1e-9:
+                    ok = False
             if not ok:
                 for i in (ia, ib):
                     routes[i]["kind"] = saved[i][0]
