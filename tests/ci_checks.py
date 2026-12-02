@@ -1113,6 +1113,48 @@ def main():
                       "dir correctly flagged as non-deliverable (exit 1)")
 
         mark("L: D0 no-ortho-delivery gate (demos scan + synthetic fixture flag)")
+
+        # ── N. Verification-asset gate (P1-4: the acceptance probes,
+        # solidified into permanent tools).  Two independent judgments:
+        #   1. tools/font_independence.py -- with-font vs forced-fontless
+        #      renders of the golden set must be byte-identical (LF-folded
+        #      sha256 of the five delivered products).  On a runner without
+        #      the measuring fonts this passes trivially on both legs; its
+        #      teeth live in the negative control (the two known
+        #      font-dependent examples go RED with the gate engaged, GREEN
+        #      under --report-only) and on any fontful dev machine.
+        #   2. scripts/conformance_baseline.py -- measured with the gate
+        #      floor engaged: every corpus graph must render and the
+        #      matched-edge count must stay >= 89.  89 = the measured
+        #      baseline of the current engine (registry #18/#19 caliber,
+        #      89/93; the remaining 4 divergences sit in the two
+        #      owner-pending spec families §1.1/§3.1).  A regression
+        #      (any new mismatch or a render failure) turns the job red.
+        if _on("N"):
+            r_sh = subprocess.run(
+                [sys.executable,
+                 os.path.join(root, "tools", "font_independence.py"),
+                 "--outdir", os.path.join(tmp, "N-font-shutter")],
+                cwd=root, capture_output=True, text=True, encoding="utf-8",
+                errors="replace")
+            print(r_sh.stdout.rstrip())
+            if r_sh.returncode != 0:
+                failures.append("font-independence shutter FAILED (exit "
+                                f"{r_sh.returncode})\n"
+                                + (r_sh.stderr[-800:] or r_sh.stdout[-2000:]))
+            r_cf = subprocess.run(
+                [sys.executable,
+                 os.path.join(root, "scripts", "conformance_baseline.py"),
+                 "--outdir", os.path.join(tmp, "N-conformance"),
+                 "--min-match", "89"],
+                cwd=root, capture_output=True, text=True, encoding="utf-8",
+                errors="replace")
+            print(r_cf.stdout.rstrip())
+            if r_cf.returncode != 0:
+                failures.append("conformance gate FAILED (--min-match 89, "
+                                f"exit {r_cf.returncode})\n"
+                                + (r_cf.stderr[-800:] or r_cf.stdout[-2000:]))
+        mark("N: font-independence shutter + conformance floor (89/93)")
         mark("END")
         total = sum(d for _, d in _PHASES)
         print("\nPhase timing (local machine baseline / compare with GH runner):")

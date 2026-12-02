@@ -432,6 +432,10 @@ def main():
         "conformance-baseline"))
     ap.add_argument("--only", default=None,
                     help="restrict to one tag (smoke)")
+    ap.add_argument("--min-match", type=int, default=None, metavar="N",
+                    help="gate teeth (CI phase N): exit 1 unless every corpus "
+                         "graph rendered AND the matched-edge count is >= N. "
+                         "Default None = measurement only, no verdict.")
     args = ap.parse_args()
     os.makedirs(args.outdir, exist_ok=True)
 
@@ -546,6 +550,23 @@ def main():
     print("wrote", jpath)
     print("wrote", mpath)
 
+    if args.min_match is not None:
+        # The CI judgment (phase N): the measurement above is only the
+        # instrument; this floor is the teeth.  A render failure shrinks the
+        # denominator silently, so it fails the gate on its own -- the floor
+        # must be earned over the FULL corpus.
+        if render_failures:
+            print("CONFORMANCE GATE FAIL: %d corpus graph(s) failed to render"
+                  % len(render_failures))
+            return 1
+        if match < args.min_match:
+            print("CONFORMANCE GATE FAIL: %d/%d match < floor %d"
+                  % (match, total, args.min_match))
+            return 1
+        print("CONFORMANCE GATE PASS: %d/%d match >= floor %d over the full "
+              "corpus (%d graphs)" % (match, total, args.min_match, len(graphs)))
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
