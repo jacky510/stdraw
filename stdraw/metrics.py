@@ -856,6 +856,22 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
     if gates:
         for k, v in gates.items():
             g[k] = v
+    # Upstream sync (stdraw 0.10.x commit 3469512, adapted to this tree):
+    # the MANUAL caliber (--from-layout replay) never gates the
+    # mechanical-grid regularity family -- a hand-drawn layout is not a
+    # mechanical grid (jacky rulings: 2026-11-26 automatic tier, extended
+    # 2026-11-27 manual tier upstream).  The measured booleans move to
+    # `reports` with a demotion note; raw metric rows stay measured; the
+    # automatic pipeline is byte-for-byte unchanged (this branch keys on
+    # from_layout, which only the manual path carries).  Same-bug local
+    # evidence: the manual12-traffic replay scored 0 crossings / 0 press /
+    # 0 anchor violations and was still refused by cv_le_035 +
+    # pitch_uniform + column_snap24_ge_060.
+    _manual_demoted = {}
+    if scene.get("from_layout"):
+        for _k in ("cv_le_035", "pitch_uniform", "column_snap24_ge_060"):
+            if _k in g:
+                _manual_demoted[_k] = g.pop(_k)
     g_pass = sum(1 for v in g.values() if v)
     reports = {
         "crossings_zero": metrics["crossings"] == 0,
@@ -869,6 +885,13 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
         "row_align_note": ("report item: row alignment is no longer a "
                            "veto (hand-pulled samples show row_align delta ~= 0)"),
     }
+    if _manual_demoted:
+        reports["regularity_demoted_note"] = (
+            "manual caliber: mechanical-grid regularity gates demoted to "
+            "report items -- a hand-drawn layout is not a mechanical grid "
+            "(jacky rulings 2026-11-26 automatic / 2026-11-27 manual; "
+            "upstream sync 3469512); raw metrics stay measured")
+        reports.update(_manual_demoted)
 
     # stdraw20 certificate ladder (jacky 2026-11-24, section 7 ruling 1 --
     # "证书门分级：降级+重定基线"): the J0-J4 priority order becomes the
@@ -901,15 +924,15 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
                    g["mutual_pairs_separated"])
     elif column_mode:
         form_ok = (g["anchors_smooth"] and g["min_gap_ge_16"] and
-                   g["cv_le_035"] and g["column_axis_aligned"] and
+                   g.get("cv_le_035", True) and g["column_axis_aligned"] and
                    g["spine_pitch_uniform"] and g["mutual_pairs_separated"])
     elif sym_mode or bowtie_mode:
         form_ok = (g["anchors_smooth"] and g["min_gap_ge_16"] and
-                   g["cv_le_035"] and g["symmetry_mirror_le_2px"] and
+                   g.get("cv_le_035", True) and g["symmetry_mirror_le_2px"] and
                    g["mutual_pairs_separated"])
     elif spine_mode:
         form_ok = (g["anchors_smooth"] and g["min_gap_ge_16"] and
-                   g["cv_le_035"] and g["spine_axis_le_2px"] and
+                   g.get("cv_le_035", True) and g["spine_axis_le_2px"] and
                    g["midline_adherence_le_2px"] and
                    g["symmetry_mirror_le_2px"] and
                    g["mutual_pairs_separated"])
@@ -922,7 +945,7 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
         # 0 crossings + 0 press.  Demoted from hard gate to report item;
         # the certificate still records the value honestly.
         form_ok = (g["anchors_smooth"] and g["min_gap_ge_16"] and
-                   g["cv_le_035"] and g["column_snap24_ge_060"] and
+                   g.get("cv_le_035", True) and g.get("column_snap24_ge_060", True) and
                    g["mutual_pairs_separated"])
     # ref-scrubbed finalize (approved 2026-11-09): honest dense-snap
     # deferral annotation -- the anchors_standard gate value stays MEASURED

@@ -107,8 +107,6 @@ def main(argv=None):
     ap.add_argument("--name", default="", help="graph name (default: the DSL graph name)")
     ap.add_argument("--theme", default=DEFAULT_STATIC_THEME, choices=sorted(THEMES),
                     help="2D demo HTML theme (default: light = the current production face)")
-    ap.add_argument("--theme-3d", default="dark",
-                    help="unused since the 3D layer retirement (2026-11-24)")
     ap.add_argument("--exact", action="store_true",
                     help="WS2 exact crossing-number layer: B&B squeeze computes cr(G) and writes the "
                          "certificate exactness block (proven_optimal/gap; requires the optional "
@@ -242,9 +240,8 @@ def main(argv=None):
     # everyone reads the 2D one -- crossings included; the crossings are
     # governed by the layout quality bands, not by a camera).  The flag is
     # accepted as a silent no-op; no 3D artifact is produced.
-    if not a.skip_3d:
-        print("[stdraw] 3D layer retired -- demo-3d.html / positions3d.json "
-              "are no longer produced (ruling 2026-11-24)")
+    # --skip-3d is accepted as a silent no-op since the 3D layer removal
+    # (upstream sync 81901db semantics; the flag exists for caller compat).
     # ── compare-auto: automatic-layout comparison for the same graph (dual certificates) ──
     if a.from_layout and a.compare_auto:
         cmp_dir = a.outdir.rstrip("/\\") + "-compare-auto"

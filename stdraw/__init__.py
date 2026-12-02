@@ -2,7 +2,7 @@
 """stdraw systems-thinking diagram engine.
 
 Three-layer architecture:
-    Layout layer (layout_auto / layout3d, replaceable implementations)
+    Layout layer (layout_auto, replaceable implementations)
     Quality layer (metrics five-metric certificate + check geometry self-inspection + loops loop semantic audit) -- this project's moat
     Viewer layer (viewer/)
 

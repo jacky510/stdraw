@@ -157,9 +157,14 @@ def run_leg(tier, legdir, budget, log):
                                      .get("meta", {}).get("position_engine", "unknown"))
                 except Exception:
                     rec["engine"] = "unknown"
-                if rec["engine"] != "cp-sat" and calib == "cp-sat-layered":
-                    log.write(f"WARN {key}: engine caliber cp-sat-layered expected "
-                              f"but layout delivered position_engine={rec['engine']}\n")
+            else:
+                # upstream sync (phase-plan P1-3c semantics): rc=0 without a
+                # layout.json must still record the engine key, or the caliber
+                # WARN below silently never fires for that graph
+                rec["engine"] = "unknown"
+            if rec["engine"] != "cp-sat" and calib == "cp-sat-layered":
+                log.write(f"WARN {key}: engine caliber cp-sat-layered expected "
+                          f"but layout delivered position_engine={rec['engine']}\n")
             for f in sorted(os.listdir(outdir)):
                 fp = os.path.join(outdir, f)
                 if os.path.isfile(fp):
