@@ -101,7 +101,7 @@ CLI 的失败面分两类，产物文件名与退出码都不同——agent 按�
 
 - 上限取 15（n≤20 硬限内留余量），拒绝发生在布局前（不先布局再给 uncertified）。
 - 退出码不重排：**0 成功 / 1 布局跑完但几何门不过 / 2 输入面错误（`parse_error.json`）/ 3 规模拒绝（`refusal.json`）**——0.10.0 起 1/2/3 已是这个语义，错误面契约只是把 2 的产物从"仅 stderr"补齐成结构化 JSON。
-- tier A 全量字节门（61 图，含 random-n20 x20）经 `sweep_tiers.py --allow-oversize` 保持不变；ci_checks B2-P 的 n20 L2 腿同旗保持其计划化降级覆盖，另加 B2-T15 拒绝腿。
+- tier A 全量字节门（60 图，含 random-n20 x20；2026-12-02 实读唯一口径收敛，见 docs/validation-tiers.md §2.1）经 `sweep_tiers.py --allow-oversize` 保持不变；ci_checks B2-P 的 n20 L2 腿同旗保持其计划化降级覆盖，另加 B2-T15 拒绝腿。
 
 ## 线型回落字段（0.10.2）
 

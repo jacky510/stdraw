@@ -172,6 +172,16 @@ def _l1_deterministic(graph, cfg, linestyle):
     )
     env = {**os.environ, "STDRAW_L1_PINNED": "1", "PYTHONHASHSEED": "0",
            "STDRAW_PKG_PARENT": pkg_parent}
+
+    def _in_process_fallback():
+        # honest fallback: same computation in-process.  Cores are required
+        # by _planarized_l1 (pinned worker recomputes them itself) -- the
+        # fallback recomputes them here or the worker-failure path dies on
+        # TypeError before it can degrade.
+        from .crossing_exact import safe_reduce
+        cores, _red = safe_reduce(graph)
+        return _planarized_l1(graph, cfg, linestyle, cores)
+
     try:
         r = subprocess.run([sys.executable, "-c", code],
                            input=json.dumps(payload),
@@ -179,12 +189,12 @@ def _l1_deterministic(graph, cfg, linestyle):
     except Exception as _exc:
         print(f"[stdraw] planarized L1 pinned worker failed ({_exc}) -- "
               "in-process fallback (determinism degraded)", file=sys.stderr)
-        return _planarized_l1(graph, cfg, linestyle)
+        return _in_process_fallback()
     if r.returncode != 0 or not r.stdout.strip():
         print(f"[stdraw] planarized L1 pinned worker failed "
               f"(rc={r.returncode}: {r.stderr.strip()[-200:]}) -- "
               "in-process fallback (determinism degraded)", file=sys.stderr)
-        return _planarized_l1(graph, cfg, linestyle)
+        return _in_process_fallback()
     out = json.loads(r.stdout.strip())
     return out["mode"], out["payload"]
 

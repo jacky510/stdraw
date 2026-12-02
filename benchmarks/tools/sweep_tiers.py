@@ -1,13 +1,14 @@
 # Tiered byte-gate sweep tool (docs/validation-tiers.md, rulings D0/D1/D4).
 #
 # Tiers:
-#   A    full byte-gate leg, 61 graphs: classic 21 (corpus/classic 19 + the
-#        2 example rendering entries examples/limits-to-growth.cld +
-#        examples/classic-cld-growth-and-burden.cld — the docs quickstart
-#        commands; hdd-supply-chain.cld is not a rendering entry) +
+#   A    full byte-gate leg, 60 graphs: classic 20 (corpus/classic — the
+#        2 docs-quickstart example entries examples/limits-to-growth.cld +
+#        examples/classic-cld-growth-and-burden.cld are byte-identical
+#        copies of corpus classic files, deduped by family-qualified key;
+#        hdd-supply-chain.cld is not a rendering entry) +
 #        random n10 x20 + random n20 x20
 #   B    tier-B sample leg, 5 graphs: random n30 i00/i04/i09/i14/i19
-#   full the card-closure gate (ruling D4) = A + B, 66 graphs; run once per
+#   full the card-closure gate (ruling D4) = A + B, 65 graphs; run once per
 #        card at closure, never on CI
 #   C    retired (random n50) — refused by design, never swept; the corpus
 #        stays in place with "tier": "retired" metadata in manifest.json
@@ -46,13 +47,18 @@ def sha256_file(path):
 
 
 def graph_list(tier):
-    graphs = []  # (label, cld_path)
+    graphs = []  # (label, cld_path), deduped by family-qualified key
+    seen = set()
     if tier in ("A", "full"):
         classic = sorted(glob.glob(os.path.join(REPO, "benchmarks", "corpus", "classic", "*.cld")))
         # the 2 example rendering entries (docs quickstart commands) — see header note
         for name in ("limits-to-growth.cld", "classic-cld-growth-and-burden.cld"):
             classic.append(os.path.join(REPO, "examples", name))
         for p in classic:
+            key = _graph_key("classic", p)
+            if key in seen:
+                continue  # example stems also live in corpus/classic (byte-identical copies)
+            seen.add(key)
             graphs.append(("classic", p))
     random_dir = os.path.join(REPO, "benchmarks", "corpus", "random")
     for p in sorted(glob.glob(os.path.join(random_dir, "*.cld"))):
@@ -65,6 +71,12 @@ def graph_list(tier):
         elif tier in ("B", "full") and n == 30 and idx in SAMPLE_N30:
             graphs.append(("random", p))
     return graphs
+
+
+def _graph_key(fam, cld_path):
+    """Family-qualified key (same shape as run_leg's index key): example
+    entries share stems with corpus classic, so plain duplicates collapsed."""
+    return f"{fam}/{os.path.splitext(os.path.basename(cld_path))[0]}"
 
 
 def engine_caliber():
@@ -142,7 +154,7 @@ def run_leg(tier, legdir, budget, log):
     log.flush()
     for fam, cld in graphs:
         base = os.path.splitext(os.path.basename(cld))[0]
-        key = f"{fam}/{base}"  # family-qualified: example entries share stems with corpus classic
+        key = _graph_key(fam, cld)  # family-qualified: example entries share stems with corpus classic
         if key in index:
             log.write(f"skip {key} (recorded)\n")
             continue
@@ -162,25 +174,31 @@ def run_leg(tier, legdir, budget, log):
             rc = "TIMEOUT"
         rec = {"tier": tier, "family": fam, "src": cld, "rc": rc, "elapsed_s": round(time.time() - t0, 1),
                "files": {}}
-        if rc == 0 and os.path.isdir(outdir):
-            lay_p = os.path.join(outdir, "layout.json")
-            if os.path.isfile(lay_p):
-                try:
-                    rec["engine"] = (json.load(open(lay_p, encoding="utf-8"))
-                                     .get("meta", {}).get("position_engine", "unknown"))
-                except Exception:
-                    rec["engine"] = "unknown"
-                # Only the layered path's construct FALLBACK (or an unreadable
-                # engine value) is a coverage gap under the cp-sat-layered
-                # caliber; mode-based / planarized engines are by-design
-                # non-CP-SAT paths (see engine_caliber).
-                if rec["engine"] in ("construct", "unknown") and calib == "cp-sat-layered":
-                    why = ("cp-sat found no feasible placement on either grid"
-                           if rec["engine"] == "construct"
-                           else "layout.json meta unreadable, coverage unproven")
-                    log.write(f"WARN {key}: ortools present (caliber cp-sat-layered) but the "
-                              f"layered path delivered position_engine={rec['engine']} ({why}) "
-                              f"-- cp-sat path NOT covered\n")
+        lay_p = os.path.join(outdir, "layout.json")
+        if rc == 0 and not os.path.isfile(lay_p):
+            # blind-spot fix: rc=0 with no readable layout.json (missing
+            # outdir or file) must still be engine-annotated and WARN-ed —
+            # an unset key used to silently skip the coverage warning below
+            rec["engine"] = "unknown"
+            log.write(f"WARN {key}: rc=0 but layout.json missing "
+                      f"(outdir exists: {os.path.isdir(outdir)}) -- coverage unproven\n")
+        elif rc == 0:
+            try:
+                rec["engine"] = (json.load(open(lay_p, encoding="utf-8"))
+                                 .get("meta", {}).get("position_engine", "unknown"))
+            except Exception:
+                rec["engine"] = "unknown"
+            # Only the layered path's construct FALLBACK (or an unreadable
+            # engine value) is a coverage gap under the cp-sat-layered
+            # caliber; mode-based / planarized engines are by-design
+            # non-CP-SAT paths (see engine_caliber).
+            if rec["engine"] in ("construct", "unknown") and calib == "cp-sat-layered":
+                why = ("cp-sat found no feasible placement on either grid"
+                       if rec["engine"] == "construct"
+                       else "layout.json meta unreadable, coverage unproven")
+                log.write(f"WARN {key}: ortools present (caliber cp-sat-layered) but the "
+                          f"layered path delivered position_engine={rec['engine']} ({why}) "
+                          f"-- cp-sat path NOT covered\n")
             for f in sorted(os.listdir(outdir)):
                 fp = os.path.join(outdir, f)
                 if os.path.isfile(fp):
@@ -234,7 +252,7 @@ def compare(index_path_a, index_path_b):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="tiered byte-gate sweep (A/B/full; C retired)")
     ap.add_argument("--tier", required=True, choices=["A", "B", "full", "C"],
-                    help="A=61 graphs, B=n30 sample 5, full=A+B closure gate (D4), "
+                    help="A=60 graphs, B=n30 sample 5, full=A+B closure gate (D4), "
                          "C=retired, refused")
     ap.add_argument("--outdir", required=True, help="leg output dir (holds sweep_index.json)")
     ap.add_argument("--budget", type=int, default=900,
