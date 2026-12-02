@@ -1337,3 +1337,77 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 - **A4 待 owner 补理由**：v4 判决表行 3「轴上允许折线却禁弧」缺读者可验证的几何理由——本卡不自行降级为报告项，留 owner 补。
 - **A2 真空格未触发**：行 1 列②「直连可行 + 透镜弧 sag<6px」的空格在本卡语料上未成为交付路径（互指对透镜按既有契约闭合），未需 owner 拍板。
 - **byte-pinned 消费方**：8777 STDRAW_PIN 类整文件 pin 的消费方会在 19 图的 `layout.json` / `certificate.json` / `demo-2d.html` 及 5 图 `loops_audit.json` 上看到差异（线型 + 记账块 + 证书报告项改名）；`graph.json` / `graph.cld` / `geometry_report.json` 字节不变的图占多数但含 `loop_arcs` 键的图 `layout.json` 会变——消费方升级时按本条逐类核对，不做静默假设。
+## 18. 登记 #18：§21 conformance 基线——交付形态 vs `edgestyle.decide()` 判决一致率（B 否决层决策输入，2026-12-02）
+
+### 18.1 来源、性质与口径
+
+- **来源**：交接单待办 2（`<user-home>/Documents/hermes-reports/stdraw/handoff-2026-11-30.md`）——owner 定「生成器归生成器，路由表归路由表」，B = 表禁止的形态在出口被否决；本登记先测基线，是 owner 拍板 B 做不做的决策输入。
+- **性质**：**纯测量登记**——不改引擎行为（`stdraw/routing.py` / `stdraw/edgestyle.py` / `stdraw/gates.py` 一字未动），只新增测量脚本 `scripts/conformance_baseline.py` + 本登记；不 bump 版本、不碰 `tests/golden/baseline.json`、不重渲 demos/gallery。渲染产物落 `--outdir`（仓外），仓内零产物字节变化。
+- **语料（14 图，全部 rc=0，无分母剔除）**：金标准 8（GaU 带 `--pitch 96`，与 golden_gate 同配方）+ WorkBuddy 4（`benchmarks/corpus/classic/` 的 limits-to-growth / bullwhip / fixes-that-fail / shifting-the-burden——名单唯一权威出处 = `docs/edge-placement-rules-v1.md` §20.1 与登记 #13/#14）+ 同一验收批次 6 legend fixture 中补齐 2（zh-dense = `benchmarks/corpus/classic/classic-cld-growth-and-burden.cld`、en-dense = `examples/hdd-supply-chain.cld`；排除与金标准重叠的 zh-gau96 / en-golden，出处 = 验收方 `probe_visual.py` FIXTURES）。
+- **测量口径**（全写进脚本 docstring 与输出 JSON `caliber` 块，已对齐 probe_table2 口径）：
+  - **一致** = 交付形态规范映射 == `Decision.style`：`line→line`；弧且非轴互指对→`lens`；`rail`/`lens_form=offset-pair`→`rail`；`vg/poly/lane/detour`→`poly`；其余弧→`arc`。**lens vs arc、rail vs line 不算一致**（§21 不同行）。
+  - **axis**：只认 `routing.AXIS_ENGINES` 引擎 + 最多节点 x 列 + 端点 ±0.5px；**mutual** = a<->b 双向；**loop_member/loop_chord** 从 graph.json 声明回路推；**dense_hub** = `routing.DENSE_MIN_DEG` 拓扑判据。
+  - **可行性（引擎仪器）**：`gates.edge_gate_check(STRAIGHTEN)` 对交付态 `GateBaseline`（= `straighten_degenerate_arcs` 分支 1 同一验收判据）；弧候选 = `adaptive_arc_k`+`ARC_KS` 阶梯 ∪ **交付弧本身**；poly = `Router._candidates` 非 line/arc 池；rail = `edgestyle.rail_paths` 双偏移线；带/长预算 = `edgestyle.sag_ok`/`length_ok`，鼓包用 `gates.arc_bulge`。
+  - **Y8 读法**：不一致边判 Y8-only 当且仅当 yield 恰为 `[honest-fallback]`；空 yield（表行无让步被交付推翻）或任何其他码 = 非 Y8 背离边，单列。
+- **可复算**：`<repo>/.venv/Scripts/python.exe scripts/conformance_baseline.py --outdir <任意目录>`（实测约 4 分钟，14 图全渲染 + 逐边判决比对）；产物 `conformance_baseline.json` / `.md`存档于本卡任务附件。
+
+### 18.2 汇总（程序现读，2026-12-02，引擎 = main `5b984e5`）
+
+| 项 | 数 |
+|---|---|
+| 语料 / 渲染 | 14 图，rc=0 全交付，无剔除 |
+| 总边数 | 93 |
+| 一致 | **87** |
+| 一致率 | **93.55%**（门 ≥99% 未达） |
+| 不一致边 yield 分布 | **clean（空）6 条**；`honest-fallback`（Y8）**0 条**；其他码 0 条 |
+| 非 Y8 背离边 | **6/6 全部**（逐条见 18.4，交付证据进任务附件 JSON） |
+
+### 18.3 逐图一致率（程序现读）
+
+| 图 | 引擎 | grade | 边 | 一致 | 一致率 |
+|---|---|---|---|---|---|
+| golden eroding-goals | bowtie-construct | best | 6 | 6 | 100% |
+| golden escalation | ring-construct | best | 4 | 4 | 100% |
+| golden fixes-that-fail | ring-construct | best | 4 | 4 | 100% |
+| golden growth-and-underinvestment（pitch 96） | column-construct | best | 8 | 8 | 100% |
+| golden limits-to-growth | ring-construct | best | 4 | 4 | 100% |
+| golden shifting-the-burden | ring-construct | best | 6 | 6 | 100% |
+| golden success-to-the-successful | lens-construct | best | 5 | 5 | 100% |
+| golden tragedy-of-the-commons | ring-construct | best | 6 | 5 | 83.3% |
+| workbuddy limits-to-growth | column-construct | best | 7 | 7 | 100% |
+| workbuddy bullwhip | column-construct | best | 6 | 6 | 100% |
+| workbuddy fixes-that-fail | sym-construct | best | 5 | 3 | 60.0% |
+| workbuddy shifting-the-burden | bowtie-construct | best | 8 | 6 | 75.0% |
+| probe classic-cld-growth-and-burden | spine-construct | best | 13 | 12 | 92.3% |
+| probe hdd-supply-chain | comb-construct | best | 11 | 11 | 100% |
+
+### 18.4 六条背离边逐条（含交付侧实测）
+
+| 图 | 边 | 交付 | 判决（yield） | 交付实测 | 族 |
+|---|---|---|---|---|---|
+| golden tragedy-of-the-commons | `total->gain` | `line` | `arc`（§3.1 回路和弦，空） | press 0 / 净距 127.0 / 角 90° / 交叉 0——干净直线 | F1 和弦 |
+| workbuddy fixes-that-fail | `fix->relief` | `arc` | `line`（§F default，空） | 弧鼓包 7.78px（14.9%）可读；**终态弦 gate-clean**（press 0 / 净距 43.7 / 角 29.2） | F2 成员弧残留 |
+| workbuddy fixes-that-fail | `fix->consequence` | `arc` | `line`（§F default，空） | 同上（镜像边） | F2 |
+| workbuddy shifting-the-burden | `symptom_fix->problem` | `line` | `lens`（§1.1 互指对，空） | 平行直线对 msep 8.41px（< `LENS_PAIR_MIN_SEP` 12）；透镜弧候选实测可行（sag 14.34px 过带） | F3 互指对直线化 |
+| workbuddy shifting-the-burden | `problem->fundamental` | `line` | `lens`（§1.1，空） | 同上（对偶边） | F3 |
+| probe classic-cld-growth-and-burden | `quickfix->crowding` | `line` | `lens`（§1.1，空） | 平行直线对 msep 15.54px；经 `mutual_straight_reroute` 通道交付（其 docstring 本例即量测样本） | F3 |
+
+**量器修正记录（诚实记账）**：首轮弧可行性只测 `ARC_KS` 阶梯，漏掉引擎 preset/金点弧曲率（实测交付弧鼓包 49%–131%，阶梯上限 ~37%），把 workbuddy limits-to-growth 2 条 + bullwhip 1 条误报为「判决 poly vs 交付 arc」背离（首轮总体 84/93 = 90.32%）；把**交付弧本身**并入候选集后 3 条转一致（弧可行性 = 真），终值 87/93。该修正只影响量器、不动引擎。
+
+### 18.5 若要达到 ≥99%，需要动哪里（owner 拍板 B 的直接输入）
+
+93 边 ≥99% ⇒ ≥92 一致 ⇒ 至少修 4/6 条。三族分解：
+
+1. **F3 互指对透镜化（3 条）——路由出口可修**：引擎已有 F1 透镜双弧候选与 `mutual_straight_reroute` 通道；B 做成出口否决时，把「直线可胜的互指对」按 §1.1 重布为透镜（或表侧给 §1.1 加「平行直线例外」行——是表改动不是路由改动，须 owner 裁）。注意其中 1 条交付 msep 8.41px 已低于 `LENS_PAIR_MIN_SEP` 12。
+2. **F2 成员弧残留（2 条）——路由出口可修**：两条弧在**终态**弦 gate-clean（管道中段不净），出口相位再跑一次 straighten 类 pass 即转直；与 #17「成员直线」方向一致。
+3. **F1 回路和弦（1 条）——表侧先裁**：§3.1 仍规定和弦画弧（#17.8 明确保留），但交付政策已全面走直线（#17 方向）。B 若按表否决，会把 tragedy 一条 90° 干净直线改成弧——与 owner #17 裁定方向相反；**建议 owner 先裁 §3.1 行去留，再决定 B 是否覆盖该族**。
+
+量化：F3+F2 = 5 条 → 92/93 = 98.92%（仍差 1 条）；F1+F2+F3 = 100%；若 F1 走表侧废除 → 路由只修两族即 93/93。**结论：B 做成「出口改交付」要在路由上同时动两处（互指对透镜化 + 终态直线化复检），外加一处表侧先裁（§3.1 和弦行）；单修一族到不了 99%。**
+
+### 18.6 边界与不解决项
+
+- `decide()` / `apply_consistency()` 在产品代码里仍是 0 调用方（本登记未改变该事实）；B 是否把判决层接入出口 = owner 另卡。
+- 量器可行性候选集 ≠ 生产评分全集（无 preset 弧枚举、无 cost 排序、无 I1/I2 一致性相位）——量的是「可行性 + 表判决」，非复刻生产选择过程；这正是 6 条背离存在的结构性原因，也是 B 的动机本身。
+- `template_style` / `user_style` 本语料恒 None（模板 wrapper 丢弃线型几何，#13.4 注 1；夹具无用户线型）；`group_key` / `mirror_key` / `reference_chord` 未构造（`decide()` 不消费，属 `apply_consistency` 输入）。
+- n30 / n50 不跑（硬限）；金标准基线未碰。
+
