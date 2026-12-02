@@ -215,7 +215,7 @@ joins two boxes of the column is not the skeleton.
 
 | level | condition | anchor | line |
 |---|---|---|---|
-| P0 | `--from-layout`, waypoint, `@anchors`, explicit style | user | user |
+| 0.1 | `--from-layout`, waypoint, `@anchors`, explicit style | user | user |
 | 1.1 | mutual pair, NOT on the axis | facing corners (horizontal) or golden points (vertical) | lens, each arc >= 15% of its chord |
 | 1.2 | mutual pair ON the axis | symmetric golden pair on one face | rail: two parallel straight lines, >= 6px apart, never an arc |
 | 1.3 | single axis edge | axis-collinear anchors only | straight (a polyline when the chord is blocked) |
@@ -225,7 +225,9 @@ joins two boxes of the column is not the skeleton.
 | I1 | mirror pair | anchors, style and route mirrored together | same |
 | I2 | same box + same exit face + reference chords within 20% | same anchor pattern | same style |
 | I3 | slot budget exceeded | spill to the adjacent face | -- |
+| 3.0 | loop member (adjacent pair inside a declared loop of >= 3 nodes; not a mutual pair, not on the axis, not a template member, not a loop chord -- a chord is captured by 3.1 first) | midpoint | straight (2026-11-30 owner ruling "the straight line is right"; the 2026-11-25 "default arc" is repealed by section 21.8); only when the straight chord fails the hard gates it falls back to an outward arc -> polyline -> change the layout -> Y8, with the certificate recording the forced reason |
 | 3.1 | loop chord | golden points | arc, >= 10% sag, length <= 2.0 x chord |
+| 3.2 | arcs inside one loop bow the same way | -- | same direction, tie-break only (before T); never overrides I1/I2 |
 | 3.3 | sag band | -- | 10%..60% of the chord for voluntary arcs; forced arcs are exempt from the ceiling only |
 | 3.4 | length budget | -- | arc 2.0 voluntary / 3.5 forced; polyline 2.5 / 4.0 |
 | F | nothing matched | midpoint | straight |

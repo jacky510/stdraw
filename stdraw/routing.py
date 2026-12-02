@@ -287,17 +287,27 @@ def loop_arc_audit(nodes, edges, loops, routes, clearance=CLEARANCE, pitch=80,
             # 2026-11-30, rules-v1 sections 21.4 / 21.8)
             straight_n += 1
             if i in straightened:
-                # informational only: a template / B-rule golden-point arc
-                # WAS requested here and the anchor-angle ladder flattened
-                # it below the readable floor, so the straight chord
-                # replaced it (gates.STRAIGHTEN recheck).  Under the
-                # straight default the delivery is conforming; the measured
-                # sag is kept so the geometry is never silently wrong.
+                # informational only: an arc WAS requested here (template /
+                # B rule / a mid-pipeline forced arc) and the straight chord
+                # replaced it at the exit (gates.STRAIGHTEN recheck).  Under
+                # the straight default the delivery is conforming; the
+                # measured sag is kept so the geometry is never silently
+                # wrong.  The reason says which recheck converted it: the
+                # readable-floor pass (sag below DEGENERATE_ARC_SAG) or the
+                # row-3.0 terminal recheck (any sag, terminal chord
+                # gate-clean).
+                if (info.get("straightened_from")
+                        == "loop-member-recheck"):
+                    _why = ("loop-member terminal recheck (sag=%.2fpx; the "
+                            "terminal chord is gate-clean, so the straight "
+                            "chord is delivered)" % straightened[i])
+                else:
+                    _why = ("degenerate-arc (sag=%.2fpx < %.1fpx)"
+                            % (straightened[i], DEGENERATE_ARC_SAG))
                 fallbacks.append({
                     "edge": "%s->%s" % (a, b),
                     "delivered": "line",
-                    "preferred_arc": ("degenerate-arc (sag=%.2fpx < %.1fpx)"
-                                      % (straightened[i], DEGENERATE_ARC_SAG))})
+                    "preferred_arc": _why})
             continue
         name = "%s->%s" % (a, b)
         if i in templated:
@@ -4139,7 +4149,7 @@ class Router:
         return report
 
     # -- degenerate-arc fallback (readable-arc floor) ----------------------
-    def straighten_degenerate_arcs(self, routes, frozen=()):
+    def straighten_degenerate_arcs(self, routes, frozen=(), loop_members=()):
         """Deliver a compressed arc as a straight line, or raise it to a readable arc.
 
         The loop-direction default (T10) makes a loop-member line prefer an
@@ -4167,6 +4177,21 @@ class Router:
           3. Keep the delivered arc when neither branch clears the gates
              (honest degrade; recorded as blocked).
 
+        Terminal recheck for loop members (docs/edge-placement-rules-v1.md
+        section 21.4 row 3.0): ``loop_members`` -- edge indices that are
+        declared-loop adjacent members (not mutual pairs, not axis edges;
+        constructed mode-template arcs are IN scope, exactly as in the
+        degenerate branch above) -- get the branch-1 straight-chord check
+        REGARDLESS of their sag: an arc that the mid-pipeline scoring or the
+        placement template forced while some other line still occupied the
+        chord has no reader-visible reason once every route is final and the
+        chord is gate-clean.  The
+        conversion carries ``straightened_from = "loop-member-recheck"``; a
+        member whose chord is NOT gate-clean keeps its delivered arc
+        verbatim (the forced-arc ladder of row 3.0 applies unchanged, and
+        ``loop_arc_audit`` measures the straight-chord defects for the
+        certificate) -- no raise, no blocked entry.
+
         Mutual pairs are exempt: their lens contract (two visibly bowing
         arcs, gates.arc_bulge) is not this pass's business.  Frozen edges
         (user waypoints / anchors / forced styles) are skipped.  A route
@@ -4179,6 +4204,7 @@ class Router:
         """
         report = {"straightened": [], "raised": [], "blocked": [],
                   "by_index": {}, "raised_by_index": {}, "blocked_by_index": {}}
+        members = set(loop_members or ())
         for i in sorted(routes):
             if i in frozen:
                 continue
@@ -4193,7 +4219,8 @@ class Router:
             mx = (pts[0][0] + pts[-1][0]) / 2.0
             my = (pts[0][1] + pts[-1][1]) / 2.0
             sag = arc_sag(pts, ctrl)
-            if sag >= DEGENERATE_ARC_SAG:
+            member = i in members
+            if sag >= DEGENERATE_ARC_SAG and not member:
                 continue
             pa, pb = list(pts[0]), list(pts[-1])
             before_pts = [list(p) for p in pts]
@@ -4215,13 +4242,29 @@ class Router:
             r["points"] = [list(pa), list(pb)]
             del r["ctrl"]
             if _gate_ok():
-                r["straightened_from"] = "degenerate-arc"
+                # above the readable floor this is the row-3.0 terminal
+                # recheck converting a mid-pipeline forced arc, not the
+                # degenerate-arc floor pass -- the reason says which
+                rechecked = member and sag >= DEGENERATE_ARC_SAG
+                r["straightened_from"] = ("loop-member-recheck" if rechecked
+                                          else "degenerate-arc")
                 r["straightened_sag"] = round(sag, 2)
                 report["by_index"][i] = round(sag, 2)
                 report["straightened"].append(
                     {"edge": "%s->%s" % (a, b), "sag": round(sag, 2),
                      "chord": round(math.hypot(pb[0] - pa[0],
-                                               pb[1] - pa[1]), 1)})
+                                               pb[1] - pa[1]), 1),
+                     "reason": r["straightened_from"]})
+                continue
+            if member and sag >= DEGENERATE_ARC_SAG:
+                # row-3.0 member whose terminal chord is NOT gate-clean: the
+                # delivered arc IS the forced fallback (row 3.0 ladder) --
+                # restore it verbatim; no raise (the arc is already above the
+                # readable floor) and no blocked entry (loop_arc_audit
+                # measures the straight-chord defects for the certificate)
+                r["kind"] = "arc"
+                r["points"] = before_pts
+                r["ctrl"] = before_ctrl
                 continue
             # -- branch 2: raise the bulge on the same anchors / side ------
             # The raise is judged by the same caliper as the read test above, so

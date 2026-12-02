@@ -17,7 +17,7 @@ Coverage:
      exactly once, monotonically (no 1 -> line, 3 -> arc, 4 -> line jitter);
   7. the loop_arcs audit reports the measured reason
      ``degenerate-arc (sag=Xpx < 6.0px)`` for a straightened loop member;
-  8. the raise branch (rule §20.1 branch 2): when the chord itself is not
+   8. the raise branch (rule §20.1 branch 2): when the chord itself is not
      gate-clean, the arc is kept but its bulge is raised to the readable floor
      on the same anchors and the same side (``arc_raised_from`` /
      ``arc_raised_sag``);
@@ -27,6 +27,14 @@ Coverage:
  10. layout() integration: the classic column-chain figure delivers the
      near-pair lines straight with the provenance marker and no non-mutual
      arc below the floor, deterministically across two runs.
+ 11. the row-3.0 terminal recheck (``loop_members``): a readable arc (sag
+     above the floor) of a loop member is converted to the straight chord
+     when the terminal chord is gate-clean
+     (``straightened_from = "loop-member-recheck"``); kept verbatim (no
+     raise, no blocked entry) when the chord is not gate-clean; members
+     below the floor still report ``degenerate-arc``; non-members above
+     the floor are untouched; the loop_arcs audit names the recheck as
+     the reason.
 """
 import os
 import sys
@@ -222,6 +230,75 @@ def test_loop_arcs_audit_reports_degenerate_reason():
     assert reasons["a->b"] == "degenerate-arc (sag=2.50px < 6.0px)"
 
 
+def test_loop_member_terminal_recheck_converts_readable_arc():
+    """Row 3.0 (registry #18.4 F2): a readable arc (sag above the floor) of a
+    loop member whose TERMINAL chord is gate-clean has no reason to stay an
+    arc -- the exit-phase recheck delivers the straight chord."""
+    rtr = _router(NODES_PAIR, [("a", "b")])
+    routes = {0: _arc_route(PA, PB, 8.0)}      # sag 8.0 >= floor 6.0
+    rep = rtr.straighten_degenerate_arcs(routes, loop_members={0})
+    r = routes[0]
+    assert r["kind"] == "line"
+    assert r["points"] == [PA, PB]
+    assert "ctrl" not in r
+    assert r["straightened_from"] == "loop-member-recheck"
+    assert r["straightened_sag"] == 8.0
+    assert rep["straightened"][0]["reason"] == "loop-member-recheck"
+    assert rep["raised"] == [] and rep["blocked"] == []
+
+
+def test_loop_member_recheck_blocked_keeps_arc_verbatim():
+    """Negative control: the terminal chord is NOT gate-clean (an obstacle
+    sits on it) -- the readable arc is the forced fallback and is restored
+    byte-for-byte: no raise (already readable), no blocked entry (the
+    loop_arcs audit measures the chord defects itself)."""
+    nodes = dict(NODES_PAIR)
+    nodes["c"] = (0.0, 40.0, 48.0, 22.0)
+    rtr = _router(nodes, [("a", "b")])
+    routes = {0: _arc_route(PA, PB, 8.0)}
+    before = (routes[0]["kind"], [list(p) for p in routes[0]["points"]],
+              list(routes[0]["ctrl"]))
+    rep = rtr.straighten_degenerate_arcs(routes, loop_members={0})
+    assert (routes[0]["kind"], routes[0]["points"],
+            routes[0]["ctrl"]) == before
+    assert rep["straightened"] == [] and rep["raised"] == []
+    assert rep["blocked"] == []
+    assert "straightened_from" not in routes[0]
+
+
+def test_loop_member_below_floor_still_reports_degenerate():
+    rtr = _router(NODES_PAIR, [("a", "b")])
+    routes = {0: _arc_route(PA, PB, 2.5)}
+    rep = rtr.straighten_degenerate_arcs(routes, loop_members={0})
+    assert routes[0]["straightened_from"] == "degenerate-arc"
+    assert rep["straightened"][0]["reason"] == "degenerate-arc"
+
+
+def test_loop_arcs_audit_reports_recheck_reason():
+    """The certificate block names the terminal recheck, not the floor pass,
+    when the conversion happened above DEGENERATE_ARC_SAG."""
+    from stdraw import routing as _R
+    import types
+    loop = types.SimpleNamespace(nodes=["a", "b", "c"], kind="R", id="R1")
+    nodes = dict(NODES_PAIR)
+    nodes["c"] = (200.0, 40.0, 48.0, 22.0)
+    edges = [("a", "b"), ("b", "c"), ("c", "a")]
+    routes = {
+        0: {"kind": "line", "points": [list(PA), list(PB)],
+            "straightened_from": "loop-member-recheck",
+            "straightened_sag": 7.78},
+        1: _arc_route([48.0, 80.0], [152.0, 40.0], 20.0),
+        2: _arc_route([152.0, 40.0], [48.0, 0.0], 20.0),
+    }
+    rec = _R.loop_arc_audit(nodes, edges, [loop], routes, R.CLEARANCE, 80,
+                            straightened={0: 7.78})
+    reasons = {f["edge"]: f["preferred_arc"] for f in rec["fallbacks"]}
+    assert reasons["a->b"] == ("loop-member terminal recheck (sag=7.78px; "
+                              "the terminal chord is gate-clean, so the "
+                              "straight chord is delivered)")
+    assert reasons["a->b"].startswith("loop-member terminal recheck")
+
+
 def test_layout_integration_and_determinism():
     with open(CLASSIC, encoding="utf-8") as f:
         graph = parse(f.read())
@@ -239,11 +316,16 @@ def test_layout_integration_and_determinism():
                          "fixes-that-fail.cld")
     v4 = layout(parse(open(fixes, encoding="utf-8").read()))
     marked = [e for e in v4["edges"] if e["route"].get("straightened_from")]
-    assert marked, "expected degenerate template arcs in fixes-that-fail"
+    assert marked, "expected straightened template arcs in fixes-that-fail"
     for e in marked:
         assert e["route"]["kind"] == "line"
-        assert e["route"]["straightened_from"] == "degenerate-arc"
-        assert e["route"]["straightened_sag"] < R.DEGENERATE_ARC_SAG
+        why = e["route"]["straightened_from"]
+        if why == "degenerate-arc":
+            assert e["route"]["straightened_sag"] < R.DEGENERATE_ARC_SAG
+        else:
+            # row-3.0 terminal recheck (registry #18.4 F2): a readable
+            # template arc whose terminal chord is gate-clean
+            assert why == "loop-member-recheck", why
     # no non-mutual arc below the readable floor survives (perpendicular
     # caliper -- the one gates.arc_bulge and the pass itself share)
     edges = v4["edges"]
