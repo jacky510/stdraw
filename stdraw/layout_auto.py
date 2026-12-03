@@ -117,6 +117,11 @@ class AutoConfig:
     column_order: list = None
     hub_side: dict = None
     target_w: int = 1280
+    # routing-exit veto of the joint decision table (edgestyle §21): a
+    # delivered shape that contradicts the table on an owner-ruled row is
+    # re-served when the table's shape passes every hard gate on the final
+    # canvas; False = historical behavior (the veto never runs).
+    table_veto: bool = True
     target_h: int = 680
     aspect_min: float = 1.5
 
@@ -2976,6 +2981,57 @@ def _plan_routes(graph, nodes, edges, pos, y, widths, card_h, engine,
     return nodes_px, router, routes, er_kinds, er_presets, er_report
 
 
+def _table_veto(router, routes, graph, skip=()):
+    """Routing-exit veto of the joint decision table (edgestyle §21).
+
+    On the final canvas, every edge whose delivered line shape contradicts
+    the table -- on a row that recorded no yield -- is re-served in the
+    table's shape when that shape is deliverable here.  "Deliverable" is
+    one instrument, stdraw.edgefacts: the table's feasibility facts ARE the
+    veto's acceptance (both endpoints on the 16 standard anchors -- the
+    certificate's anchors_standard gate; the router's evaluation in honest
+    mode, the standard anchors sitting 3px inside the border; the table's
+    hard gates read absolutely -- box press 0, crossings 0 in the router's,
+    the sibling and the visual caliber, raw-border clearance, certificate
+    departure angle, mutual-pair separation -- and, against the delivered
+    route, own-box body intrusion and line-line coincidence not up), so a
+    verdict on an owner-ruled row is
+    servable by construction and the veto picks the first minimum score
+    among the very candidates the facts were measured on (the same
+    generator, band and forced flag).  When nothing is servable the canvas
+    stays byte-identical.  Served shapes: line and arc.  Not served, by
+    design: yielded rows (the axis family and honest fallbacks), the
+    mutual-pair forms (lens / rail) and detour verdicts (no candidate
+    generator puts a detour on the standard anchors).  Edges are visited
+    in index order, each measured on the canvas as it stands then.
+    Deterministic: fixed edge order, candidate order, first minimum score.
+    Returns the served records.
+    """
+    from . import edgefacts as ef
+    nodes = {v: (p[0], p[1], p[2] * 2.0, p[3] * 2.0)
+             for v, p in router.N.items()}
+    edges = router.edges
+    ctx = ef.canvas_context(nodes, edges)
+    loops = getattr(graph, "loops", [])
+    served = []
+    for i in sorted(routes):
+        if i in skip:
+            continue
+        a, b = edges[i]
+        facts, dec, dl = ef.measure_edge(router, routes, i, loops, ctx,
+                                         nodes)
+        if dec.style == dl or dec.yielded:
+            continue
+        ok = ef.servable_style(router, routes, i, facts, dec.style)
+        if not ok:
+            continue          # a detour verdict, a pair form, nothing servable
+        _score, info = min(ok, key=lambda t: t[0])
+        routes[i] = info
+        served.append({"edge": "%s->%s" % (a, b), "from": dl,
+                       "to": dec.style, "note": dec.note})
+    return served
+
+
 def _visual_hotspot_reroute(router, routes, edges, clearance, skip=(),
                             max_rounds=8):
     """Certificate-caliber hotspot reroute (stdraw20 dense frontier,
@@ -4003,6 +4059,26 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
                 # candidate was chosen on is exact for crossings/press/
                 # clearance but only approximate for line hugging)
                 _rec["delivered"] = _info
+    # routing-exit veto of the joint decision table (edgestyle §21): a
+    # delivered shape that contradicts the table on an owner-ruled row is
+    # re-served in the table's shape when that shape passes every hard gate
+    # on this canvas; otherwise the canvas stays byte-identical.  AUTO
+    # layered path only -- never on manual routes or constructed engines
+    # (the hotspot reroute's guard), never on frozen edges.
+    if cfg.table_veto and manual is None \
+            and not str(engine).endswith("-construct"):
+        _vfrozen = set()
+        for _i, (_a, _b) in enumerate(edges):
+            if constructed.get((_a, _b)) is not None:
+                _vfrozen.add(_i)
+        _veto = _table_veto(router, routes, graph, skip=_vfrozen)
+        if _veto:
+            if from_meta is not None:
+                from_meta["table_veto"] = _veto
+            print("[stdraw] table veto: %d edge(s) re-served (%s)"
+                  % (len(_veto), ", ".join(
+                      "%s %s->%s" % (r["edge"], r["from"], r["to"])
+                      for r in _veto[:6])))
     # M2-A quantize-then-measure accounting boundary: the router-theory
     # crossing count is taken on DELIVERED-precision coordinates, so the
     # stored router_cross_pairs and the certificate's delivered-geometry

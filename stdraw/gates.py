@@ -108,6 +108,17 @@ SNAP = GatePolicy(name="anchor_snap", clearance_margin=None,
 # -- registered caliber gap, docs/routing-gates.md section 3 item 5).
 SNAP_RETRY = GatePolicy(name="snap_retry_conflicts", clearance_margin=None,
                         own_check="press", sibling=True, cert_angle=True)
+# G-TABLE-VETO routing-exit veto of the joint decision table
+# (layout_auto._table_veto): the table's hard gates read ABSOLUTELY --
+# press == 0 against other boxes, crossings == 0 (the baseline caps the
+# count at 0 and fixes the sibling count at 0; edgefacts.veto_gate),
+# raw-border clearance (margin 0), certificate departure angle, mutual-pair
+# separation floor 4px; own-box body intrusion monotone vs the delivered
+# route (the anchors sit 3px inside the border -- the absolute _own_box_ok
+# gate cannot pass there, anchor_snap's caliber); line-line coincidence no
+# worse.
+TABLE_VETO = GatePolicy(name="table_veto", press_mode="zero", own_check="press",
+                        sibling=True, cert_angle=True, coincide=True)
 
 
 @dataclass
