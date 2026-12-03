@@ -32,7 +32,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from stdraw.anchors import rounded_tip, standard_anchors  # noqa: E402
+from stdraw.anchors import rail_tip, rounded_tip, standard_anchors  # noqa: E402
 from stdraw.dsl import parse  # noqa: E402
 from stdraw.gates import LENS_BULGE_MIN, arc_bulge  # noqa: E402
 from stdraw.layout_auto import layout  # noqa: E402
@@ -277,3 +277,80 @@ def test_column_residual_with_spine_neighbour_takes_the_anchor_row():
                    tips[("performance", "limit")][1] - tips[("capacity", "limit")][1])
     assert d >= 8.0
     assert cert["grade"] == "best" and cert["gates"]["visual_crossings_zero"] is True
+
+
+# -- 6. rail arrow landing (the arrowhead must ride the offset rail) -------
+
+_RAIL_FIGS = ("tragedy-of-the-commons", "growth-and-underinvestment",
+              "shifting-the-burden")
+_RAIL_EXAMPLES = ("classic-cld-growth-and-burden",)  # lives in examples/
+
+
+def _cld_text(name):
+    import os
+    for d in ("golden",):
+        p = os.path.join(ROOT, "tests", d, name + ".cld")
+        if os.path.exists(p):
+            return open(p, encoding="utf-8").read()
+    return open(os.path.join(ROOT, "examples", name + ".cld"),
+                encoding="utf-8").read()
+
+
+def _perp_dist_to_last_seg(tip, pts):
+    ux, uy = pts[-1][0] - pts[-2][0], pts[-1][1] - pts[-2][1]
+    n = math.hypot(ux, uy)
+    if n < 1e-9:
+        return math.hypot(tip[0] - pts[-1][0], tip[1] - pts[-1][1])
+    return abs((tip[0] - pts[-2][0]) * uy - (tip[1] - pts[-2][1]) * ux) / n
+
+
+@pytest.mark.parametrize("name", _RAIL_FIGS + _RAIL_EXAMPLES)
+def test_rail_arrow_tip_rides_the_rail(monkeypatch, name):
+    """A railed edge draws route['rail'], so the arrowhead tip must be
+    recomputed from the rail end: collinear with the rail's last segment
+    (<= 0.5px) and still on/at the rounded frame (never outside)."""
+    monkeypatch.setenv("STDRAW_MUTUAL_RAIL", "1")
+    _, v4, _ = _run(_cld_text(name), name)
+    hh = v4["meta"].get("cardH", 44) / 2.0
+    railed = [e for e in v4["edges"] if e["route"].get("rail")]
+    assert railed, "fixture must deliver rails under the trial flag"
+    for e in railed:
+        rail = e["route"]["rail"]
+        d = _perp_dist_to_last_seg(e["arrow"], rail)
+        assert d <= 0.5, (e["a"], e["b"], round(d, 2))
+        out = _signed_outside(e["arrow"], v4["nodes"][e["b"]], hh)
+        assert out <= 0.05, (e["a"], e["b"], round(out, 2))
+
+
+def test_non_rail_arrow_tips_keep_the_chord_caliber():
+    """Regression lock: without a rail the tip still comes from the route
+    chord (the rounded-corner projection class is untouched)."""
+    for name in _RAIL_FIGS + _RAIL_EXAMPLES + ("limits-to-growth",):
+        _, v4, _ = _run(_cld_text(name), name)
+        hh = v4["meta"].get("cardH", 44) / 2.0
+        for e in v4["edges"]:
+            if e["route"].get("rail"):
+                continue
+            pts = e["route"]["points"]
+            n = v4["nodes"][e["b"]]
+            tip = rounded_tip(pts[-2], pts[-1], n["x"], n["y"],
+                              n["w"] / 2.0, hh, R)
+            assert e["arrow"] == [round(tip[0], 1), round(tip[1], 1)]
+
+
+def test_rail_tip_helper_lands_on_outline_along_the_rail_ray():
+    """A rail end hanging past a corner must slide back along its own ray
+    onto the outline (collinear), never go radial off the drawn line."""
+    cx, cy, hw, hh = 246.0, 70.0, 48.0, 22.0
+    prev, end = (387.7, 199.1), (293.3, 87.1)   # real railed geometry
+    tip = rail_tip(prev, end, cx, cy, hw, hh, R)
+    out = _signed_outside(list(tip), {"x": cx, "y": cy, "w": 2 * hw}, hh)
+    assert out <= 0.05, round(out, 3)
+    cross = ((tip[0] - prev[0]) * (end[1] - prev[1]) -
+             (tip[1] - prev[1]) * (end[0] - prev[0]))
+    n = math.hypot(end[0] - prev[0], end[1] - prev[1])
+    assert abs(cross) / n <= 0.5          # on the rail ray
+    assert 0.0 <= math.hypot(tip[0] - end[0], tip[1] - end[1]) <= 3.0
+    # a rail end inside the frame slides forward along its ray onto the frame
+    inside = (240.0, 85.0)
+    assert rail_tip((240.0, 60.0), inside, cx, cy, hw, hh, R) == (240.0, 92.0)

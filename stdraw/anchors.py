@@ -90,6 +90,60 @@ def rounded_tip(p_prev, p_last, cx, cy, hw, hh, radius):
     return (ccx + (x - ccx) * radius / d, ccy + (y - ccy) * radius / d)
 
 
+def rail_tip(p_prev, p_last, cx, cy, hw, hh, radius):
+    """Arrow tip for a railed edge: the rail's own last-segment ray is
+    intersected with the rounded card outline and that crossing is the
+    delivered tip.
+
+    A rail is offset from the centre chord, so the chord-end projection
+    used for plain edges (rounded_tip) lands beside the drawn line: near
+    a corner the rail ray can miss the corner arc and the radial fallback
+    pulls the tip off the rail (measured 1.8-2.2px on the mutual-rail
+    candidate set).  Nearest outline crossing instead: the tip stays
+    exactly on the rail line AND exactly on the frame.  Returns p_last
+    unchanged when nothing crosses (degenerate direction, radius 0)."""
+    x, y = p_last
+    ux0, uy0 = x - p_prev[0], y - p_prev[1]
+    n = math.hypot(ux0, uy0)
+    if radius <= 0 or hw <= radius or hh <= radius or n < 1e-9:
+        return (x, y)
+    ux, uy = ux0 / n, uy0 / n
+    cands = []
+    # straight spans of the four sides (corner zones belong to the arcs)
+    for sx in (-1.0, 1.0):
+        if abs(ux) > 1e-12:
+            t = (cx + sx * hw - x) / ux
+            py = y + t * uy
+            if abs(py - cy) <= hh - radius:
+                cands.append((abs(t), t))
+    for sy in (-1.0, 1.0):
+        if abs(uy) > 1e-12:
+            t = (cy + sy * hh - y) / uy
+            px = x + t * ux
+            if abs(px - cx) <= hw - radius:
+                cands.append((abs(t), t))
+    # the four corner arcs
+    for sx in (-1.0, 1.0):
+        for sy in (-1.0, 1.0):
+            ccx = cx + sx * (hw - radius)
+            ccy = cy + sy * (hh - radius)
+            fx, fy = x - ccx, y - ccy
+            b = fx * ux + fy * uy
+            disc = b * b - (fx * fx + fy * fy - radius * radius)
+            if disc < 0:
+                continue
+            s = math.sqrt(disc)
+            for t in (-b - s, -b + s):
+                px, py = x + t * ux, y + t * uy
+                if ((px - cx) * sx >= hw - radius - 1e-6 and
+                        (py - cy) * sy >= hh - radius - 1e-6):
+                    cands.append((abs(t), t))
+    if not cands:
+        return (x, y)
+    t = min(cands)[1]
+    return (x + t * ux, y + t * uy)
+
+
 def standard_anchors(cx, cy, hw, hh, inset=ANCHOR_INSET):
     """The 16 standard anchor points of one box.
 

@@ -29,6 +29,7 @@ from .visibility import reset_caches as _reset_route_caches
 from .anchors import ANCHOR_IDS, standard_anchors as _standard_anchors
 from .anchors import is_anchor_id as _is_anchor_id
 from .anchors import anchor_point as _anchor_point
+from .anchors import rail_tip as _rail_tip
 from .anchors import rounded_tip as _rounded_tip
 from .routing import (Router, CLEARANCE, SIDE_MARGIN, PAIR_SEP_W,
                       ANCHOR_MIN_DEG, border_point, EvalCache)
@@ -3256,8 +3257,15 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
         # end projected onto the frame outline along the last segment;
         # route points / anchors stay as routed (certificate caliber)
         _pts_i = info["points"]
-        _tip = _rounded_tip(_pts_i[-2], _pts_i[-1], pos[b], y[b],
-                           widths[b] / 2.0, card_h / 2.0, _CARD_RADIUS)
+        # a railed edge draws the offset rail, not the centre chord: the
+        # arrowhead tip must be recomputed from the rail's own end -- the
+        # rail ray meets the rounded outline (render reads the same polyline)
+        if info.get("rail"):
+            _tip = _rail_tip(info["rail"][-2], info["rail"][-1], pos[b], y[b],
+                             widths[b] / 2.0, card_h / 2.0, _CARD_RADIUS)
+        else:
+            _tip = _rounded_tip(_pts_i[-2], _pts_i[-1], pos[b], y[b],
+                                widths[b] / 2.0, card_h / 2.0, _CARD_RADIUS)
         e = {"a": a, "b": b, "polarity": getattr(graph.edges[i], "polarity", "+"),
              "loop_kinds": kinds,
              "loop_color": loop_color,
