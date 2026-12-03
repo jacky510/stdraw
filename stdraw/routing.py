@@ -988,8 +988,8 @@ class Router:
                     a, b = self.edges[i]
                     base = base_segs()
                     li = []
-                    for cand in self._candidates(ea[0], ea[1], i):
-                        sc, info = self._evaluate(cand, ea[0], ea[1], base, None)
+                    for cand in self._candidates(a, b, i):
+                        sc, info = self._evaluate(cand, a, b, base, None)
                         if info is not None:
                             li.append((info["cross"], sc, cand, info))
                     lj = []
@@ -1015,7 +1015,7 @@ class Router:
                                      max(p[0], q[0]), max(p[1], q[1])) for p, q in segs_i]
                             base_ji = dict(base)
                             base_ji[i] = (segs_i, bb_i)
-                            _, info_i = self._evaluate(ci[2], ea[0], ea[1],
+                            _, info_i = self._evaluate(ci[2], a, b,
                                                        base_ij, None)
                             _, info_j = self._evaluate(cj[2], c, d,
                                                        base_ji, None)
