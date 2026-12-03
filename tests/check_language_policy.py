@@ -30,7 +30,6 @@ EN_TEXT_FILES = [
     "viewer/README.md",
     "viewer/index.html",
     "demos/classic-cld-2d.html",
-    "demos/classic-cld-3d.html",
     "demos/classic-certificate.json",
     "demos/classic-loops-audit.json",
     "benchmarks/README.md",

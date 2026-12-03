@@ -894,8 +894,8 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
         reports.update(_manual_demoted)
 
     # stdraw20 certificate ladder (jacky 2026-11-24, section 7 ruling 1 --
-    # "证书门分级：降级+重定基线"): the J0-J4 priority order becomes the
-    # grade order.
+    # "certificate-gate grading: demotion + re-baselining"): the J0-J4
+    # priority order becomes the grade order.
     #   floor = J0 occlusion (box press) + J1 snugness extremes (line
     #           coincidence) + the attachment standard (16-anchor
     #           membership) + the crossing band (visual <= 2).  Breaking
