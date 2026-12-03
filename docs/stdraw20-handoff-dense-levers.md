@@ -1,6 +1,74 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
 
-> **会话切换点（2026-12-02，上游 0.10.2 吸收卡落地）**
+> **会话切换点（2026-12-03，判决表刷新 + 基线更正 + 联合改道修复）**
+> 最新提交：`02b58a5`（fix(routing)：joint_reroute 自 11-25 起的
+> NameError + 回归测试）← `e3e5766`（语言门修复）← `316659d`（判决表
+> 刷到上游 264800c + 表测试 + conformance 基线更正）← `ff8e4f8` ←
+> `07c3fa5` ← `63c4b3f`（上游 0.10.2 吸收卡）。
+> 工作树干净；309 tests 全绿（系统 python：277 + 表测试 29 + 回归 3）。
+>
+> **已核实（12-03）**：
+> - 修复前的 HEAD 引擎与 11-26 基线在 30 张图上逐字节等价：实验跑
+>   27 张同 + education 回退回放同 + fisheries-coop / supply-disruption
+>   在 HEAD 重放同（基线 = `w0/dbg4/w2-m1a2-final`，23/30）。
+>   `w0/dbg4/w2-ladder` 是 12-02 实验树（已回退代码）的产物，**不是
+>   HEAD 基线**。
+> - 12-02 记录的 conformance 基线（79% / 133 / 55）作废（探针垂距
+>   bug）；现行 516 / 108 / 28，归因与修正后的分歧结构见
+>   `docs/stdraw20-sync-0102-inventory.md` §2.1，上游增量见其 §五。
+> - 回归命令用系统 `python`（`<user-home>/AppData/Local/Programs/
+>   Python/Python312/python.exe`）；`.venv` 缺 playwright，会静默跳过
+>   字体环境测试（276 + 1 skipped）。
+> - CLI 退出码 1 = 自检 14 项未全过（26/30 张图，主因第 8 项渲染
+>   缩放），不是崩溃；输出字节不受影响。
+> - **修复后的全语料对照**：进行中（W2 协议，产物
+>   `w0/dbg4/w2-jrr-fix`）；完成前基线仍以 `w2-m1a2-final` 为参照，
+>   结果回填此处。
+>
+> **本次挖出的原有缺陷**：
+> 1. **`Router.joint_reroute` 自 11-25（dense 卡提交）起必崩**：删除
+>    共端点跳过时一并删掉了 `ea, eb` 的定义，函数体里三处仍读 `ea`；
+>    任何交叉边对都抛 NameError，被布局层的宽 except 吞掉，"第二招
+>    修复"（联合改道 + 重排重打包）整体静默跳过。该函数此前零测试
+>    覆盖。已修（3 行）+ `tests/test_joint_reroute.py`（修复前 3 红 /
+>    修复后 3 绿）。暴露面：只在传统路由首轮未过硬门且交叉 > 2 对的
+>    图上被调用——四图探针（project-rework / education-quality /
+>    credit-cycle / platform-ecosystem）均未调用；语料里的候选是交叉
+>    最多的几张未认证图与 n20 随机图。11-25 起的所有测量都是带着这个
+>    bug 得到的。
+> 2. 语言门自 11-24 起崩溃（清单里残留已删除的 3D 示例页），已修；
+>    修好后仅查出 metrics.py 一条中文注释，已译。
+> 3. `ci_checks` 仍有两项原有失败，未处理：① 示例页 / 证书过期（上次
+>    重新生成 11-23，其后引擎 63 个提交——发布面冻结的预期后果）；
+>    ② `test_scalability` n20 随机图 513s > 300s 预算（历史记录
+>    122.5s），日常回归命令一直排除它——约 4 倍变慢，成因未查
+>    （疑与 11-25 之后的 dense 探针 / planarized finalist 有关；是卡 B
+>    提速包的优先级依据）。
+>
+> **管线事实（主卡落点依据）**：边规则 v1 的预判交付在全部 29 张
+> cp-sat 图上都是图级豁免（`edge_rules.exempt`：传统交付在硬门对比中
+> 胜出），最终交付全部来自传统路由 + 修复链。因此"decide() 前置于
+> 锚位选择"不能只落在 `edgerules.assign`。
+>
+> **待 jacky 拍板**：
+> 1. 29 条"脊柱同列节点间绕过中间框的环弧"（表判折线绕行）：按表改
+>    折线，还是修订 §1.3 让轴上的强制弯走弧优先阶梯（与校准总结
+>    "弧是平滑的绕行"一致；这 29 条随即全部吻合）。决定卡 A ③ 的范围。
+> 2. `joint_reroute` 修复后的全语料重祝福是否先于主卡（建议：是）。
+>
+> **下一会话第一动作（按序）**：
+> 1. 读上方"修复后的全语料对照"，确认修复后的基线数字；零扰动门
+>    BASE 按需改指。
+> 2. jacky 两项拍板。
+> 3. 卡 A ②（decide() 前置）按上面的管线事实设计落点。
+> 4. 上游增量小修批（inventory §五）：`eef4371` 先核对
+>    `benchmarks/tools/sweep_tiers.py`。
+> 5. 其后照旧：卡 B 提速包 → M2-B → 合成语料 → 走廊感知路由 §11b。
+>
+> ---
+>
+> **上一切换点（2026-12-02，上游 0.10.2 吸收卡落地；同日续做纯决策层
+> 移植与最小切口实验 → `07c3fa5`、`ff8e4f8`）**
 > 最新提交：`63c4b3f`（sync(upstream 0.10.2)：manual 口径正则门降级 +
 > 3D 物理删除 + sweep WARN 盲点 + 吸收盘点文档）← `7217541`（暂停
 > 检查点）← `833fc94`（校准经验总结）← `7efbe8f`（housing 裁定）
@@ -14,8 +82,9 @@
 > 卡 A），需全语料重祝福专项会话。
 > 队列（2026-12-02 更新，jacky 指示采纳上游"二维路由表"方向）：卡
 > **表驱动联合判决**（原卡 A+C 合并；纯决策层 edgestyle.py 已移植 +
-> conformance 基线已出：624 边 79% 匹配 / 133 分歧 / 55 clean-row
-> contradiction，正本见 sync-0102-inventory §2.1）→ 卡 B 提速包（含
+> conformance 基线：624 边 79% 匹配 / 133 分歧 / 55 clean-row
+> contradiction——**12-03 更正为 516 / 108 / 28**，原数含探针垂距
+> bug，正本见 sync-0102-inventory §2.1）→ 卡 B 提速包（含
 > EvalCache 架构）→ M2-B → 合成语料 → 走廊感知路由 §11b。
 >
 > ---
@@ -240,13 +309,14 @@ arc/noarc 的现有机制）加 "polished" 维度（仅 polish 真有改善时�
    沿用旧值；你看过渲染后想调哪项随时说。
 3. **dense 目标本身**：25% 是 11-14 定的；若 dense 的 placement-forced
    残余被证实普遍（本轮 7 张里 5 张），目标是否调整由你定。
-4. **render3d.py / layout3d.py 彻底删除**（现在是休眠）：等你点头再删。
+4. ~~**render3d.py / layout3d.py 彻底删除**（等你点头）~~ —— 已在 0.10.2
+   吸收卡执行（12-02，`63c4b3f`），本条关闭。
 
 ## 7. 测量命令（新会话直接用）
 
 ```bash
 # 全语料基线（W2 协议；约 40-70 分钟）
-cd C:/Users/jacky/Projects/stdraw20
+cd <user-home>/Projects/stdraw20
 python -I w0/w2-corpus/measure_w2.py "C:/.../w0/w2-corpus/out" "C:/.../w0/dbg4/<tag>"
 # 注意：两个路径参数必须绝对路径（子进程 cwd=REPO，相对路径会写错位置）
 
@@ -450,7 +520,7 @@ Registry → M3-A 增量缓存（先证等价）→ M3-B LNS（dense ≥3/8，�
 
 ## 9.5 上游 stdraw 0.9.0 盘点与吸收计划（2026-11-25）
 
-上游（C:/Users/jacky/Projects/stdraw，v0.9.0，fork 后独立演进）已实现：
+上游（`<user-home>/Projects/stdraw`，v0.9.0，fork 后独立演进）已实现：
 **候选池管线**（candidate_contract/orchestrator/sources/selection/rank：
 零评分权来源、预注册预算 MAX_TOTAL=12/每源 2、失败路径全定义、
 v0.8.2 incumbent 兜底）、**planarization 候选源 M1-B**（删边集枚举
