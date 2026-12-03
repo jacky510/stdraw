@@ -4059,26 +4059,6 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
                 # candidate was chosen on is exact for crossings/press/
                 # clearance but only approximate for line hugging)
                 _rec["delivered"] = _info
-    # routing-exit veto of the joint decision table (edgestyle §21): a
-    # delivered shape that contradicts the table on an owner-ruled row is
-    # re-served in the table's shape when that shape passes every hard gate
-    # on this canvas; otherwise the canvas stays byte-identical.  AUTO
-    # layered path only -- never on manual routes or constructed engines
-    # (the hotspot reroute's guard), never on frozen edges.
-    if cfg.table_veto and manual is None \
-            and not str(engine).endswith("-construct"):
-        _vfrozen = set()
-        for _i, (_a, _b) in enumerate(edges):
-            if constructed.get((_a, _b)) is not None:
-                _vfrozen.add(_i)
-        _veto = _table_veto(router, routes, graph, skip=_vfrozen)
-        if _veto:
-            if from_meta is not None:
-                from_meta["table_veto"] = _veto
-            print("[stdraw] table veto: %d edge(s) re-served (%s)"
-                  % (len(_veto), ", ".join(
-                      "%s %s->%s" % (r["edge"], r["from"], r["to"])
-                      for r in _veto[:6])))
     # M2-A quantize-then-measure accounting boundary: the router-theory
     # crossing count is taken on DELIVERED-precision coordinates, so the
     # stored router_cross_pairs and the certificate's delivered-geometry
@@ -4090,6 +4070,12 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
         [(edges[_i][0], edges[_i][1],
           [(_dq(px), _dq(py)) for px, py in routes[_i]["points"]])
          for _i in sorted(routes)])
+    # constructed edges are frozen for both post-route passes below (the
+    # hotspot reroute's belt-and-braces skip, the table veto).
+    _cfrozen = set()
+    for _i, (_a, _b) in enumerate(edges):
+        if constructed.get((_a, _b)) is not None:
+            _cfrozen.add(_i)
     # dense-frontier hotspot reroute (2026-11-24): certificate-caliber
     # single-edge elimination on the final canvas.  AUTO layered path
     # only, and NEVER on frozen edges -- the manual path's user routes
@@ -4103,19 +4089,53 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
     # constructed-dict skip stays as belt-and-braces.  Strict-improvement
     # acceptance keeps already-optimal layered canvases byte-identical.
     _hotspot = (None, None)
+    _rerouted = False
     if manual is None and not str(engine).endswith("-construct"):
-        _hfrozen = set()
-        for _i, (_a, _b) in enumerate(edges):
-            if constructed.get((_a, _b)) is not None:
-                _hfrozen.add(_i)
         _hotspot = _visual_hotspot_reroute(router, routes, edges,
-                                           cfg.clearance, skip=_hfrozen)
+                                           cfg.clearance, skip=_cfrozen)
         if _hotspot[1] < _hotspot[0]:
+            _rerouted = True
             if from_meta is not None:
                 from_meta["visual_hotspot_reroute"] = {
                     "before": _hotspot[0], "after": _hotspot[1]}
             print("[stdraw] visual hotspot reroute: %d -> %d crossing(s)"
                   % _hotspot)
+
+    # routing-exit veto of the joint decision table (edgestyle §21): a
+    # delivered shape that contradicts the table on an owner-ruled row is
+    # re-served in the table's shape when that shape passes every hard gate
+    # on this canvas; otherwise the canvas stays byte-identical.  AUTO
+    # layered path only -- never on manual routes or constructed engines
+    # (the hotspot reroute's guard), never on frozen edges.  It runs AFTER
+    # the hotspot reroute, the last pass that may change a route: placed
+    # before it, the reroute ran on past the table's verdict and the
+    # final canvas kept the overruled shape (measured on the corpus:
+    # burnout-quality stayed byte-identical although its arc -> line
+    # verdict is servable on the final canvas).
+    _veto = []
+    if cfg.table_veto and manual is None \
+            and not str(engine).endswith("-construct"):
+        _veto = _table_veto(router, routes, graph, skip=_cfrozen)
+        if _veto:
+            if from_meta is not None:
+                from_meta["table_veto"] = _veto
+            print("[stdraw] table veto: %d edge(s) re-served (%s)"
+                  % (len(_veto), ", ".join(
+                      "%s %s->%s" % (r["edge"], r["from"], r["to"])
+                      for r in _veto[:6])))
+    # Both passes above sit BELOW the M2-A accounting boundary: when either
+    # changed a route, the stored crossing count is the pre-pass one.  Take
+    # it again on the delivered routes -- the hotspot reroute only removes
+    # crossings and the veto serves only crossing-free candidates, so the
+    # count can only drop.  Measured on the corpus: on three graphs the
+    # hotspot reroute removed a crossing and the certificate's
+    # "routing_consistent" check refused the canvas on the stale count
+    # ("routing theory 9 vs geometric recheck 7").
+    if _rerouted or _veto:
+        router_pairs = _delivered_crossing_pairs(
+            [(edges[_i][0], edges[_i][1],
+              [(_dq(px), _dq(py)) for px, py in routes[_i]["points"]])
+             for _i in sorted(routes)])
 
     # ⑦ delivery assembly: R/B coloring, edges_out, viewBox shift,
     # vg/waypoint finalize, mode trace, v4 metadata
