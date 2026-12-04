@@ -171,6 +171,27 @@ def test_edge_that_merely_joins_two_column_boxes_is_not_the_axis():
     assert rec["straightened"] == [] and routes[0]["kind"] == "arc"
 
 
+def test_on_failure_mode_refuses_a_rail_whose_body_presses_its_own_box():
+    """The certificate's own-box body caliber applies to the drawn rail too:
+    the +-sep/2 offset can push the rail BODY (beyond the 6px attachment
+    stub) into a box's 1px-inflated rect on a diagonal chord (measured:
+    brand-flywheel awareness->ad_effect).  A rail that presses its own box
+    is refused and the pair is returned byte-for-byte."""
+    nodes = {"a": (96.0, 156.0, 96.0, 44.0), "b": (244.0, 70.0, 124.0, 44.0)}
+    router = Router(nodes, [("a", "b"), ("b", "a")])
+    router.mutual_lens_report = {"pairs": [{"pair": ["a", "b"],
+                                            "status": "tilt"}]}
+    routes = {0: {"kind": "line", "points": [[141.0, 137.0], [230.1, 89.0]]},
+              1: {"kind": "line", "points": [[230.1, 89.0], [141.0, 137.0]]}}
+    saved = {0: list(routes[0]["points"]), 1: list(routes[1]["points"])}
+    rec = router.apply_axis_rail(routes, mode="on_failure")
+    assert rec["railed"] == [] and rec["yielded"] == ["a<->b"]
+    for i in (0, 1):
+        assert routes[i].get("rail") is None
+        assert routes[i]["kind"] == "line"
+        assert routes[i]["points"] == saved[i]      # byte-for-byte return
+
+
 def test_on_failure_mode_rails_a_ring_that_presses_a_box():
     """H1 outranks the ring: a lens arc that runs into a third box degrades.
 

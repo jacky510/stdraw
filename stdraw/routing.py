@@ -3947,9 +3947,8 @@ class Router:
         return report
 
     # -- axis rail (table 1.2) ---------------------------------------------
-    def apply_axis_rail(self, routes, lens_pairs=(), frozen=(), mode="on_failure",
-                        mutual_rail=False):
-        """Draw an axis mutual pair as two parallel lines (no lens, no arc).
+    def apply_axis_rail(self, routes, lens_pairs=(), frozen=(), mode="on_failure"):
+        """Draw a mutual pair as two parallel lines (no lens, no arc).
 
         §1.2: when both boxes of a mutual pair sit on the figure's axis, a lens
         would bend the spine and a single line cannot carry two directions, so
@@ -3965,13 +3964,16 @@ class Router:
         offset, the other still on the centre line, which trips the coincidence
         criterion by construction).
 
-        ``mutual_rail`` is the candidate trial switch (env
-        STDRAW_MUTUAL_RAIL=1; default off): a pair the lens construct
-        refused (tilt / claimed / blocked) and a slim pair with a member
-        below the readable-arc floor (MIN_READ_SAG) then fall to the rail
-        even off the axis; both drawn lines must clear the gates together
-        and stay >= LENS_PAIR_MIN_SEP apart, else the pair is returned
-        byte-for-byte.
+        Off the axis the rail is the qualified fallback (§1.1, owner rulings
+        2026-11-29 / 2026-12-02, landed as the delivered caliber
+        2026-12-04): a pair the lens construct refused (tilt / claimed /
+        blocked) and a slim pair with a member below the readable-arc floor
+        (MIN_READ_SAG) fall to the rail as well.  Both drawn lines must clear
+        the gates together; off the axis the two chords may differ, so the
+        drawn lines must additionally stay >= LENS_PAIR_MIN_SEP apart (§1.1's
+        floor -- §1.2's own +-sep/2 form already guarantees it on the axis).
+        Otherwise the pair is returned byte-for-byte.  There is no switch:
+        the rail is the fallback shape, never a style choice.
         """
         # Modes: "on_failure" (the delivered caliber) -- the ring stands
         # unless it breaks a hard gate: a pair the lens construct refused
@@ -3982,13 +3984,11 @@ class Router:
         # never a style choice, so there is no switch to get wrong.
         report = {"railed": [], "yielded": []}
         lens_pairs = {tuple(sorted(p)) for p in lens_pairs if len(p) == 2}
-        # Candidate flag: the per-pair lens states ride ``lens_report`` on
-        # the delivery path (stage repair:mutual_lens_construct) and
-        # ``mutual_lens_report`` on the probe path; without the flag the
-        # delivered caliber reads ``mutual_lens_report`` only (unchanged).
-        _lens_src = getattr(self, "mutual_lens_report", None)
-        if _lens_src is None and mutual_rail:
-            _lens_src = getattr(self, "lens_report", None)
+        # The per-pair lens states ride ``lens_report`` on the delivery path
+        # (stage repair:mutual_lens_construct) and ``mutual_lens_report`` on
+        # the probe path -- same instrument, whichever ran last.
+        _lens_src = (getattr(self, "mutual_lens_report", None)
+                     or getattr(self, "lens_report", None))
         _lens_state = {}
         for _row in (_lens_src or {}).get("pairs") or []:
             _p = _row.get("pair") or []
@@ -4005,13 +4005,13 @@ class Router:
                 continue
             if mode == "on_failure":
                 _st = _lens_state.get(_key)
-                if _st in ("lens", "built") and not mutual_rail:
-                    continue                   # the ring holds: nothing to fix
-                if _st == "slim":
-                    if not mutual_rail:
-                        continue               # the ring holds: nothing to fix
-                    # candidate flag only: a slim pair keeps its ring
-                    # unless a member sits below the readable-arc floor
+                if _st in ("lens", "built"):
+                    # the ring holds, unless it breaks a hard gate (checked
+                    # below -- H outranks style)
+                    _broken = False
+                elif _st == "slim":
+                    # a slim pair keeps its ring unless a member sits below
+                    # the readable-arc floor
                     _low = False
                     for _i in (self.eidx.get((a, b)), self.eidx.get((b, a))):
                         _r = routes.get(_i) if _i is not None else None
@@ -4026,7 +4026,7 @@ class Router:
                             break
                     if not _low:
                         continue
-                    _broken = True   # candidate: sub-floor slim pair
+                    _broken = True   # sub-floor slim pair
                 else:
                     _broken = _st in ("blocked", "claimed", "tilt")
                 if not _broken:
@@ -4043,9 +4043,6 @@ class Router:
                     continue
             ia, ib = self.eidx.get((a, b)), self.eidx.get((b, a))
             if ia is None or ib is None or ia in frozen or ib in frozen:
-                continue
-            if not mutual_rail and not _es.is_axis_pair(
-                    _node_rect(self.N[a]), _node_rect(self.N[b])):
                 continue
             ra, rb = routes.get(ia), routes.get(ib)
             if not ra or not rb:
@@ -4071,10 +4068,23 @@ class Router:
             ok = all(_gates.edge_gate_check(self, i, routes, base, _gates.STRAIGHTEN,
                                            stats=self._edge_stats(i, routes))
                      for i in (ia, ib))
-            if ok and mutual_rail:
-                # candidate flag: the two drawn lines must also keep the
-                # pair separation floor between THEM (off-axis chords may
-                # differ, so the +-sep/2 guarantee does not hold)
+            if ok:
+                # own-box body caliber, certificate gate 2's own criterion
+                # (same 6px attachment-stub exemption, same 1px inflated
+                # margin): the +-sep/2 offset can push the rail BODY into
+                # its own box on a diagonal chord (measured: brand-flywheel
+                # awareness->ad_effect, a body sample inside the inflated
+                # rect).  A rail that presses its own box is not delivered:
+                # the pair keeps its ring byte-for-byte.
+                for i in (ia, ib):
+                    if self._own_press(i, routes) > 0:
+                        ok = False
+                        break
+            if ok and not _es.is_axis_pair(
+                    _node_rect(self.N[a]), _node_rect(self.N[b])):
+                # §1.1 floor: off-axis chords may differ, so the +-sep/2
+                # guarantee does not hold -- the two drawn lines must keep
+                # LENS_PAIR_MIN_SEP between THEM
                 _sep = min_pair_dist(sample_polyline(drawn[ia]),
                                      sample_polyline(drawn[ib]))
                 if _sep is None or _sep < LENS_PAIR_MIN_SEP - 1e-9:
@@ -4095,6 +4105,25 @@ class Router:
                 routes[i]["points"] = [list(centre[0]), list(centre[-1])]
                 routes[i]["rail"] = drawn[i]
                 routes[i]["lens_form"] = "offset-pair"
+            # the certificate measures the CANONICAL polyline: railing
+            # straightens the pair's arcs into the straight centre chord, and
+            # that chord's body can clip an own box the arc used to curve
+            # around (measured: brand-flywheel awareness->ad_effect, body
+            # sample inside the 1px-inflated rect).  Same instrument, same
+            # polylines as the certificate's own-box gate -- a rail whose
+            # canonical chord presses is reverted byte-for-byte.
+            if any(self._own_press(i, routes) > 0 for i in (ia, ib)):
+                for i in (ia, ib):
+                    routes[i]["kind"] = saved[i][0]
+                    routes[i]["points"] = saved[i][1]
+                    if saved[i][2] is None:
+                        routes[i].pop("ctrl", None)
+                    else:
+                        routes[i]["ctrl"] = saved[i][2]
+                    routes[i].pop("rail", None)
+                    routes[i].pop("lens_form", None)
+                report["yielded"].append("%s<->%s" % (a, b))
+                continue
             report["railed"].append("%s<->%s" % (a, b))
         return report
 

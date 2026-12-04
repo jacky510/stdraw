@@ -273,18 +273,8 @@
    692,
    364
   ],
-  "mutual_pairs_closed_count": 1,
-  "mutual_pairs_exempt": [
-   {
-    "pair": [
-     "crowding",
-     "quickfix"
-    ],
-    "status": "tilt",
-    "tilt_deg": 62.9,
-    "centre_tilt_deg": 27.1
-   }
-  ],
+  "mutual_pairs_closed_count": 2,
+  "mutual_pairs_exempt": [],
   "mutual_pairs_open": [],
   "symmetry_mirror_err": 0,
   "spine_axis_deviation": 0,

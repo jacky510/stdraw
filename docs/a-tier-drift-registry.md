@@ -1503,3 +1503,79 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 - 10 条 < 6px 的存量「名义透镜」弧的**交付形态**未动（裁定二已把它们归为合格的平行直线形态语义，交付字节零变化；若 owner 未来要求几何上也改成真直线 / 抬高弧，属交付变更须另卡 + 重录授权）。
 - n30 / n50 不跑（硬限）；金标准基线未碰。
 
+
+## 21. 互指对铁轨兜底（C 案）落地为默认形态 + 去开关（2026-12-04）
+
+### 21.1 批准来源与裁定链
+
+- owner 2026-11-29 当面裁定（原文）：「开发一个按钮，选了以后才能···这不是一个好的设计，这个按钮要删掉」——开关删除令；同纪律在 §1.2 轴内铁轨上已执行（`--axis-rail` CLI 开关 0.10.2 删，`436c1ad`）。
+- owner 2026-12-03（tragedy / classic-cld 两栏对比图）：「tragedy 的线是直线，很好。但线上的箭头歪掉了，这个要修复。其他的按你推荐做。」——C 案默认化授权；箭头缺陷另卡修复（`rail_tip` 落框，`d23ed6b`）。
+- owner 2026-12-04 当面过目箭头修前后裁图（tragedy / classic-cld 特写 + 整图 4 张）：「可以了」——落地放行。
+
+### 21.2 变更本体（分支 feat/mutual-rail-default，基于 p0/mutual-rail-candidate `d23ed6b`）
+
+1. `stdraw/routing.py` `apply_axis_rail`：删 `mutual_rail` 参数与 `STDRAW_MUTUAL_RAIL` 环境变量（全库 3 处 → 0 残留；无 CLI flag；`mode="always"` 内部测试缝保持原语义）；轴限放开（§1.1 兜底对下轴同样落铁轨）；off-axis 画出的两条线须 ≥ `LENS_PAIR_MIN_SEP`（12px，§1.1 正文的口径一字未改）；axis §1.2 ±sep/2 形态自保证、不重复卡；lens/built 环仍守环（仅 H 压框 / 交叉才降级）。
+2. **rail 验收新增 canonical own-press 复检门**（本卡实测补）：证书 gate 2 量的是 canonical 折线——rail 化把对的弧变成直中心弦，直弦体可能擦进自己框的 1px 外扩框（实测 brand-flywheel `awareness->ad_effect`）。验收路径在装 rail 后用证书同款量器（`_own_press`，同 6px 端点桩豁免、同 1px 外扩框）复检，压框即整对逐字节回退。同时 drawn rail 本体过同一 own-press 门（渲染线自保）。
+3. `stdraw/layout_auto.py`：调用点去 env、`if True:` 壳清除。
+4. 证书记账：railed 对走 offset-pair 分支计 closed（variant offset-pair）——tilt 对从 exempt 记账改为 closed 记账。
+5. `scripts/conformance_baseline.py` 分类器：交付冻结对（`meta.mutual_lens` status=frozen，交付自身记账同源）归 **§1.6**（`*-construct` 引擎 → facts.template_style）/ **§0.1**（其余引擎 → facts.user_style）行，**不吃 §1.1 的 12px**；§1.1 兜底对补间距判定——同阈值（12px）、同量器（画出的两条线 `min_pair_dist`），与交付门一致。规则文档 `edge-placement-rules-v1.md` 一个字未改：落地后交付行为与 §1.1 正文首次一致。
+
+### 21.3 线型变更表（4 图 8 边 + A 档新增 1 对；OFF = `d23ed6b` 默认关腿，NEW = 落地腿；交付字节实测）
+
+| 图 | 边 | 改前（kind + 实测交付 sag / 间距） | 改后（rail + 间距） | grade 前后 |
+|---|---|---|---|---|
+| golden tragedy-of-the-commons | gain↔usage | 窄梭弧 sag 3.01px，sep 27.42px | rail，sep 32.32px | best→best |
+| golden shifting-the-burden | problem↔symptomatic | 弧 sag 3.01px，sep 27.70px | rail，sep 32.32px | best→best |
+| golden shifting-the-burden | problem↔fundamental | 弧 sag 3.00px，sep 27.21px | rail，sep 32.32px | best→best |
+| golden growth-and-underinvestment | efforts↔performance | 弧 sag 0.50px，sep 21.20px | rail，sep 27.20px | best→best |
+| probe classic-cld-growth-and-burden | crowding↔quickfix | 两条近交汇直线 sep 15.54px | rail，sep 21.43px | best→best |
+| A 档 classic/renewable-resource | regeneration↔stock | 弧 sag 0.50px，sep 21.20px | rail，sep 27.20px | best→best（14/14→14/14） |
+
+（每对两条边；golden 四图 gates 13/13、14/14、15/15 前后不变。）
+
+**透镜不可达的几何证据**：`lens_tilt_max_deg` = 37.38°；实测弦倾 tragedy `gain↔usage` **68.2°**、classic-cld `crowding↔quickfix` **62.9°**、golden shifting 两对 **68.2°**（mutual_lens_construct 逐锚位变体全数 tilt，透镜构造无解）；growth `efforts↔performance`、classic-cld `crowding↔fundamental`、renewable `regeneration↔stock` 为 sub-floor slim 对（< 6px 可读弧下限）。
+
+**不动对（冻结归 §1.6）**：workbuddy shifting-the-burden 两对（sep 8.41px）逐字节不动——bowtie-construct 模板 / 冻结边（交付记账 status=frozen），归 §1.6 模板行，非 §1.1 兜底产物，8.41px 不吃 12px。
+
+### 21.4 A 档双腿 sweep（60 图，budget 1800，同 caliber cp-sat-layered，同解释器 Py3.12+ortools 9.15）
+
+- 基线腿 = `d23ed6b` 默认关（旧候选分支工作树），落地腿 = 本分支；双腿各 60/60 图。
+- **rc≠0 集合逐图相同**（16 图，rc 逐图一致——已知 n20 慢/拒解家族，非本卡引入）。
+- **字节漂移 2/60**：`classic/classic-cld-growth-and-burden`（= §21.3 已知 pin）+ `classic/renewable-resource`（= §21.3 新增行，best 14/14 前后不变）。**其余 58 图逐字节不变**——含全部 7 张其余互指图（fishing-collapse / induced-demand / population-logistic / soil-erosion / success-to-the-successful / shifting-the-burden(classic，冻结对) / brand-flywheel）与全部 40 张无互指 random 图（rail 改动只触互指对，无互指 → no-op，实证零漂移）。
+- **过程中抓到并修复一处回归（登记在案）**：brand-flywheel 初版落地把 tilt 对 rail 化后，canonical 直中心弦体擦进 `ad_effect` 1px 外扩框 → 证书 gate 2 own-box FAIL → grade uncertified（rc 0→1）。按 §21.2-2 复检门修复后回 best 13/13、与 OFF 腿逐字节一致。教训：rail 门此前只量 drawn 线，证书量 canonical——两条都要量。
+
+### 21.5 金标准与发布面（新鲜度门全真跑）
+
+- 金标准 8 图重录：仅 3 图漂移（tragedy / shifting-the-burden / growth-and-underinvestment，各 certificate+layout 2 哈希，DRIFT 原文在 golden_gate 输出），其余 5 图 baseline identical；`golden_gate --update-baseline` 重祝福（本卡明令 re-baselining，同文件先例 #18/#20）后 **8/8 ALL GREEN**。
+- 发布面重钉（相位 I / I2 全 OK）：
+
+| 文件 | 旧哈希（source=LF 折叠 / PNG=原始字节） | 新哈希 | 为什么必须变 |
+|---|---|---|---|
+| demos/classic-cld-2d.html | 175763b808a2… | 32f5b4804e90… | 相位 I 新鲜度门：交付物须 = 当前引擎重渲（crowding↔quickfix → 21.43px 铁轨） |
+| demos/classic-certificate.json | 8c0960e22d24… | 89532682fb04… | 同上（line kinds 10/3 → 11/2；offset-pair 记账） |
+| demos/classic-loops-audit.json | —（逐字节不变） | — | loops 审计与线型无关 |
+| docs/gallery/classic-cld-2d.png | eed735acd208… | ffd9364d0d62… | 相位 I2 配对门：源变图重拍 |
+| docs/gallery/certificate.png | 475be01f3f3e… | dd8255b939e7… | 同上 |
+| docs/gallery/manifest.json | 4 条哈希 | classic-cld-2d.png + certificate.png 两条重钉 | 配对门本体 |
+| tests/golden/baseline.json | 6 哈希 | tragedy/shifting/growth 各 2 哈希重钉 | 金标准重录（本卡授权） |
+
+- 两张重拍 PNG 目检：铁轨形态正确、箭头贴框、证书面板完整；`check_publishing_face.py` 重钉后全 OK（3 demo pin + 4 gallery pin 配对）。
+
+### 21.6 收口实测汇总
+
+| 项 | 改前 | 改后 |
+|---|---|---|
+| conformance（14 图 93 边） | 93/93 = 100%（#20 量器，rail_ok 不看间距） | **93/93 = 100%**（新量器：§1.1 对补 12px 间距判定 + 冻结对归 §1.6/§0.1；CI 相位 N `CONFORMANCE GATE PASS: 93/93 match >= floor 93` 真跑） |
+| 非 Y8 背离边 | 0 | **0** |
+| 金标准 | 8/8 best | **8/8 ALL GREEN（3 图重录重钉）** |
+| pytest 全量 | 700 passed（#19 口径） | **710 passed, 1 skipped, 36 subtests（1:08:31，含新 rail 箭头/侵入单测 68 个三文件组）** |
+| ci_checks 全相位 | — | **All CI checks passed（含 I 新鲜度 / I2 发布面 / M 金标准 / N conformance+字 shutter / K 语言 / L D0）** |
+| A 档双腿 sweep | —— | 60/60 图；rc 集合逐图相同；**字节漂移 2 图（§21.4），58 图逐字节不变** |
+| 14 图 corpus 双字节证据 | —— | 落地腿 vs 候选 ON 腿 **98 文件 0 diff**（去开关 = 候选行为逐字节等价）；vs OFF 腿 **恰 4 图 14 文件变、其余 10 图 84 文件 0 diff** |
+| 泄漏门 | —— | clean（1590 tracked files） |
+
+### 21.7 冻结基线处置与 byte-pinned 消费方
+
+- `tests/golden/baseline.json`：重祝福（§21.5，本卡明令授权）。
+- `STDRAW_PIN`（8777 消费 classic-cld 产物）：pin 升级须与引擎发版对齐；本卡不 bump 不发版（版本收尾须 jacky 在场批），8777 侧字节漂移以本登记为准如实回报，禁静默更新。
+- 去开关不可逆：`STDRAW_MUTUAL_RAIL` 不再存在（不重开）；如需回退形态 = revert 本分支，非开关动作。

@@ -18,7 +18,6 @@ Determinism: CP-SAT fixed at num_workers=1 + random_seed; the constructive
 method has no RNG. Same input, same output.
 """
 import math
-import os
 import sys
 from collections import defaultdict
 
@@ -2454,25 +2453,22 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
                   file=sys.stderr)
             router_pairs = router.final_crossing_pairs(routes)
         router.axis_report = _axis_rec
-        _rail_rec = {"railed": [], "yielded": []}
-        if True:
-            # table 1.2 + owner ruling 2026-11-29: the rail is OFF by default,
-            # but never at the price of a broken figure -- when the lens ring
-            # presses a box, crosses an edge or crowds an annotation (H1/H2/H10'
-            # outrank style), the pair degrades to the rail.  There is no
-            # switch: the rail is the fallback shape, never a style choice.
-            _lens_meta = (getattr(graph, "meta", None) or {}).get("lens") or {}
-            _rail_rec = router.apply_axis_rail(
-                routes, lens_pairs=_lens_meta.get("pairs") or (),
-                frozen=_user_frozen,
-                mode="on_failure",
-                mutual_rail=os.environ.get("STDRAW_MUTUAL_RAIL") == "1")
-            _timing.mark("repair:axis_rail")
-            if _rail_rec["railed"] or _rail_rec["yielded"]:
-                print("[stdraw] axis rail: %d pair(s) (%s); yielded %d (%s)"
-                      % (len(_rail_rec["railed"]), ", ".join(_rail_rec["railed"]),
-                         len(_rail_rec["yielded"]), ", ".join(_rail_rec["yielded"])),
-                      file=sys.stderr)
+        # table 1.2 + owner ruling 2026-11-29: the rail is the fallback shape,
+        # never a style choice -- there is no switch (§1.2 axis pairs keep
+        # their own +-sep/2 form; §1.1 off-axis pairs the lens construct
+        # refused, or that sit below the readable-arc floor, degrade to the
+        # rail; H1/H2/H10' outrank the ring in every case).
+        _lens_meta = (getattr(graph, "meta", None) or {}).get("lens") or {}
+        _rail_rec = router.apply_axis_rail(
+            routes, lens_pairs=_lens_meta.get("pairs") or (),
+            frozen=_user_frozen,
+            mode="on_failure")
+        _timing.mark("repair:axis_rail")
+        if _rail_rec["railed"] or _rail_rec["yielded"]:
+            print("[stdraw] axis rail: %d pair(s) (%s); yielded %d (%s)"
+                  % (len(_rail_rec["railed"]), ", ".join(_rail_rec["railed"]),
+                     len(_rail_rec["yielded"]), ", ".join(_rail_rec["yielded"])),
+                  file=sys.stderr)
         router.rail_report = _rail_rec
     return (routes, router, router_pairs, er_report, _snap_deferred,
             _dsl_recs)

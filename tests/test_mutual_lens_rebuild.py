@@ -13,8 +13,9 @@ Coverage:
      growth-and-underinvestment mutual pairs delivered as closed double
      arcs >= 12px apart, certificate gate mutual_pairs_closed True with
      the accounting rows; the lens engine answers N/A (no rebuild pass);
-  4. the chord-tilt exemption is accounted (shifting-the-burden ring
-     diagonals) and re-measured by the certificate;
+  4. the landed §1.1 fallback: a tilt-refused mutual pair (shifting-the-
+     burden ring diagonals) degrades to the accounted rail and the
+     certificate re-measures the delivered offset pair;
   5. column-chain residual order: the member with a spine neighbour takes
      the anchor row (growth-and-underinvestment: performance faces limit,
      route detour <= 1.2, arrow tips of performance->limit and
@@ -167,14 +168,25 @@ def test_golden_arrow_tips_on_the_rounded_frame(name):
 
 
 def test_golden_arrow_tips_follow_the_route_end():
-    """The tip moves only on corner anchors (the measured golden slide is
-    the 1.56px sagitta) and the route end itself is untouched -- the
-    certificate caliber reads the route."""
+    """Non-railed tips move only on corner anchors (the measured golden
+    slide is the 1.56px sagitta); a railed tip rides the rail's own end
+    (collinear with the rail).  The route ends themselves are untouched --
+    the certificate caliber reads the route."""
     _, v4, _ = _run(_golden("growth-and-underinvestment"), "g")
     moved = 0
     for e in v4["edges"]:
         end, tip = e["route"]["points"][-1], e["arrow"]
         d = math.hypot(tip[0] - end[0], tip[1] - end[1])
+        if e["route"].get("rail"):
+            # the drawn line is the rail, not the centre chord: the tip is
+            # recomputed from the rail end and must stay on the rail's ray
+            rail = e["route"]["rail"]
+            ux, uy = rail[-1][0] - rail[-2][0], rail[-1][1] - rail[-2][1]
+            n = math.hypot(ux, uy)
+            cross = abs((tip[0] - rail[-2][0]) * uy
+                        - (tip[1] - rail[-2][1]) * ux) / n
+            assert cross <= 0.5, (e["a"], e["b"], round(cross, 2))
+            continue
         assert d <= 2.5
         if d > 0.05:
             moved += 1
@@ -228,18 +240,28 @@ def test_lens_engine_answers_na_and_runs_no_rebuild():
 
 # -- 4. chord-tilt exemption accounting --
 
-def test_tilt_exemption_is_accounted_and_remeasured():
+def test_tilt_pairs_deliver_as_accounted_rails():
+    """The landed §1.1 fallback (owner rulings 2026-11-29 / 2026-12-02,
+    delivered caliber since 2026-12-04): a pair the lens construct refused
+    (chord tilt beyond lens_tilt_max_deg) degrades to the rail -- two
+    parallel lines >= LENS_PAIR_MIN_SEP apart -- and the certificate
+    accounts the delivered offset pair as closed instead of exempting it."""
     _, v4, cert = _run(_golden("shifting-the-burden"), "shifting-the-burden")
     assert v4["meta"]["position_engine"] == "ring-construct"
     rows = v4["meta"]["mutual_lens"]["pairs"]
     assert [r["status"] for r in rows] == ["tilt", "tilt"]
     assert all(r["chord_tilt_deg"] > 37.4 for r in rows)
+    railed = {e["a"] for e in v4["edges"] if e["route"].get("rail")}
+    assert railed == {"problem", "symptomatic", "fundamental"}
+    routes = {(e["a"], e["b"]): e["route"] for e in v4["edges"]}
+    for pair in (("problem", "symptomatic"), ("problem", "fundamental")):
+        sep = min_pair_dist(sample_polyline(routes[(pair[0], pair[1])]["rail"]),
+                            sample_polyline(routes[(pair[1], pair[0])]["rail"]))
+        assert sep >= LENS_PAIR_MIN_SEP
     m = cert["metrics"]
     assert m["mutual_pairs_open"] == []
-    assert {frozenset(r["pair"]) for r in m["mutual_pairs_exempt"]} == {
-        frozenset(r["pair"]) for r in rows}
-    assert len(m["mutual_pairs_exempt"]) == 2
-    assert all(r["tilt_deg"] > 37.4 for r in m["mutual_pairs_exempt"])
+    assert m["mutual_pairs_exempt"] == []
+    assert m["mutual_pairs_closed_count"] == 2
     assert cert["gates"]["mutual_pairs_closed"] is True
     assert cert["grade"] == "best"
 
@@ -305,15 +327,14 @@ def _perp_dist_to_last_seg(tip, pts):
 
 
 @pytest.mark.parametrize("name", _RAIL_FIGS + _RAIL_EXAMPLES)
-def test_rail_arrow_tip_rides_the_rail(monkeypatch, name):
+def test_rail_arrow_tip_rides_the_rail(name):
     """A railed edge draws route['rail'], so the arrowhead tip must be
     recomputed from the rail end: collinear with the rail's last segment
     (<= 0.5px) and still on/at the rounded frame (never outside)."""
-    monkeypatch.setenv("STDRAW_MUTUAL_RAIL", "1")
     _, v4, _ = _run(_cld_text(name), name)
     hh = v4["meta"].get("cardH", 44) / 2.0
     railed = [e for e in v4["edges"] if e["route"].get("rail")]
-    assert railed, "fixture must deliver rails under the trial flag"
+    assert railed, "fixture must deliver rails (the rail is the default fallback)"
     for e in railed:
         rail = e["route"]["rail"]
         d = _perp_dist_to_last_seg(e["arrow"], rail)
