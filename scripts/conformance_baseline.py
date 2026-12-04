@@ -41,8 +41,14 @@ Caliber (deliberately aligned with the acceptance probe
     canonical delivered style EQUALS ``Decision.style``.  lens vs arc is
     NOT a match (different §21 rows); rail vs line is NOT a match
     (different §21 rows).
-  * template_style / user_style: None for this corpus (no template ships
-    line geometry -- registry #13.4 note 1; no user styles in .cld fixtures).
+  * template_style / user_style: populated ONLY for pairs the delivery
+    itself froze (meta.mutual_lens status "frozen"): a *-construct engine
+    shipped the pair's geometry as a construct template -> §1.6
+    (template_style = the delivered canonical style); any other engine
+    means the user froze the edges -> §0.1 (user_style).  Either row ships
+    the delivered style as-is and is NOT held to §1.1's separation floor.
+    All other edges carry None (registry #13.4 note 1: no template ships
+    line geometry on its own; no user styles in .cld fixtures).
   * group_key / mirror_key / reference_chord: not populated -- they are
     inputs of ``apply_consistency`` (I1/I2), which ``decide()`` does not
     consume; this card's judgment is ``decide()`` per its text.
@@ -233,6 +239,16 @@ def analyze(tag, relpath, data, outdir):
     import copy as _copy
     mut_status = {}
     built_routes = None
+    # -- the delivery's OWN mutual-pair accounting (meta.mutual_lens) -------
+    # Same instrument as the certificate: per-pair delivered status from the
+    # delivery run.  "frozen" = the pair's geometry was frozen during
+    # delivery (construct-template shipped or user-frozen edges) -- those
+    # pairs are §1.6 / §0.1 rows, not §1.1 fallback products.
+    _deliv_lens_status = {}
+    for _row in ((lay.get("meta") or {}).get("mutual_lens") or {}).get("pairs") or []:
+        _p = _row.get("pair") or []
+        if len(_p) == 2:
+            _deliv_lens_status[tuple(sorted(_p))] = _row.get("status")
     if any(p[0] < p[1] and (p[1], p[0]) in pairset for p in pairset):
         try:
             r2 = {i: _copy.deepcopy(r) for i, r in routes.items()}
@@ -382,28 +398,37 @@ def analyze(tag, relpath, data, outdir):
 
         # rail feasibility: the engine's rail geometry on the delivered chord
         rail_ok = False
+        pair_sep_px = None
         if mutual and on_axis and chord > 0:
             left, right = es.rail_paths([list(pa_r), list(pb_r)])
             ok_l = cand_ok(i, {"kind": "line", "points": [list(p) for p in left]}, base)
             ok_r = cand_ok(i, {"kind": "line", "points": [list(p) for p in right]}, base)
             rail_ok = ok_l and ok_r
         elif mutual and straight_ok:
-            # off-axis qualified fallback (§1.1, owner ruling 2026-12-02):
-            # parallel straight lines exist whenever the straight chord
-            # clears the gates; the pair separation is the delivery's own
-            # accounting (PAIR_SEP_MIN / LENS_PAIR_MIN_SEP).
-            rail_ok = True
-
-        facts = es.EdgeFacts(
-            a=pr[0], b=pr[1],
-            axis=on_axis, mutual=mutual, mutual_role=role,
-            loop_member=loop_member, loop_chord=loop_chord,
-            dense_hub=dense_edge,
-            template_style=None, user_style=None,
-            reference_chord=0.0, group_key=None, mirror_key=None,
-            straight_ok=straight_ok, arc_ok=arc_ok,
-            poly_ok=poly_ok, rail_ok=rail_ok)
-        dec = es.decide(facts)
+            _deliv_st = _deliv_lens_status.get(tuple(sorted(pr)))
+            if _deliv_st == "frozen":
+                # §1.6 / §0.1: the pair's offset geometry is construct-
+                # template shipped or user-frozen (the delivery's OWN
+                # accounting -- meta.mutual_lens status "frozen"; a
+                # *-construct engine shipped it as a template, otherwise the
+                # user froze the edges).  The shipped offset pair is the
+                # authority; §1.1's separation floor is not its caliber.
+                rail_ok = True
+            else:
+                # §1.1 qualified fallback (owner ruling 2026-12-02): parallel
+                # straight lines exist when the straight chord clears the
+                # gates AND the two drawn lines keep the §1.1 separation
+                # floor -- same threshold and same caliper (drawn polylines,
+                # min_pair_dist) the delivery gate apply_axis_rail enforces.
+                _j = router.eidx.get((pr[1], pr[0]))
+                if _j is not None and _j in routes:
+                    _qa = routes[i].get("rail") or routes[i]["points"]
+                    _qb = routes[_j].get("rail") or routes[_j]["points"]
+                    pair_sep_px = R.min_pair_dist(
+                        R.sample_polyline([[float(p[0]), float(p[1])] for p in _qa]),
+                        R.sample_polyline([[float(p[0]), float(p[1])] for p in _qb]))
+                rail_ok = (pair_sep_px is not None
+                           and pair_sep_px >= es.LENS_PAIR_MIN_SEP - 1e-9)
 
         # -- delivered bulge (same caliper as the probe above) ---------------
         dbulge = None
@@ -417,7 +442,7 @@ def analyze(tag, relpath, data, outdir):
         # while its delivered arc reaches MIN_ABS_SAG (6px); a flatter arc
         # or a straight line on such a pair is the qualified
         # lens-offset-pair form -> "rail" (same threshold, same caliper as
-        # the decision above -- classification can never say lens where the
+        # the decision below -- classification can never say lens where the
         # decision says rail).
         if r.get("rail") or r.get("lens_form") == "offset-pair":
             dstyle = "rail"
@@ -432,6 +457,31 @@ def analyze(tag, relpath, data, outdir):
                 dstyle = "arc"
         else:
             dstyle = "poly"
+
+        # -- §1.6 / §0.1 attribution (the delivery's own accounting) ---------
+        # A pair whose delivered status is "frozen" had its geometry frozen
+        # during delivery: a construct-template engine shipped the offset
+        # pair as a template (§1.6), any other engine means the user froze
+        # the edges (§0.1).  Either row ships the delivered canonical style
+        # as-is and is NOT held to §1.1's separation floor.
+        _template_style = None
+        _user_style = None
+        if mutual and _deliv_lens_status.get(tuple(sorted(pr))) == "frozen":
+            if (engine or "").endswith("-construct"):
+                _template_style = dstyle
+            else:
+                _user_style = dstyle
+
+        facts = es.EdgeFacts(
+            a=pr[0], b=pr[1],
+            axis=on_axis, mutual=mutual, mutual_role=role,
+            loop_member=loop_member, loop_chord=loop_chord,
+            dense_hub=dense_edge,
+            template_style=_template_style, user_style=_user_style,
+            reference_chord=0.0, group_key=None, mirror_key=None,
+            straight_ok=straight_ok, arc_ok=arc_ok,
+            poly_ok=poly_ok, rail_ok=rail_ok)
+        dec = es.decide(facts)
 
         match = (dstyle == dec.style)
         yields = list(dec.yielded)
@@ -460,7 +510,13 @@ def analyze(tag, relpath, data, outdir):
                        "poly_kinds_seen": sorted(set(poly_kinds)),
                        "straightened_from": r.get("straightened_from"),
                        "lens_form": r.get("lens_form"),
-                       "has_rail": bool(r.get("rail"))},
+                       "has_rail": bool(r.get("rail")),
+                       "pair_sep_px": (round(pair_sep_px, 2)
+                                       if pair_sep_px is not None else None),
+                       "delivery_lens_status": _deliv_lens_status.get(
+                           tuple(sorted(pr))) if mutual else None,
+                       "attribution": ("template" if _template_style
+                                       else "user" if _user_style else None)},
         })
 
     mism = [x for x in rows if not x["match"]]

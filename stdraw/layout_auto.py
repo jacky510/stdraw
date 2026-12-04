@@ -28,6 +28,7 @@ from .visibility import reset_caches as _reset_route_caches
 from .anchors import ANCHOR_IDS, standard_anchors as _standard_anchors
 from .anchors import is_anchor_id as _is_anchor_id
 from .anchors import anchor_point as _anchor_point
+from .anchors import rail_tip as _rail_tip
 from .anchors import rounded_tip as _rounded_tip
 from .routing import (Router, CLEARANCE, SIDE_MARGIN, PAIR_SEP_W,
                       ANCHOR_MIN_DEG, border_point, EvalCache)
@@ -2452,24 +2453,22 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
                   file=sys.stderr)
             router_pairs = router.final_crossing_pairs(routes)
         router.axis_report = _axis_rec
-        _rail_rec = {"railed": [], "yielded": []}
-        if True:
-            # table 1.2 + owner ruling 2026-11-29: the rail is OFF by default,
-            # but never at the price of a broken figure -- when the lens ring
-            # presses a box, crosses an edge or crowds an annotation (H1/H2/H10'
-            # outrank style), the pair degrades to the rail.  There is no
-            # switch: the rail is the fallback shape, never a style choice.
-            _lens_meta = (getattr(graph, "meta", None) or {}).get("lens") or {}
-            _rail_rec = router.apply_axis_rail(
-                routes, lens_pairs=_lens_meta.get("pairs") or (),
-                frozen=_user_frozen,
-                mode="on_failure")
-            _timing.mark("repair:axis_rail")
-            if _rail_rec["railed"] or _rail_rec["yielded"]:
-                print("[stdraw] axis rail: %d pair(s) (%s); yielded %d (%s)"
-                      % (len(_rail_rec["railed"]), ", ".join(_rail_rec["railed"]),
-                         len(_rail_rec["yielded"]), ", ".join(_rail_rec["yielded"])),
-                      file=sys.stderr)
+        # table 1.2 + owner ruling 2026-11-29: the rail is the fallback shape,
+        # never a style choice -- there is no switch (§1.2 axis pairs keep
+        # their own +-sep/2 form; §1.1 off-axis pairs the lens construct
+        # refused, or that sit below the readable-arc floor, degrade to the
+        # rail; H1/H2/H10' outrank the ring in every case).
+        _lens_meta = (getattr(graph, "meta", None) or {}).get("lens") or {}
+        _rail_rec = router.apply_axis_rail(
+            routes, lens_pairs=_lens_meta.get("pairs") or (),
+            frozen=_user_frozen,
+            mode="on_failure")
+        _timing.mark("repair:axis_rail")
+        if _rail_rec["railed"] or _rail_rec["yielded"]:
+            print("[stdraw] axis rail: %d pair(s) (%s); yielded %d (%s)"
+                  % (len(_rail_rec["railed"]), ", ".join(_rail_rec["railed"]),
+                     len(_rail_rec["yielded"]), ", ".join(_rail_rec["yielded"])),
+                  file=sys.stderr)
         router.rail_report = _rail_rec
     return (routes, router, router_pairs, er_report, _snap_deferred,
             _dsl_recs)
@@ -3254,8 +3253,15 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
         # end projected onto the frame outline along the last segment;
         # route points / anchors stay as routed (certificate caliber)
         _pts_i = info["points"]
-        _tip = _rounded_tip(_pts_i[-2], _pts_i[-1], pos[b], y[b],
-                           widths[b] / 2.0, card_h / 2.0, _CARD_RADIUS)
+        # a railed edge draws the offset rail, not the centre chord: the
+        # arrowhead tip must be recomputed from the rail's own end -- the
+        # rail ray meets the rounded outline (render reads the same polyline)
+        if info.get("rail"):
+            _tip = _rail_tip(info["rail"][-2], info["rail"][-1], pos[b], y[b],
+                             widths[b] / 2.0, card_h / 2.0, _CARD_RADIUS)
+        else:
+            _tip = _rounded_tip(_pts_i[-2], _pts_i[-1], pos[b], y[b],
+                                widths[b] / 2.0, card_h / 2.0, _CARD_RADIUS)
         e = {"a": a, "b": b, "polarity": getattr(graph.edges[i], "polarity", "+"),
              "loop_kinds": kinds,
              "loop_color": loop_color,
@@ -3346,6 +3352,9 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
             if "ctrl" in e["route"]:      # bugfix: arc control points must shift with dx/dy
                 e["route"]["ctrl"][0] += dx
                 e["route"]["ctrl"][1] += dy
+            if "rail" in e["route"]:      # the drawn rail rides the same shift
+                e["route"]["rail"] = [[px + dx, py + dy]
+                                      for px, py in e["route"]["rail"]]
         for v in nodes:
             pos[v] += dx
             y[v] += dy
