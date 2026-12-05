@@ -52,6 +52,24 @@ def load(p):
         return json.load(f)
 
 
+def _balanced(lay_i, lay_a):
+    """Manual-canvas centering caliber (jacky 2026-12-05): a manual replay's
+    viewBox windows the content with BALANCED leftover air on both axes
+    (auto deliveries keep [0, 0, W, H] byte-for-byte).  Reads the node-box
+    bbox and checks |left - right| <= 1px and |top - bottom| <= 1px."""
+    vb = lay_i["viewBox"]
+    ch = lay_i["meta"]["cardH"]
+    xs, ys = [], []
+    for p in lay_i["nodes"].values():
+        xs += [p["x"] - p["w"] / 2, p["x"] + p["w"] / 2]
+        ys += [p["y"] - ch / 2, p["y"] + ch / 2]
+    left = min(xs) - vb[0]
+    right = vb[0] + vb[2] - max(xs)
+    top = min(ys) - vb[1]
+    bottom = vb[1] + vb[3] - max(ys)
+    return abs(left - right) <= 1.0 and abs(top - bottom) <= 1.0
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="stdraw-manual-")
     try:
@@ -78,8 +96,11 @@ def main():
         ok("A1 identical manual rc=0 & geometry fail=0",
            r1.returncode == 0 and geo_i["fail"] == 0,
            f"rc={r1.returncode} fail={geo_i['fail']}")
-        ok("A2 identical manual reproduces auto nodes/viewBox",
-           lay_i["nodes"] == lay_a["nodes"] and lay_i["viewBox"] == lay_a["viewBox"])
+        ok("A2 identical manual reproduces auto nodes; viewBox balanced",
+           lay_i["nodes"] == lay_a["nodes"]
+           and lay_i["viewBox"][2] == lay_a["viewBox"][2]
+           and lay_i["viewBox"][3] == lay_a["viewBox"][3]
+           and _balanced(lay_i, lay_a))
         ok("A3 meta manual + from_layout",
            lay_i["meta"]["position_engine"] == "manual" and
            lay_i["meta"]["from_layout"]["source"] == "ident.json")

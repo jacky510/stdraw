@@ -3613,8 +3613,31 @@ def _assemble_v4(graph, nodes, edges, routes, pos, y, widths, card_h,
                            "spine-wing: 100% in-band enforced (enhanced "
                            "re-anchor channel active, no legacy exemption)")},
         }
+    # Manual-mode canvas centering (jacky 2026-12-05: "整体的位置需要往画布
+    # 中间平移一些" -- hand compositions carry arbitrary offsets because the
+    # drag workflow is convenience-first; balance the leftover air on BOTH
+    # axes by windowing the viewBox, not by moving the delivered geometry).
+    # The dx/dy pass above only guarantees min margins; whatever air remains
+    # pools on one side (cp: 260px left vs 44px right).  Auto deliveries are
+    # regularized to the fixed margins and keep viewBox [0, 0, W, H]
+    # byte-for-byte; manual boards get the balanced window.  Content stays
+    # inside (check 7 reads content vs this window), gates read coordinates
+    # that did not move, and negative origins are fine for the svg/viewer.
+    _vb_x0, _vb_y0 = 0, 0
+    if manual is not None:
+        _bx = [pos[v] - widths[v] / 2 for v in nodes] + \
+              [pos[v] + widths[v] / 2 for v in nodes]
+        _by = [y[v] - card_h / 2 for v in nodes] + \
+              [y[v] + card_h / 2 for v in nodes]
+        for _e in edges_out:
+            for _p in _e["route"]["points"]:
+                _bx.append(_p[0]); _by.append(_p[1])
+        _cmin_x, _cmax_x = min(_bx), max(_bx)
+        _cmin_y, _cmax_y = min(_by), max(_by)
+        _vb_x0 = round(((_cmin_x) - (W - _cmax_x)) / 2.0, 1)
+        _vb_y0 = round(((_cmin_y) - (H - _cmax_y)) / 2.0, 1)
     v4 = {
-        "viewBox": [0, 0, W, H],
+        "viewBox": [_vb_x0, _vb_y0, W, H],
         "nodes": {v: {"x": pos[v], "y": y[v], "w": widths[v]} for v in nodes},
         "edges": edges_out,
         "bars": {},
