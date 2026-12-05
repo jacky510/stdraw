@@ -1,4 +1,19 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-05 夜，换图 #4 epidemic-response 闭环 —— 全槽位导出首次实战）**
+> jacky 判读定稿：**epi v1 接受**（grade BEST · 门 9/9 · 0 交叉 · 净距 89.4 · 行对齐 1.0 ·
+> s=1.328）。语料进度 4/30，余 26。
+> jacky 两处主调（疫苗接种 → 左上角、医疗余量 → 左下角，拉出左列平衡链环路视觉）+
+> **新导出口子首战生效**：18/18 边、36/36 端点全槽位钉选进导出，回放零语言介入、
+> 零回退，所见即所得成立（beer 轮"锚点不一样"类问题不再可能）。附带效应：起步图 4 弧
+> 在钉选端下自然收直，交付 18 直线 0 弧。棋盘 = `w0/dbg4/card-epi-solvegrid/jacky-export.json`，
+> 终版四件套 `w0/dbg4/card-epi-jacky-v1/`；判读页 `w0/decision-samples/card-epi-judgment-page-v2.html`。
+> 结构型对照更新：稀疏网格（gw）/ 密图双环（credit）/ 密图长链（beer）/ typical-SIR（epi，
+> solve-grid 零输入即 grade BEST，手选从简即定稿）。
+> **待办/下一步**：
+> 1. 换图 #5 继续交互（余 26）
+> 2. 表判拍板项 1–4 照旧挂起（`w0/decision-samples/i1–i4`），未动
+> ---
+
 > **会话切换点（2026-12-05 晚，换图 #3 beer-supply-chain 闭环 + viewer 活态锚点两修）**
 > jacky 判读定稿：**beer v4 接受**（grade certified_b · 门 8/9 · 交叉 1 带内接受 · 27 直线 0 弧 ·
 > 净距 52.3 · 行对齐 1.0）。语料进度 3/30，余 27。
