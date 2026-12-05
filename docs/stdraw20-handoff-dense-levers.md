@@ -1,4 +1,38 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-05 晚，换图 #3 beer-supply-chain 闭环 + viewer 活态锚点两修）**
+> jacky 判读定稿：**beer v4 接受**（grade certified_b · 门 8/9 · 交叉 1 带内接受 · 27 直线 0 弧 ·
+> 净距 52.3 · 行对齐 1.0）。语料进度 3/30，余 27。
+> **换图 #3 = beer-supply-chain（四级供应链牛鞭，n=16 m=27 tier=dense）**：标准动作链
+> solve-grid 8x4 起步（成本 48.4）→ jacky 编辑器两轮手调 → 全槽位导出回放 → 判读。
+> 唯一交叉（word→dinv × winv→wback）= 四卡 X（word 西南/winv 西北/dinv 东北/wback 东南）
+> 拓扑强制：弧修复全阶梯（双侧 × k=0.10..1.00 × 全锚对）无可读让位；wback 南移实测压
+> lead 掉到 uncertified —— **接受带内 1 交叉**（jacky 裁定）。锚位棋盘 =
+> `w0/dbg4/card-beer-solvegrid/jacky-board-v3-full-anchors.json`（54 端点全钉），
+> 终版四件套 `w0/dbg4/card-beer-jacky-v4/`；判读页 v1–v4 在 `w0/decision-samples/`。
+> **viewer 活态锚点缺陷两修（jacky 手调实证暴露，引擎侧已修）**：
+> ① **未钉端活态重锚原先落原始边界点**（`endPt` 兜底 = `anchor(n,toward)` border-aim，
+> 不在 16 锚集）：拖一张卡 16 端点漂离（最远 13.7px），端点拖拽只在 16 集吸附 →
+> 漂移位置永远选不中（"选不中那些额外的锚点"实证）。修 = 兜底接同一 give-way 阶梯
+> （最近可行标准锚，全占位才回退原始点），与 CLI 回放同口径；修后拖 winv/dback 多轮
+> 活态端点 0 漂离。引擎静态交付本就合规（54/54 d=0.0），缺陷纯在活态层。
+> ② **导出只带显式钉选锚**（`if (hasUa)`）：修复①后未钉端在 viewer 里"看着已钉"，
+> 但不进导出文件 → 回放时锚位语言重挑（斜接边面金点被换成角对角，15/54 端点不一致，
+> "锚点的选择不一样"实证）。修 = 导出携带**全部端点的解析槽位**（nearestAnchorId，
+> ua 优先）；实测导出 54/54，回放所见即所得。语言层此后只服务 solve-grid/纯位置路径。
+> 伴随缺陷记档：**互连线兜底路由的透镜弧对不对称**（蓝 3px 弯/橙 0.3px，肉眼"只见一条
+> 弧"）—— 候选改进 = 等量反向弯；本图以恢复 jacky 直平行钉选（g1/g2，9.0px 过 4px 门）
+> 关闭，不动路由。
+> **验测**：端点/导出套件 14 passed（新增钉子 test_js_undesignated_fallback_never_raw_border、
+> test_js_export_carries_resolved_slots_for_every_end）+ caliber 五套件 50 passed；
+> gw v12 / credit v15 存档回放四件套逐字节恒等（demo 仅内嵌 JS 块更新，与导出修复同类）。
+> 全量回归后台在跑，落地数字回填提交信息。
+> **待办/下一步**：
+> 1. 换图 #4 继续交互（余 27）——标准动作链照旧（solve-grid/编辑器起步 → 手选 →
+>    全槽位导出 → `--anchor-language on` 回放 → 判读；新导出自带全锚，语言自动让位）
+> 2. 表判拍板项 1–4 照旧挂起（`w0/decision-samples/i1–i4`），未动
+> 3. 透镜弧对称化：引擎候选，未排期
+> ---
+
 > **会话切换点（2026-12-05，固化引擎卡落地：手动模式默认行为四阶段入引擎）**
 > jacky 两项裁定：**credit v15 接受定稿**（grade best · 9/9 · 0 交叉复核一致）；
 > 主线下一步 = **固化引擎卡**（排布求解 + 矩阵规整 + 锚位语言 + 图例自动）。
