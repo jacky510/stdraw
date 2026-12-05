@@ -273,6 +273,41 @@ def quad_points(p0, ctrl, p1, n=24):
     return pts
 
 
+def poly_mid_and_dir(pts):
+    """Arc-length midpoint of a sampled polyline + the local travel direction
+    there, as (mx, my, ux, uy).
+
+    The arrowhead caliber (jacky 2026-12-05: unify -- every arrow sits at the
+    line's midpoint, none at the endpoint): the midpoint never touches an
+    endpoint card, so the arrow renders clear of the frames by construction,
+    and long/short lines read identically.  Static render, viewer live
+    redraw and the delivered arrow data all run THIS one algorithm.
+    """
+    total = 0.0
+    segs = []
+    for i in range(1, len(pts)):
+        L = math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
+        segs.append(L)
+        total += L
+    if total <= 1e-9 or not segs:
+        return pts[0][0], pts[0][1], 1.0, 0.0
+    half = total / 2.0
+    acc = 0.0
+    for i, L in enumerate(segs):
+        if acc + L >= half - 1e-9 and L > 1e-9:
+            f = (half - acc) / L
+            mx = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f
+            my = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f
+            ux = (pts[i + 1][0] - pts[i][0]) / L
+            uy = (pts[i + 1][1] - pts[i][1]) / L
+            return mx, my, ux, uy
+        acc += L
+    last = pts[-1]
+    prev = pts[-2] if len(pts) >= 2 else last
+    L = math.hypot(last[0] - prev[0], last[1] - prev[1]) or 1.0
+    return last[0], last[1], (last[0] - prev[0]) / L, (last[1] - prev[1]) / L
+
+
 def min_pair_dist(pts_a, pts_b, early_px=1.0):
     """Minimum point distance between two sampled point sequences (mutual-pair separation accounting).
 

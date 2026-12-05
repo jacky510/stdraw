@@ -309,9 +309,28 @@ function updateEdge(i) {
   var paths = g.querySelectorAll('path');
   if (paths[0]) paths[0].setAttribute('d', edgeD(e.pts));
   if (paths[1]) {
-    var n = e.pts.length, a = e.pts[n - 2], b = e.pts[n - 1];
-    var ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
-    paths[1].setAttribute('transform', 'translate(' + b[0].toFixed(1) + ' ' + b[1].toFixed(1) + ') rotate(' + ang.toFixed(1) + ')');
+    // Arrowhead caliber (jacky 2026-12-05): EVERY arrow at the line's
+    // arc-length midpoint -- none at the endpoint, legend included.  Mid
+    // arrows never sit on an endpoint card, so nothing hides under a
+    // frame.  Same algorithm as routing.poly_mid_and_dir (static render +
+    // delivered arrow data): static and live deliver identical placement.
+    var n = e.pts.length, tot = 0, segs = [], k;
+    for (k = 1; k < n; k++) {
+      var L = Math.hypot(e.pts[k][0] - e.pts[k-1][0], e.pts[k][1] - e.pts[k-1][1]);
+      segs.push(L); tot += L;
+    }
+    var half = tot / 2, acc = 0, mx = e.pts[0][0], my = e.pts[0][1], mang = 0;
+    for (k = 0; k < segs.length; k++) {
+      if (acc + segs[k] >= half - 1e-9 && segs[k] > 1e-9) {
+        var f = (half - acc) / segs[k];
+        mx = e.pts[k][0] + (e.pts[k+1][0] - e.pts[k][0]) * f;
+        my = e.pts[k][1] + (e.pts[k+1][1] - e.pts[k][1]) * f;
+        mang = Math.atan2(e.pts[k+1][1] - e.pts[k][1], e.pts[k+1][0] - e.pts[k][0]) * 180 / Math.PI;
+        break;
+      }
+      acc += segs[k];
+    }
+    paths[1].setAttribute('transform', 'translate(' + mx.toFixed(1) + ' ' + my.toFixed(1) + ') rotate(' + mang.toFixed(1) + ')');
   }
   updateEndpointHandles(i);   // ref-scrubbed: endpoint handles track every redraw
 }

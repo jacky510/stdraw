@@ -63,9 +63,12 @@ def test_compact_single_row_no_title_no_box():
 
 def test_forward_arrowhead():
     svg = legend_svg(LIGHT, 10, 10)
-    # two arrowhead tips at the right end of each swatch (x+31)
-    assert svg.count('M %g %g' % (10 + 31, 10 + 9)) == 1
-    assert svg.count('M %g %g' % (10 + 78 + 31, 10 + 9)) == 1
+    # mid-arrow caliber (jacky 2026-12-05: unify -- legend included): the
+    # arrowhead sits at the swatch line's midpoint (x+15.5), not the right end
+    assert svg.count('M %g %g' % (10 + 15.5, 10 + 9)) == 1
+    assert svg.count('M %g %g' % (10 + 78 + 15.5, 10 + 9)) == 1
+    # and nothing lingers at the old right-end placement
+    assert svg.count('M %g %g' % (10 + 31, 10 + 9)) == 0
 
 
 def test_auto_picks_header_strip_when_clear():

@@ -3432,13 +3432,22 @@ def _assemble_v4(graph, nodes, edges, routes, pos, y, widths, card_h,
         # The router now rejects delivered-violating candidates itself,
         # so the file carries one truth per coordinate.
         _pts = [[_dq(px), _dq(py)] for px, py in info["points"]]
+        # arrowhead caliber (jacky 2026-12-05: unify -- every arrow at the
+        # line's arc-length midpoint, none at the endpoint; legend follows).
+        # Mid arrows never sit on an endpoint card, so the occlusion class
+        # ("箭头被方框的边沿挡住一部分") is gone by construction.  The local
+        # travel direction travels with the data (arrow_dir), the dx/dy
+        # canvas shift below moves arrow but never the direction.
+        from .routing import poly_mid_and_dir as _pmid
+        _amx, _amy, _aux, _auy = _pmid(_pts)
         e = {"a": a, "b": b, "polarity": getattr(graph.edges[i], "polarity", "+"),
              "loop_kinds": kinds,
              "loop_color": loop_color,
              "route": {"kind": info["kind"],
                        "points": _pts},
              "anchors": {"a": list(_pts[0]), "b": list(_pts[-1])},
-             "arrow": [_pts[-1][0], _pts[-1][1]],
+             "arrow": [_dq(_amx), _dq(_amy)],
+             "arrow_dir": [_dq(_aux), _dq(_auy)],
              "route_cross_edges": int(info.get("cross_edges", 0))}  # diagnostic value from the evaluation period
         if info["kind"] == "arc":
             e["route"]["arc"] = True

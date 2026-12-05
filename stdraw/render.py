@@ -133,13 +133,23 @@ def _edge_svg(e, labels, values, T):
     else:
         d = 'M ' + ' L '.join(f'{p[0]} {p[1]}' for p in pts)
     out = [f'<path d="{d}" fill="none" stroke="{color}" stroke-width="1.3"/>']
-    # Arrow: last-segment direction
+    # Arrowhead caliber (jacky 2026-12-05): EVERY arrow sits at the line's
+    # arc-length midpoint (layout_auto delivered arrow/arrow_dir) -- none at
+    # the endpoint, legend included.  Mid arrows never touch an endpoint
+    # card, so nothing hides under a frame.  arrow_dir is translation-safe
+    # (a direction, not a position).  Pre-caliber files without arrow_dir
+    # fall back to the last-segment endpoint arrow.
     import math as _m
     (x1, y1), (x2, y2) = pts[-2], pts[-1]
-    ang = _m.degrees(_m.atan2(y2 - y1, x2 - x1))
-    ax, ay = e["arrow"]
+    ad = e.get("arrow_dir")
+    if ad:
+        ang = _m.degrees(_m.atan2(ad[1], ad[0]))
+        ax, ay = e["arrow"]
+    else:
+        ang = _m.degrees(_m.atan2(y2 - y1, x2 - x1))
+        ax, ay = e["arrow"]
     out.append(f'<path d="M 0 0 L -7 -3 L -7 3 Z" fill="{color}" '
-               f'transform="translate({ax} {ay}) rotate({ang:.1f})"/>')
+               f'transform="translate({ax:.1f} {ay:.1f}) rotate({ang:.1f})"/>')
     return ''.join(out)
 
 
@@ -248,13 +258,13 @@ def legend_svg(T, x, y):
     yy = y + LEGEND_ROW_H / 2.0
 
     def swatch(x0, color):
-        # line + arrowhead at the traveling (right) end, same convention
-        # as the canvas arrows
+        # line + arrowhead at the line's MIDPOINT -- the same caliber as the
+        # canvas arrows (jacky 2026-12-05: unify, legend included)
         return ('<line x1="{x}" y1="{y}" x2="{x2}" y2="{y}" stroke="{c}" '
                 'stroke-width="1.3"/>'
                 '<path d="M {ax} {y} L {ax2} {y1} L {ax2} {y2} Z" '
-                'fill="{c}"/>').format(x=x0, y=yy, x2=x0 + 24, ax=x0 + 31,
-                                       ax2=x0 + 24, y1=yy - 3.2,
+                'fill="{c}"/>').format(x=x0, y=yy, x2=x0 + 24, ax=x0 + 15.5,
+                                       ax2=x0 + 8.5, y1=yy - 3.2,
                                        y2=yy + 3.2, c=color)
 
     def label(x0, text):

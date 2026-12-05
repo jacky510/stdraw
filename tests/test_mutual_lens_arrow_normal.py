@@ -190,3 +190,38 @@ class TestMutualLensArrowNormal(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MidArrowCaliber(unittest.TestCase):
+    """jacky 2026-12-05: unify -- every arrowhead at the line's arc-length
+    midpoint, none at the endpoint; legend included.  Mid arrows never sit
+    on an endpoint card, so the occlusion class ("箭头被方框的边沿挡住一
+    部分") is gone by construction."""
+
+    def test_poly_mid_and_dir(self):
+        from stdraw.routing import poly_mid_and_dir
+        # straight line: midpoint on the line, direction along it
+        mx, my, ux, uy = poly_mid_and_dir([[0, 0], [100, 0]])
+        self.assertAlmostEqual(mx, 50.0)
+        self.assertAlmostEqual(my, 0.0)
+        self.assertAlmostEqual(ux, 1.0)
+        self.assertAlmostEqual(uy, 0.0)
+        # unequal-segment polyline: arc-length half lands on the FIRST
+        # segment (60+40=100, half=50 -> (50,0))
+        mx, my, ux, uy = poly_mid_and_dir([[0, 0], [60, 0], [60, 40]])
+        self.assertAlmostEqual(mx, 50.0)
+        self.assertAlmostEqual(my, 0.0)
+        self.assertAlmostEqual(ux, 1.0)
+
+    def test_layout_arrow_field_is_midpoint(self):
+        g = parse('graph "t"\nvar a "a"\nvar b "b"\na -> + b\n')
+        v4 = layout(g, __import__("stdraw.layout_auto", fromlist=["AutoConfig"]).AutoConfig())
+        e = v4["edges"][0]
+        pts = e["route"]["points"]
+        import math
+        total = sum(math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
+                    for i in range(1, len(pts)))
+        d_end = math.hypot(e["arrow"][0] - pts[-1][0], e["arrow"][1] - pts[-1][1])
+        self.assertGreater(total / 2.0 - d_end, -2.5, "arrow data must sit at the arc-length midpoint")
+        self.assertLess(d_end, total / 2.0 + 2.5, "arrow data must sit at the arc-length midpoint")
+        self.assertIn("arrow_dir", e)
