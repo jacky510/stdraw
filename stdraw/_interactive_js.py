@@ -463,6 +463,25 @@ function endPt(i, end, fallback) {
               (nOpp ? [nOpp.x, nOpp.y] : null);
     if (nOwn && aim) return stdAnchorToward(nOwn, aim, i);
   }
+  // stdraw20 (2026-12-05, jacky's drag-session finding): an undesignated end
+  // must never deliver a raw border point.  The engine's static delivery and
+  // the CLI rerender both land on the 16-set (the certificate's
+  // anchors_standard caliber); a live card drag or a geometry re-sync that
+  // left the raw border-aim point here showed endpoints off the 16 hover
+  // dots -- positions the endpoint drag can then never re-select.  Snap the
+  // fallback through the same give-way ladder as stdAnchorToward (nearest
+  // feasible standard anchor; plain nearest when all 16 are held).
+  var nOwn2 = nodes[end === 0 ? edges[i].a : edges[i].b];
+  if (nOwn2) {
+    var vid2 = null;
+    Object.keys(nodes).forEach(function (k) { if (nodes[k] === nOwn2) vid2 = k; });
+    var ladd = stdAnchors(nOwn2).map(function (p) {
+      return [Math.hypot(p[1] - fallback[0], p[2] - fallback[1]), p[1], p[2]];
+    }).sort(function (u, w) { return u[0] - w[0]; });
+    for (var lk = 0; lk < ladd.length; lk++) {
+      if (!anchorOccupied(vid2, ladd[lk][1], ladd[lk][2], i)) return [ladd[lk][1], ladd[lk][2]];
+    }
+  }
   return fallback;
 }
 function reanchor(i) {
@@ -2211,12 +2230,21 @@ function buildLayout() {
     }
     if (wps && wps.length) it.waypoints = wps;
     // ref-scrubbed: explicit standard-anchor designations travel with the
-    // export (viewer round-trip via __stdrawApplyLayout edge_anchors)
-    if (hasUa) {
-      it.anchors = {};
-      if (ua[0]) it.anchors.src = ua[0];
-      if (ua[1]) it.anchors.dst = ua[1];
-    }
+    // export (viewer round-trip via __stdrawApplyLayout edge_anchors).
+    // stdraw20 (2026-12-05, jacky: "锚点的选择不一样"): since the undesignated
+    // endpoint fallback quantizes to the 16-set, EVERY live end resolves to a
+    // standard slot -- and that resolution is the board the user arranged.
+    // Exporting only the designated ends used to drop the rest, and the CLI
+    // replay's anchor language re-derived different slots than the viewer
+    // showed.  Export every end's resolved slot: the replay then delivers
+    // exactly the viewed board (the language keeps serving solve-grid and
+    // positions-only paths, where nothing was hand-placed yet).
+    it.anchors = {};
+    it.anchors.src = (ua && ua[0]) || nearestAnchorId(e.a, e.pts[0][0], e.pts[0][1]);
+    it.anchors.dst = (ua && ua[1]) || nearestAnchorId(e.b, e.pts[e.pts.length - 1][0], e.pts[e.pts.length - 1][1]);
+    if (!it.anchors.src) delete it.anchors.src;
+    if (!it.anchors.dst) delete it.anchors.dst;
+    if (!it.anchors.src && !it.anchors.dst) delete it.anchors;
     es.push(it);
   });
   if (es.length) out.edges = es;

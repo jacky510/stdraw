@@ -254,6 +254,34 @@ def test_js_unspecified_ua_end_snap_present():
         "the snap must aim at the designated sibling end (CLI parity)"
 
 
+def test_js_undesignated_fallback_never_raw_border():
+    # jacky's drag session (2026-12-05, beer-supply-chain): a card drag
+    # re-anchored undesignated ends to the raw border-aim point -- off the
+    # 16-set, so the endpoint drag could never re-select them.  The final
+    # endPt fallback must quantize through the give-way ladder like the CLI
+    # rerender; the raw point survives only as the all-16-occupied last resort.
+    js = _interactive_js._INTERACTIVE_JS
+    assert "anchorOccupied(vid2, ladd[lk][1], ladd[lk][2], i)" in js, \
+        "the undesignated fallback must run the give-way ladder"
+    assert js.index("stdAnchorToward(nOwn, aim, i)") < js.index("return fallback;"), \
+        "the quantized paths must precede the raw last resort"
+
+
+def test_js_export_carries_resolved_slots_for_every_end():
+    # jacky (2026-12-05, beer v2 round): undesignated ends look pinned in the
+    # viewer (the quantization caliber) but exported as nothing -- the CLI
+    # replay's anchor language then re-derived different slots than the board
+    # the user arranged ("锚点的选择不一样").  The export must carry every
+    # end's resolved slot, designated or snapped.
+    js = _interactive_js._INTERACTIVE_JS
+    assert "nearestAnchorId(e.a, e.pts[0][0], e.pts[0][1])" in js, \
+        "the src end must export its resolved standard slot"
+    assert "nearestAnchorId(e.b, e.pts[e.pts.length - 1][0], e.pts[e.pts.length - 1][1])" in js, \
+        "the dst end must export its resolved standard slot"
+    assert js.index("nearestAnchorId(e.a") < js.index("es.push(it)"), \
+        "the anchors must resolve before the edge entry is pushed"
+
+
 def test_js_export_carries_arc_kind_and_final_ctrl():
     js = _interactive_js._INTERACTIVE_JS
     assert "it.style = 'arc'" in js, \
