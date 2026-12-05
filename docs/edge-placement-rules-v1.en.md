@@ -222,7 +222,7 @@ joins two boxes of the column is not the skeleton.
 
 | level | condition | anchor | line |
 |---|---|---|---|
-| 0.1 | `--from-layout`, waypoint, `@anchors`, explicit style | user | user |
+| 0.1 | `--from-layout`, waypoint, `@anchors`, `@bow`, explicit style | user | user |
 | 1.1 | mutual pair, NOT on the axis | facing corners (horizontal) or golden points (vertical) | lens, each arc >= 6px sag (closed lens still checked at 15% of chord); QUALIFIED fallback (2026-12-02 owner ruling, not a degradation, no Y8): when the deliverable arcs cannot reach the readable floor or the arc candidates fail the hard gates, parallel straight lines (`lens-offset-pair`, >= 12px apart) are acceptable -- a mechanical predicate, no "depends" clause; a feasible lens is still judged lens |
 | 1.2 | mutual pair ON the axis | symmetric golden pair on one face | rail: two parallel straight lines, >= 6px apart, never an arc |
 | 1.3 | single axis edge | axis-collinear anchors only | straight (a polyline when the chord is blocked) |
