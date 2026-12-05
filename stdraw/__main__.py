@@ -49,6 +49,8 @@ def load_manual_layout(path: str) -> dict:
     viewer userAnchored semantics); --from-layout recomputes them under the
     same caliber (anchors land exactly on anchors.py coordinates and join
     the frozen set; the certificate records the anchor source honestly).
+    Grid form ({grid: {id: [col, row]}, pitch?, origin?}) regularizes to a
+    matrix and turns the anchor language on (see --anchor-language).
     """
     with open(path, encoding="utf-8") as f:
         raw = json.load(f)
@@ -113,9 +115,33 @@ def main(argv=None):
                          "ortools dependency; honestly degraded when not installed)")
     ap.add_argument("--from-layout", default=None, metavar="MANUAL_JSON",
                     help="manual layout JSON (the demo-2d.html \"Export layout\" product or a "
-                         "layout.json subset: node id->x,y + viewBox). Runs the same routing + "
+                         "layout.json subset: node id->x,y + viewBox; also accepts the grid form "
+                         "{grid: {id: [col, row]}, pitch?, origin?}). Runs the same routing + "
                          "certificate pipeline on manual coordinates; hard-gate caliber unchanged, "
-                         "graded honestly")
+                         "graded honestly. Grid-form inputs (and --anchor-language on) get the "
+                         "anchor-language derivation, T1-pinning every unannotated edge")
+    ap.add_argument("--solve-grid", default=None, metavar="CxR",
+                    help="manual mode without a manual JSON: solve the grid placement "
+                         "(seeded annealing, the accepted credit 9x9 cost model), regularize "
+                         "to a matrix (half-col allowed downstream), derive anchors -- the "
+                         "full manual-mode default pipeline. Writes manual-grid.json "
+                         "(nodes x,y + grid) for the editor loop")
+    ap.add_argument("--anchor-language", default="auto",
+                    choices=["auto", "on", "off"],
+                    help="manual path: derive T1 anchors for unannotated edge ends "
+                         "(R1 H/V face midpoints, R2 corner-to-corner, R3 gold-point "
+                         "gate fallback; user-touched edges always win). auto = on "
+                         "for the interaction-pipeline surfaces (--solve-grid, "
+                         "grid-form manual JSON), off for plain x,y replays whose "
+                         "geometry is pinned by the round-trip contract; on/off "
+                         "force either way")
+    ap.add_argument("--legend", default=None, nargs="?", const="auto",
+                    choices=["auto", "tl", "tr", "bl", "br"],
+                    help="draw a polarity legend on the render (promote/inhibit "
+                         "rows in the theme's own polar ink, forward arrows). "
+                         "'auto' places it in the emptiest quadrant; tl/tr/bl/br "
+                         "force a corner. Default: no legend (auto path renders "
+                         "byte-for-byte unchanged)")
     ap.add_argument("--compare-auto", action="store_true",
                     help="with --from-layout: also runs the automatic layout of the same graph into <outdir>-compare-auto/, "
                          "writing the dual-certificate comparison compare-auto.json (the aesthetic distance between engine and human)")
@@ -184,16 +210,51 @@ def main(argv=None):
                 _v = _v.strip().lower()
                 if _v in ("left", "right"):
                     cfg.hub_side[_k.strip()] = _v
+    if a.anchor_language == "off":
+        cfg.manual_anchor_language = False
+    if a.from_layout and a.solve_grid:
+        print("--solve-grid and --from-layout are mutually exclusive "
+              "(the solved grid IS a manual layout; pass it via "
+              "--from-layout when you also need explicit edge anchors)",
+              file=sys.stderr)
+        sys.exit(2)
     if a.from_layout:
         # Manual layout: same routing + certificate pipeline; hard-gate
         # caliber unchanged, graded honestly
         from .layout_auto import layout as _auto_layout_fn
         try:
             _manual = load_manual_layout(a.from_layout)
+            if a.anchor_language == "on":
+                cfg.manual_anchor_language = True
+            elif a.anchor_language == "auto" and _manual.get("grid"):
+                # the interaction pipeline's default: a grid-form manual
+                # JSON (solver product / structure annotation) carries
+                # the language
+                cfg.manual_anchor_language = True
             v4 = _auto_layout_fn(g, cfg, a.linestyle, manual=_manual)
         except ValueError as e:
             print(f"manual layout unusable: {e}", file=sys.stderr)
             sys.exit(2)
+    elif a.solve_grid:
+        # Manual mode's default pipeline: solve -> regularize -> (inside
+        # layout()) anchor language -> verification
+        if a.anchor_language == "auto":
+            cfg.manual_anchor_language = True
+        from .layout_auto import manual_from_solver
+        try:
+            _c, _r = a.solve_grid.lower().split("x")
+            _cols, _rows = int(_c), int(_r)
+        except ValueError:
+            print(f"--solve-grid expects CxR (e.g. 9x9), got {a.solve_grid!r}",
+                  file=sys.stderr)
+            sys.exit(2)
+        _manual = manual_from_solver(g, cfg, cols=_cols, rows=_rows)
+        _gp = os.path.join(a.outdir, "manual-grid.json")
+        with open(_gp, "w", encoding="utf-8") as f:
+            json.dump(_manual, f, ensure_ascii=False, indent=1)
+        print(f"[2b/6] grid solved -> {_manual['source']}; editor input -> {_gp}")
+        from .layout_auto import layout as _auto_layout_fn
+        v4 = _auto_layout_fn(g, cfg, a.linestyle, manual=_manual)
     else:
         v4 = recipes_run("auto-v2", g, cfg, a.linestyle)
     labels = {n.id: n.label for n in g.nodes}
@@ -229,7 +290,8 @@ def main(argv=None):
           f"grade [{cert['grade']}] -> {p}")
     hp = os.path.join(a.outdir, "demo-2d.html")
     with open(hp, "w", encoding="utf-8") as f:
-        f.write(render_html(v4, name, cert, lr, labels, values, a.theme))
+        f.write(render_html(v4, name, cert, lr, labels, values, a.theme,
+                            legend=a.legend))
     print(f"      demo -> {hp} (theme {a.theme})")
     if rc:
         if a.from_layout and a.compare_auto:

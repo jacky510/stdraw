@@ -122,6 +122,18 @@ class AutoConfig:
     # re-served when the table's shape passes every hard gate on the final
     # canvas; False = historical behavior (the veto never runs).
     table_veto: bool = True
+    # Anchor language T1 on the manual path (engine card 2026-12-05):
+    # edges the manual JSON leaves unannotated get the anchorlang
+    # derivation (R1 H/V face midpoints, R2 corner-to-corner, R3
+    # gold-point gate fallback) and join the frozen set -- every edge
+    # T1-pinned (the dense anchor_snap trap).  User-touched edges stay
+    # exactly as exported.  DEFAULT FALSE: an x,y --from-layout replay
+    # may carry auto-delivered positions (the round-trip contract pins
+    # its geometry byte-for-byte), where language pinning would change
+    # router-chosen anchors.  The interaction protocol turns it on as
+    # its default -- --solve-grid, the grid-form manual JSON, or an
+    # explicit --anchor-language on (CLI) / this field (API).
+    manual_anchor_language: bool = False
     target_h: int = 680
     aspect_min: float = 1.5
 
@@ -1003,6 +1015,39 @@ def _manual_align_assist(pos, y, nodes, tol=14.0, min_cluster=3,
                     pos[v] = target
                 else:
                     y[v] = target
+
+
+def _manual_from_grid(manual, widths, card_h):
+    """Grid-form manual layout -> the x,y form _manual_positions consumes.
+
+    manual["grid"]: {id: [col, row]} -- col may carry a half-step
+    (float x.5, the invest "0.5列" convention); manual["pitch"] /
+    manual["origin"]: optional explicit [px, py] / [x0, y0].  Coordinates
+    come from gridsolve.regularize (matrix regularizer, engine card
+    2026-12-05); edges / source / viewBox passthrough."""
+    from .gridsolve import regularize
+    grid = {}
+    for n, entry in manual["grid"].items():
+        if isinstance(entry, dict):
+            c, r = entry.get("c"), entry.get("r")
+            if entry.get("half"):
+                c = float(c) + 0.5
+        else:
+            c, r = entry[0], entry[1]
+        grid[n] = (float(c), float(r))
+    pitch = manual.get("pitch")
+    origin = manual.get("origin")
+    pos, y, vb, _pitch = regularize(grid, widths, card_h,
+                                    pitch=tuple(pitch) if pitch else None,
+                                    origin=tuple(origin) if origin else None)
+    out = {"nodes": {n: {"x": pos[n], "y": y[n]} for n in pos},
+           "viewBox": manual.get("viewBox") or vb,
+           "source": manual.get("source") or "grid-form manual layout",
+           "edges": manual.get("edges"),
+           "grid": manual["grid"]}
+    if pitch:
+        out["pitch"] = list(pitch)
+    return out
 
 
 def _manual_positions(nodes, widths, manual):
@@ -3603,6 +3648,22 @@ def _assemble_v4(graph, nodes, edges, routes, pos, y, widths, card_h,
     return v4
 
 
+def manual_from_solver(graph, config: AutoConfig = None, cols: int = 9,
+                       rows: int = 9, seeds=None, iters: int = 60000):
+    """--solve-grid: the ①+② manual-mode default placement
+    (gridsolve.solve_and_regularize on the graph's real card metrics).
+
+    Returns the manual-layout dict for layout(manual=...) -- nodes x,y +
+    viewBox + grid/pitch provenance.  The anchor language then runs
+    inside layout() (config.manual_anchor_language), completing the
+    default pipeline: solve -> regularize -> anchors -> verification."""
+    cfg = config or AutoConfig()
+    widths, card_h = _card_metrics(graph, graph.node_ids(), cfg)
+    from .gridsolve import solve_and_regularize
+    return solve_and_regularize(graph, widths, card_h, cols=cols, rows=rows,
+                                seeds=seeds, iters=iters)
+
+
 def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
            manual: dict = None):
     """auto recipe entry point: graph -> a v4-compatible layout dict (with polyline/arc routing + metadata).
@@ -3656,6 +3717,11 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
     # item 5: reduce the trigger-template black-box feel). Recording only — the
     # decision logic below is untouched, so non-hit paths stay byte-identical.
     if manual is not None:
+        # grid form (solver product / structure annotation): {id: [col,
+        # row]} (+ optional pitch/origin) -> regularized x,y.  Explicit
+        # nodes take precedence when both are present.
+        if manual.get("nodes") is None and manual.get("grid"):
+            manual = _manual_from_grid(manual, widths, card_h)
         pos, y, rows, from_meta = _manual_positions(nodes, widths, manual)
         # Manual-alignment assist (jacky 2026-11-22: precision errors should
         # be CORRECTED, not preserved -- imitating human placement jitter has
@@ -3847,6 +3913,25 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
     manual_anchors = {}
     if manual is not None:
         manual_anchors = _manual_anchors(manual, edges)
+    _explicit_anchors, _language_anchors = {}, {}
+    if manual is not None:
+        _explicit_anchors = dict(manual_anchors)   # provenance: user designations
+    if manual is not None and cfg.manual_anchor_language:
+        # Anchor language T1 (engine card 2026-12-05): edges the manual
+        # JSON leaves entirely unannotated get the derivation and join
+        # the frozen set -- every edge T1-pinned is the manual mode's
+        # default (the dense anchor_snap trap).  User-touched edges stay
+        # exactly as exported.
+        from .anchorlang import merge_language_anchors
+        manual_anchors, _anchor_src = merge_language_anchors(
+            manual_anchors, edges, nodes_px,
+            skip=set(manual_wps) | set(manual_styles))
+        _language_anchors = {k: v for k, v in manual_anchors.items()
+                             if _anchor_src.get(k) == "language"}
+        if from_meta is not None:
+            from_meta["anchor_sources"] = {
+                "user_edges": len(_explicit_anchors),
+                "language_edges": len(_language_anchors)}
     if manual_anchors:
         from .routing import quad_points as _quad_points
 
@@ -3928,8 +4013,15 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
                     r["points"] = dedup
     if manual_anchors and from_meta is not None:
         from_meta["anchor_edges"] = len(manual_anchors)
-        from_meta["user_anchors"] = {f"{a}->{b}": dict(sel)
-                                     for (a, b), sel in sorted(manual_anchors.items())}
+        if _explicit_anchors:
+            from_meta["user_anchors"] = {f"{a}->{b}": dict(sel)
+                                         for (a, b), sel in sorted(_explicit_anchors.items())}
+        if _language_anchors:
+            # honest provenance: the language-derived T1 pins, kept
+            # separate from the user's own designations
+            from_meta["language_anchors"] = {
+                f"{a}->{b}": dict(sel)
+                for (a, b), sel in sorted(_language_anchors.items())}
     # Readability first: look for a readable variant of each USER arc
     # (designated anchors or merely styled 'arc') BEFORE the gate fallback
     # may replace it with the engine's own route (_manual_arc_repair).

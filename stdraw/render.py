@@ -93,13 +93,16 @@ def _cert_head(grade, sub):
 def render_html(v4: dict, graph_name: str = "", cert: dict = None,
                 loops_report: dict = None, labels: dict = None,
                 values: dict = None, theme: str = DEFAULT_STATIC_THEME,
-                hint: str = None) -> str:
+                hint: str = None, legend: str = None) -> str:
     """Render the 2D demo page. Edgeless and routed (auto-v2) layouts both go
     through the auto template; the ortho all-vertical template was retired
-    with the ortho recipe."""
+    with the ortho recipe.  legend: None (default, renders unchanged) |
+    'auto' (emptiest quadrant) | 'tl'/'tr'/'bl'/'br' (forced corner) --
+    the polarity legend (促进/抑制) in the theme's own polar ink (engine
+    card 2026-12-05, manual-mode default behavior)."""
     if not v4.get("edges") or "route" in v4["edges"][0]:
         return render_auto_html(v4, graph_name, cert, loops_report, labels,
-                                values, theme, hint)
+                                values, theme, hint, legend)
 
 
 # ═══ auto-v2 rendering: straight/arc lines first-class + anchored directional arrows ═══
@@ -148,11 +151,107 @@ def _edge_svg(e, labels, values, T):
 # stroke attributes.
 
 
+# ── polarity legend (engine card 2026-12-05: manual-mode default behavior ④) ──
+# Two rows in the theme's OWN polar ink: the promoting row = edge_pos
+# (light theme: vermilion, the '+' ink the promoting lines actually
+# carry), the inhibiting row = edge_neg (drafting blue, '-').  Arrowheads
+# point RIGHT = the forward reading direction, the same traveling-end
+# convention the canvas arrows use (jacky's legend spec: two-color
+# promote/inhibit rows + forward arrows + empty-quadrant placement).
+# NOTE (defect record, 2026-12-05): the workspace injector
+# w0/tools/add_legend.py had the two rows SWAPPED (blue = promoting)
+# relative to the theme ink the accepted composites' edges carry
+# ('+' = vermilion) -- the engine legend follows the theme, and the
+# composites' legends are inverted on this one mapping.
+# Content labels are Chinese by design (they read as part of the diagram,
+# the same face as the model labels; EN-face zero-CJK applies to engine
+# chrome, not to the rendered diagram's own legend): title = tu li
+# (legend), rows = cu jin (promote) / yi zhi (inhibit) -- written as
+# unicode escapes below to keep this EN-face source file CJK-free.
+LEGEND_TITLE = "\u56fe \u4f8b"
+LEGEND_PROMOTE = "\u4fc3\u8fdb"
+LEGEND_INHIBIT = "\u6291\u5236"
+LEGEND_W, LEGEND_H, LEGEND_MARGIN = 112.0, 78.0, 22.0
+
+
+def legend_placement(v4, corner="auto", lw=LEGEND_W, lh=LEGEND_H,
+                     margin=LEGEND_MARGIN):
+    """Legend top-left (x, y) in viewBox coordinates.
+
+    'auto': score the four corners by obstacle count -- node boxes whose
+    rect intersects the legend rect, plus edge polyline sample points
+    inside it -- and take the emptiest; deterministic tie-break in the
+    order tl, tr, bl, br (reading order)."""
+    x0, y0, W, H = (float(v) for v in v4["viewBox"])
+    spots = {
+        "tl": (x0 + margin, y0 + margin),
+        "tr": (x0 + W - margin - lw, y0 + margin),
+        "bl": (x0 + margin, y0 + H - margin - lh),
+        "br": (x0 + W - margin - lw, y0 + H - margin - lh),
+    }
+    if corner != "auto":
+        return spots[corner]
+    card_h = v4["meta"].get("cardH", 44)
+    nodes = v4["nodes"]
+    pts = [p for e in v4["edges"] for p in e["route"]["points"]]
+
+    def obstacles(x, y):
+        # a hidden CARD is far worse than a covered line: node boxes weigh
+        # 100x (a legend overlapping any box is effectively never chosen
+        # while a corner with a clear rect exists)
+        n = 0
+        for v, p in nodes.items():
+            hw, hh = p.get("w", 140) / 2.0, card_h / 2.0
+            if (p["x"] + hw > x and p["x"] - hw < x + lw and
+                    p["y"] + hh > y and p["y"] - hh < y + lh):
+                n += 100
+        for (px, py) in pts:
+            if x <= px <= x + lw and y <= py <= y + lh:
+                n += 1
+        return n
+
+    best, bestn = None, None
+    for name in ("tl", "tr", "bl", "br"):
+        x, y = spots[name]
+        n = obstacles(x, y)
+        if bestn is None or n < bestn:
+            best, bestn = (x, y), n
+    return best
+
+
+def legend_svg(T, x, y, lw=LEGEND_W, lh=LEGEND_H):
+    """The legend SVG group: title + two forward-arrow rows in the theme's
+    polar ink (促进 = edge_pos, 抑制 = edge_neg)."""
+    ink, paper = T["card_label"], T["card_fill"]
+
+    def row(yy, color, label):
+        # line + arrowhead at the traveling (right) end, same convention
+        # as the canvas arrows (add_legend.py row(), ported)
+        return ('<line x1="{x}" y1="{y}" x2="{x2}" y2="{y}" stroke="{c}" '
+                'stroke-width="1.3"/>'
+                '<path d="M {ax} {y} L {ax2} {y1} L {ax2} {y2} Z" fill="{c}"/>'
+                '<text x="{tx}" y="{yt}" font-size="12" fill="{i}">{lb}</text>'
+                ).format(x=x + 14, y=yy, x2=x + 46, ax=x + 53, ax2=x + 46,
+                         y1=yy - 3.2, y2=yy + 3.2, c=color, tx=x + 60,
+                         yt=yy + 4, i=ink, lb=label)
+
+    return ('<g id="stdraw-legend" font-family="Microsoft YaHei,sans-serif">'
+            '<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="10" '
+            'fill="{p}" stroke="{ink}" stroke-width="1.3" opacity="0.96"/>'
+            '<text x="{tx}" y="{ty}" font-size="12.5" font-weight="600" '
+            'fill="{ink2}" letter-spacing="2">{title}</text>'
+            .format(x=x, y=y, w=lw, h=lh, p=paper, ink=T["card_stroke"],
+                    tx=x + 14, ty=y + 24, ink2=ink, title=LEGEND_TITLE)
+            + row(y + 42, T["edge_pos"], LEGEND_PROMOTE)
+            + row(y + 64, T["edge_neg"], LEGEND_INHIBIT)
+            + '</g>')
+
+
 def render_auto_html(v4: dict, graph_name: str = "", cert: dict = None,
                      loops_report: dict = None, labels: dict = None,
                      values: dict = None,
                      theme: str = DEFAULT_STATIC_THEME,
-                     hint: str = None) -> str:
+                     hint: str = None, legend: str = None) -> str:
     T = _get_theme(theme)
     W, H = v4["viewBox"][2], v4["viewBox"][3]
     nodes, edges = v4["nodes"], v4["edges"]
@@ -189,6 +288,9 @@ def render_auto_html(v4: dict, graph_name: str = "", cert: dict = None,
                          f'font-size="{meta.get("fs", [12.5, 14])[1]}" font-weight="bold" '
                          f'fill="{T["card_value"]}">{value}</text>')
         parts.append('</g>')
+    if legend:
+        lx, ly = legend_placement(v4, legend)
+        parts.append(legend_svg(T, lx, ly))
     parts.append('</svg>')
     # ── Interactive layer: toolbar + embedded data + script ──
     # Zero dependencies, zero network; without dragging the initial geometry is

@@ -1,4 +1,82 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-05，固化引擎卡落地：手动模式默认行为四阶段入引擎）**
+> jacky 两项裁定：**credit v15 接受定稿**（grade best · 9/9 · 0 交叉复核一致）；
+> 主线下一步 = **固化引擎卡**（排布求解 + 矩阵规整 + 锚位语言 + 图例自动）。
+> **引擎卡内容（stdraw20 分支新提交）**：
+> - `stdraw/gridsolve.py`：①退火网格求解器（泛化自 w0/tools/grid_solver.py，
+>   同成本模型：H/V 0 / ±1±1 +2 / 长斜线 10+4·min(|dc|,|dr|) / 净距<16 +80、
+>   <24 +3 / 交叉 +15 / 居中 0.06）+ ②矩阵规整器（排/列/半列 → x,y，
+>   半列 = 浮点 c+0.5 即 invest "0.5列" 约定；行距钳到 check-8 预算
+>   800−154px，credit v13c 教训内置；显式 pitch/origin 可覆盖）
+> - `stdraw/anchorlang.py`：③锚位语言 T1 默认推导——R1 同行/列 → 面中点
+>   （强制中点，高于避中点习惯）；R2 斜线 → 行进象限角对角（含长浅斜线，
+>   gw v12 四角对角全部复现）；R3 角锚到不了交付精度到达角门
+>   （≥20°+0.05 guard，metrics 口径）→ 垂直面金点对（credit_pipeline.face_id
+>   逐字移植）；**按边语义**：凡有显式锚/样式/折点的边 = 用户碰过，语言
+>   完全不介入；R4（框线数避中点）与 R5（对称轴）= 覆盖域，不自动
+>   （v15 invest 中点例外即实证）
+> - `layout_auto` 接线：语言推导锚进 T1 冻结集（ua_ends）——**全边 T1
+>   钉死成为交互协议管线的默认**（密图 anchor_snap 陷阱的引擎级解）；
+>   from_layout meta 新增 `anchor_sources`{user_edges, language_edges} +
+>   `language_anchors`（与 user_anchors 分开记，诚实溯源）；门违例候选
+>   照旧 `manual_fallback` 记录并回退引擎路线
+> - **语言作用域（全量回归 5 红换来的口径修正）**：x,y 的 `--from-layout`
+>   回放受 round-trip 契约钉死（auto 坐标原样回放须逐字节复现，A1 类
+>   测试实证），语言钉死会改路由现选锚 → **默认关闭**；
+>   `AutoConfig.manual_anchor_language=False` + CLI `--anchor-language
+>   auto|on|off`（默认 auto：`--solve-grid` 与 grid 形态 JSON 自动开，
+>   其余关；on/off 强制）。viewer 完整导出回放时加 `--anchor-language
+>   on` 即得全边钉死
+> - `__main__` CLI：`--solve-grid CxR`（无 manual JSON 的手动模式默认管线，
+>   写 manual-grid.json 供编辑器循环）＋`--anchor-language auto|on|off`
+>   ＋`--legend[=auto|tl|tr|bl|br]`；manual JSON 新接受 grid 形态
+>   （{grid:{id:[col,row]}, pitch?, origin?}，nodes 在场时优先）
+> - `render.py`：④原生图例——主题双色（**促进=edge_pos 朱砂 / 抑制=
+>   edge_neg 制图蓝**）+ 前向箭头 + 空象限落位（节点遮压 ×100 权重 > 边
+>   采样点；四角皆紧时取最小遮压角，可用强制角参数出口）
+> - **缺陷记档（图例颜色反转）**：w0/tools/add_legend.py 及两张已定稿
+>   合成图的注入图例把两行画反了（蓝=促进/红=抑制，而边语义 + = 朱砂；
+>   实证 profit→invest 是 + 画朱砂线）。引擎图例按主题口径；工具反转
+>   保留在旧合成图中未回改，jacky 知悉即可
+> - **viewer 导出丢边修复**（conf→saving 缺失实证，交接文档上节第 4 条）：
+>   根因 = `_interactive_js.buildLayout` 的增量导出条件
+>   （st!=='auto'||wps||hasUa）把未触碰边整条省略。改为**全边导出**
+>   （未触碰边 = {a,b,style:'auto'}，引擎侧 styles 字典弃 auto、无锚条目
+>   → 语言兜底钉死，惰性无损）；playwright 实证 25/25 全导出、
+>   conf→saving 在、回喂引擎与存档回放几何一致
+> **验收（全部完成）**：
+> - credit v15 / groundwater v12 存档 JSON 回放（无旗，历史语义）：**四件套
+>   （layout / certificate / geometry_report / demo-2d.html 除导出块 JS 外）
+>   逐字节恒等**；导出块 JS 差异 = viewer 全边导出修复（69 行，见下）
+> - groundwater v12 **纯位置推导**（剥光全部显式锚，`--anchor-language on`）：
+>   geometry + html **逐字节恒等**，grade best；18/18 语言推导（4 角对角与
+>   jacky 手选全同，14 H/V 中点与路由器现选全同）
+> - credit 纯位置/剥锚两档：**仍 grade best · 0 交叉**；交付差异恰 3-4 条
+>   = jacky 选择边（invest 两斜线中点、lever→default、两弧 style/ctrl）；
+>   credit→invest 语言候选（ne/sw）净距 16.0<16 被门回退成引擎路线 =
+>   与存档一致（诚实记录）；spec-minus（保 style 剥锚）弧照常 replay
+> - `--solve-grid 6x5` 冒烟（groundwater）：零手工输入全管线 grade best ·
+>   0 交叉 · 净距 43.9 · 行对齐 1.0；样图
+>   `w0/decision-samples/card-gw-solvegrid.png`（图例四角皆紧取最小遮压，
+>   待 jacky 判读）
+> - credit 9×9 全协议求解（10 restarts × 60000 iters，454s）：**0 交叉 ·
+>   0 阻挡（最小净距 23px）**，成本 86.8，解 =
+>   `w0/dbg4/card-solver-credit-grid.json`（与存档 grid-v5 不同解同事实）
+> - 单元测试 35 条新绿（tests/test_anchor_language.py 18 +
+>   test_gridsolve.py 10 + test_render_legend.py 7；R1/R2/R3、合并语义、
+>   集成冻结、grid 形态、图例字节安全/主题墨色/空象限）
+> - **全量回归**：首轮 5 红（test_manual_layout / waypoint 16 锚 /
+>   ua 邻端 / 低密度回退×2）→ 全部是语言默认开启对 auto 位置回放场景
+>   的过激（round-trip 契约与 snap 回退机制被语言钉死破坏）→ 作用域化
+>   修正后复跑全绿（数字见提交信息）
+> **待办/下一步**：
+> 1. jacky 判读：solve-grid 样图 + 引擎图例（主题口径）视觉
+> 2. 换图继续交互（语料余 28 张）——现在可从 `--solve-grid` 或纯位置
+>    导出起步，语言自动钉锚
+> 3. 表判拍板项 1–4 照旧挂起（`w0/decision-samples/i1–i4`），未动
+> 4. 旧合成图图例反转如需修正：改 add_legend.py 两行或以引擎 --legend 重出
+> ---
+
 > **会话切换点（2026-12-04/05，手动排布交互流：两图闭环 + 排布求解器 + 锚位语言 + 图例）**
 > 新交互协议（jacky 定义）：编辑器拖排布（或求解器出排布）→ 结构注明（排/列/半列）
 > → 规整化 → 锚位语言 T1 → 引擎验证 → 图例 → 渲染判读；交互回写以 viewer 导出为准。

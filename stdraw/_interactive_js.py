@@ -2181,38 +2181,43 @@ function buildLayout() {
     }
     var ua = userAnchored[i];
     var hasUa = !!(ua && (ua[0] || ua[1]));
-    if (st !== 'auto' || (wps && wps.length) || hasUa) {
-      var it = {a: e.a, b: e.b, style: st};
-      // Caliber: an endpoint-anchored edge whose live route is an arc must
-      // export its arc kind -- style 'auto' loses the kind and the CLI
-      // rerender re-resolves the edge into a raw right-angle polyline
-      // (preview smooth curve != rerender). The live ctrl travels with it in
-      // final form: the CLI replays the exact same quad (pa, ctrl, pb)
-      // instead of re-deriving a forced arc, so the preview curve and the
-      // rerender are the same geometry family (lens arcs included).
-      if (st === 'auto' && hasUa && !(wps && wps.length) && e.arc && e.ctrl) {
-        it.style = 'arc';
-        it.ctrl = [Math.round(e.ctrl[0] * 10) / 10,
-                   Math.round(e.ctrl[1] * 10) / 10];
-      }
-      // stdraw20: a user-bent arc's curvature is user geometry -- its ctrl
-      // travels with the export so the CLI replays the exact bow.  (A
-      // merely styled arc keeps exporting without ctrl: the CLI re-derives
-      // the same forced arc.)
-      if (st === 'arc' && e.ctrl && userCtrl[i]) {
-        it.ctrl = [Math.round(e.ctrl[0] * 10) / 10,
-                   Math.round(e.ctrl[1] * 10) / 10];
-      }
-      if (wps && wps.length) it.waypoints = wps;
-      // ref-scrubbed: explicit standard-anchor designations travel with the
-      // export (viewer round-trip via __stdrawApplyLayout edge_anchors)
-      if (hasUa) {
-        it.anchors = {};
-        if (ua[0]) it.anchors.src = ua[0];
-        if (ua[1]) it.anchors.dst = ua[1];
-      }
-      es.push(it);
+    // stdraw20 (2026-12-05, the conf->saving loss): export EVERY edge.
+    // The incremental export (touched edges only) dropped untouched
+    // 'auto' lines entirely, and the CLI merge lost them (the documented
+    // conf->saving miss).  An untouched edge exports as {a, b,
+    // style: 'auto'} -- inert in the engine (the styles dict drops
+    // 'auto'; no anchors entry -> the anchor language derives and pins
+    // it), so the file is lossless without changing replay semantics.
+    var it = {a: e.a, b: e.b, style: st};
+    // Caliber: an endpoint-anchored edge whose live route is an arc must
+    // export its arc kind -- style 'auto' loses the kind and the CLI
+    // rerender re-resolves the edge into a raw right-angle polyline
+    // (preview smooth curve != rerender). The live ctrl travels with it in
+    // final form: the CLI replays the exact same quad (pa, ctrl, pb)
+    // instead of re-deriving a forced arc, so the preview curve and the
+    // rerender are the same geometry family (lens arcs included).
+    if (st === 'auto' && hasUa && !(wps && wps.length) && e.arc && e.ctrl) {
+      it.style = 'arc';
+      it.ctrl = [Math.round(e.ctrl[0] * 10) / 10,
+                 Math.round(e.ctrl[1] * 10) / 10];
     }
+    // stdraw20: a user-bent arc's curvature is user geometry -- its ctrl
+    // travels with the export so the CLI replays the exact bow.  (A
+    // merely styled arc keeps exporting without ctrl: the CLI re-derives
+    // the same forced arc.)
+    if (st === 'arc' && e.ctrl && userCtrl[i]) {
+      it.ctrl = [Math.round(e.ctrl[0] * 10) / 10,
+                 Math.round(e.ctrl[1] * 10) / 10];
+    }
+    if (wps && wps.length) it.waypoints = wps;
+    // ref-scrubbed: explicit standard-anchor designations travel with the
+    // export (viewer round-trip via __stdrawApplyLayout edge_anchors)
+    if (hasUa) {
+      it.anchors = {};
+      if (ua[0]) it.anchors.src = ua[0];
+      if (ua[1]) it.anchors.dst = ua[1];
+    }
+    es.push(it);
   });
   if (es.length) out.edges = es;
   return out;
