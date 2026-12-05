@@ -5,7 +5,7 @@ Syntax (line-oriented, # starts a comment, blank lines ignored):
 
     graph "graph name"
     var <id> "<label>" [@value "<value text>"] [@group <gid>] [@w <extra px>]
-    <a> -> <+|-> <b> [@loops <id1>,<id2>] [@anchors src=<aid>,dst=<aid>] [@delay]
+    <a> -> <+|-> <b> [@loops <id1>,<id2>] [@anchors src=<aid>,dst=<aid>] [@bow <ratio>] [@delay]
     loop <id> "<label>" "<R|B>" [<n1>, <n2>, ...]
     group <gid> "<group label>"
     @main <loopid>[,<loopid>...]      # semantic hint (T14): main loop(s) to center
@@ -16,9 +16,18 @@ Syntax (line-oriented, # starts a comment, blank lines ignored):
   layout and certificates;
 - Loop declarations state semantic loops, validated by loops.lint for closure
   + R/B polarity edge counting;
-- Edge tags may follow in either order (@loops ... / @anchors ... / @delay),
-  each at most once; dumps() always writes @loops first, then @anchors,
-  then @delay (the canonical order that keeps parse(dumps(g)) == g);
+- Edge tags may follow in either order (@loops ... / @anchors ... / @bow ... /
+  @delay), each at most once; dumps() always writes @loops first, then
+  @anchors, then @bow, then @delay (the canonical order that keeps
+  parse(dumps(g)) == g);
+- @bow requests an arc curvature for the edge: the ratio sag/chord (apex
+  perpendicular offset off the chord / chord length); a signed value flips
+  the bow side (positive bows to the right of the a->b direction).  It is
+  a USER EXPLICIT OVERRIDE: the edge is delivered as an arc with the
+  requested sag (forced semantics, the engine's voluntary curvature band
+  does not clamp it); requests below the 6px readable floor deliver the
+  arc but the certificate reports degenerate-arc (suggest a straight
+  line).  docs/adr/ADR-0021 records the layering vs engine auto inference.
 - @anchors designates per-end connection points (keys src/dst; ids from the
   anchors.py vocabulary: n/e/s/w midpoints, ne/se/sw/nw corners, numbered
   side slots n-g1..n-g7 etc.); the layout honors them as user-designated
@@ -33,6 +42,7 @@ Syntax (line-oriented, # starts a comment, blank lines ignored):
 
 Parsing is deterministic: the same text always yields the same Graph.
 """
+import math
 import re
 from .model import Graph, Node, Edge, Loop, Group
 from .anchors import is_anchor_id as _is_anchor_id, MAX_SLOTS as _MAX_SLOTS
@@ -45,12 +55,15 @@ _VAR_RE = re.compile(
     r'(?:\s+@value\s+' + _QSTR + r')?'
     r'(?:\s+@group\s+(\w+))?(?:\s+@w\s+(\d+))?\s*$')
 _EDGE_RE = re.compile(r'^(\w+)\s*->\s*([+\-])\s*(\w+)(.*)$')
-# one edge tag: "@loops <ids>" / "@delay" / "@anchors src=<id>[,dst=<id>]"
+# one edge tag: "@loops <ids>" / "@delay" / "@bow <ratio>" /
+# "@anchors src=<id>[,dst=<id>]"
 # (a whole word), followed by whitespace or end of line.  Anchor ids are
 # the anchors.py vocabulary (side midpoint / corner / numbered side slot);
 # syntax is validated here, resolvability is guaranteed by the vocabulary.
+# @bow: a decimal literal (optional sign); the value's usability (finite,
+# nonzero) is checked in the parse loop below.
 _EDGE_TAG_RE = re.compile(
-    r'^@(?:loops\s+([\w,\s]+)|delay|anchors\s+([\w\-=,\s]+))(?=\s|$)')
+    r'^@(?:loops\s+([\w,\s]+)|delay|bow\s+([-+]?[0-9]+(?:\.[0-9]+)?(?:[eE][-+]?[0-9]+)?)|anchors\s+([\w\-=,\s]+))(?=\s|$)')
 _EDGE_ANCHOR_PAIR_RE = re.compile(r'^(src|dst)\s*=\s*([\w\-]+)\s*$')
 _LOOP_RE = re.compile(
     r'^loop\s+(\w+)\s+' + _QSTR + r'\s*"?([RB])"?\s*\[([^\]]*)\]\s*$')
@@ -206,6 +219,7 @@ def parse(text: str) -> Graph:
             loops, delay, tail, bad, why = [], False, m.group(4), False, ""
             pos = m.start(4)          # offset of the tag tail inside `line`
             anchors_sel = {}
+            bow_req = None
             while tail.strip():
                 fragment = tail.lstrip()
                 pos += len(tail) - len(fragment)
@@ -213,7 +227,7 @@ def parse(text: str) -> Graph:
                 if not t:
                     bad = True          # unknown tag / stray text after the edge
                     why = ("unknown tag or stray text after the edge "
-                           "(expected @loops <ids> / @anchors src=<id>[,dst=<id>] / @delay)")
+                           "(expected @loops <ids> / @anchors src=<id>[,dst=<id>] / @bow <ratio> / @delay)")
                     break
                 if t.group(1) is not None:
                     if loops:
@@ -221,12 +235,12 @@ def parse(text: str) -> Graph:
                         why = "second @loops tag on one edge (each tag may appear once)"
                         break
                     loops = [x.strip() for x in t.group(1).split(",") if x.strip()]
-                elif t.group(2) is not None:
+                elif t.group(3) is not None:
                     if anchors_sel:
                         bad = True      # a second @anchors tag
                         why = "second @anchors tag on one edge (each tag may appear once)"
                         break
-                    for piece in t.group(2).split(","):
+                    for piece in t.group(3).split(","):
                         p = _EDGE_ANCHOR_PAIR_RE.match(piece.strip())
                         if not p:
                             bad = True  # malformed @anchors pair
@@ -247,6 +261,17 @@ def parse(text: str) -> Graph:
                         anchors_sel[end_key] = aid
                     if bad:
                         break
+                elif t.group(2) is not None:
+                    if bow_req is not None:
+                        bad = True      # a second @bow tag
+                        why = "second @bow tag on one edge (each tag may appear once)"
+                        break
+                    bow_req = float(t.group(2))
+                    if not math.isfinite(bow_req) or bow_req == 0.0:
+                        bad = True      # unusable curvature request
+                        why = (f"@bow must be a finite nonzero sag/chord ratio, "
+                               f"got {t.group(2)!r}")
+                        break
                 else:
                     if delay:
                         bad = True      # a second @delay tag
@@ -263,7 +288,8 @@ def parse(text: str) -> Graph:
                     snippet=snippet, detail=why)
             g.edges.append(Edge(a=m.group(1), b=m.group(3),
                                 polarity=m.group(2), loops=loops, delay=delay,
-                                anchors=anchors_sel or None))
+                                anchors=anchors_sel or None,
+                                bow=bow_req))
             edge_line.setdefault((m.group(1), m.group(3)), []).append(lineno)
             continue
         m = _LOOP_RE.match(line)
@@ -342,6 +368,9 @@ def dumps(g: Graph) -> str:
             pair = ",".join(f"{k}={e.anchors[k]}"
                             for k in ("src", "dst") if k in e.anchors)
             tail += f" @anchors {pair}"
+        if getattr(e, "bow", None) is not None:
+            # repr(float) round-trips exactly -> parse(dumps(g)) == g
+            tail += f" @bow {e.bow!r}"
         if e.delay:
             tail += " @delay"
         out.append(f"{e.a} -> {e.polarity} {e.b}{tail}")

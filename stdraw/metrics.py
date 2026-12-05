@@ -190,6 +190,11 @@ def scene_from_auto(v4: dict) -> dict:
             # @anchors designation accounting pass-through (0.10.1): the
             # engine verdict per declared edge rides layout.json meta
             "anchor_designations": v4["meta"].get("anchor_designations"),
+            # @bow delivered-status accounting pass-through (user bow
+            # override layer, docs/adr/ADR-0021; absent without requests):
+            # the bow_delivered gate re-measures every applied claim on
+            # the delivered sampled points (never trusts the request)
+            "bow_requests": v4["meta"].get("bow_requests"),
             # delivered edges[].anchor_ids of layout.json (per edge, None
             # absent): the certificate re-checks every "applied" @anchors
             # claim against them (never trusts the engine verdict alone)
@@ -1418,7 +1423,12 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
         # retired (its criterion is an explicit N/A slot in the registry);
         # the corner legend gate and the @delay mark gate are live.
         hard_ok = (hard_ok and g.get("legend_clear", True)
-                   and g.get("delay_marks_clear", True))
+                   and g.get("delay_marks_clear", True)
+                   # user bow override delivery (docs/adr/ADR-0021): a
+                   # degenerate-arc or off-request delivery must not grade
+                   # through; absent on graphs without bow requests
+                   # (neutral, zero byte change).
+                   and g.get("bow_delivered", True))
     dual_ok = routing_consistent is not False   # dual-accounting mismatch -> refuse the certificate
     if plz_l1:
         if hard_ok and dual_ok:
@@ -1506,6 +1516,12 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
         # loop-direction arc default record (emitted only when the scope has
         # a loop-member line): honest delivery counts + fallback reasons
         **({"loop_arcs": scene["loop_arcs"]} if scene.get("loop_arcs") else {}),
+        # @bow delivered-status accounting (user bow override layer): the
+        # per-edge request/source/status records; the measured request vs
+        # delivery sag numbers live in metrics.bow_delivery and the
+        # bow_delivered gate.  Key absent without bow requests (bytes).
+        **({"bow_requests": scene["bow_requests"]}
+           if scene.get("bow_requests") else {}),
         "metrics": metrics,
         "gates": g,
         "gates_passed": f"{g_pass}/{n_gates}",

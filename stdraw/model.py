@@ -26,6 +26,7 @@ class Edge:
     loops: List[str] = field(default_factory=list)   # tags of loops this edge participates in
     delay: bool = False       # optional: a delay on this link (DSL @delay; rendered as the || mark, gated)
     anchors: Optional[Dict[str, str]] = None  # optional: per-end anchor designation (DSL @anchors; keys src/dst -> vocabulary id, anchors.py caliber)
+    bow: Optional[float] = None  # optional: requested arc curvature, sag/chord ratio (DSL @bow; user explicit override layer, docs/adr/ADR-0021)
 
 
 @dataclass
@@ -196,7 +197,8 @@ class Graph:
                 # "delay" is emitted only when set: graphs without a delayed
                 # edge keep their historical graph.json bytes
                 {"a": e.a, "b": e.b, "polarity": e.polarity, "loops": e.loops,
-                 **({"delay": True} if e.delay else {})}
+                 **({"delay": True} if e.delay else {}),
+                 **({"bow": e.bow} if getattr(e, "bow", None) is not None else {})}
                 for e in self.edges
             ],
             "loops": [
@@ -218,7 +220,8 @@ class Graph:
                    for nd in d.get("nodes", [])],
             edges=[Edge(a=e["a"], b=e["b"], polarity=e.get("polarity", "+"),
                         loops=list(e.get("loops", [])),
-                        delay=bool(e.get("delay", False)))
+                        delay=bool(e.get("delay", False)),
+                        bow=e.get("bow"))
                    for e in d.get("edges", [])],
             loops=[Loop(id=lp["id"], label=lp.get("label", ""),
                         nodes=list(lp.get("nodes", [])), kind=lp.get("kind", ""))

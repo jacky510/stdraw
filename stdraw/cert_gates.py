@@ -39,10 +39,17 @@ Extension points (declared only, NOT implemented — card requirement):
   counters), so an anchor-vocabulary extension to multi-slot
   (n/s/e/w x 1..k, src/dst split) does not change gate signatures.
 """
+import math
+
 from .gates import LENS_BULGE_MIN, arc_bulge
-from .routing import CLEARANCE
+from .routing import CLEARANCE, MIN_READ_SAG
 
 N_A = "N/A"
+
+# user bow override delivery tolerance (docs/adr/ADR-0021): the delivered
+# sampled sag must match the requested sag/chord ratio within this many px
+# (read-judged value == drawn value, same caliper as gates.arc_bulge).
+BOW_TOLERANCE_PX = 2.0
 
 
 class GateContext:
@@ -793,12 +800,79 @@ def _overlay_manual_na(c, g):
         g["column_snap24_ge_060"] = N_A
 
 
+def _overlay_bow(c, g):
+    # User bow override delivery gate (docs/adr/ADR-0021).  For every
+    # APPLIED bow request: re-measure the DELIVERED sampled polyline with
+    # the same perpendicular caliper as gates.arc_bulge (one caliper, two
+    # uses) and require |delivered sag - requested sag| <= BOW_TOLERANCE_PX.
+    # No silent clamp exists in the delivery path, so a mismatch is a real
+    # defect, not a rounding artifact (points are rounded to 0.1px, an
+    # order of magnitude under the tolerance).  A delivered bulge below
+    # the readable floor (routing.MIN_READ_SAG = 6px) is a degenerate-arc:
+    # the arc is delivered AS REQUESTED (the user override layer is above
+    # the voluntary band) but the gate fails and the certificate suggests
+    # a straight line -- a false arc that reads as a straight line must
+    # not grade through.  Key absent on graphs without bow requests
+    # (bytes unchanged).
+    recs = c.scene.get("bow_requests") or []
+    if not recs:
+        return
+    idx = {(e["a"], e["b"]): i for i, e in enumerate(c.edges)}
+    rows = []
+    ok = True
+    for rec in recs:
+        req = rec.get("requested")
+        aname, bname = rec["edge"].split("->", 1)
+        i = idx.get((aname, bname))
+        row = {"edge": rec["edge"], "requested": req,
+               "status": rec.get("status")}
+        if rec.get("reason"):
+            row["reason"] = rec["reason"]
+        if rec.get("status") == "applied" and i is not None:
+            poly = c.scene["polylines"].get(i) or []
+            ratio, _side = arc_bulge(poly)
+            chord = math.hypot(poly[-1][0] - poly[0][0],
+                               poly[-1][1] - poly[0][1])
+            if ratio is None:
+                row["ok"] = False
+                row["reason"] = "degenerate chord"
+                ok = False
+            else:
+                sag = ratio * chord
+                req_sag = float(req) * chord
+                row["chord"] = round(chord, 1)
+                row["requested_sag_px"] = round(req_sag, 2)
+                row["delivered_sag_px"] = round(sag, 2)
+                degenerate = sag < MIN_READ_SAG
+                row["ok"] = (abs(sag - req_sag) <= BOW_TOLERANCE_PX
+                             and not degenerate)
+                if degenerate:
+                    row["degenerate_arc"] = True
+                    row["suggestion"] = ("requested bow below the 6px "
+                                         "readable floor - use a straight "
+                                         "line (style straight)")
+                    c.notes.append(
+                        f"bow {rec['edge']}: degenerate-arc "
+                        f"({round(sag, 2)}px < {MIN_READ_SAG:g}px floor) "
+                        "- suggest a straight line")
+                if not row["ok"]:
+                    ok = False
+        elif rec.get("status") != "applied":
+            # fallback / overridden requests are honest accounting, not a
+            # gate failure: the engine delivery replaced them and says so
+            row["ok"] = True
+        rows.append(row)
+    c.metrics["bow_delivery"] = rows
+    g["bow_delivered"] = bool(ok)
+
+
 OVERLAYS = [
     ("visual_crossings", _overlay_visual_crossings),
     ("annotations", _overlay_annotations),
     ("routing_consistent", _overlay_routing_consistent),
     ("external_gates", _overlay_external_gates),
     ("manual_na", _overlay_manual_na),
+    ("bow_requests", _overlay_bow),
 ]
 
 

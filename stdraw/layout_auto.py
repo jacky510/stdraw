@@ -859,6 +859,47 @@ def _manual_anchors(manual, edges):
     return out
 
 
+def _manual_bows(manual, edges):
+    """--from-layout per-edge requested arc curvature (edges[].bow):
+    {(a, b): ratio}.
+
+    ratio = sag/chord (apex perpendicular offset off the chord / chord
+    length; signed values flip the bow side).  User explicit override
+    layer (docs/adr/ADR-0021): the edge is delivered as an arc with
+    EXACTLY this sag -- the engine's voluntary curvature band does not
+    clamp it (forced semantics).  Validation mirrors _manual_arc_ctrls:
+    (a,b) must be a graph edge; the value must be a finite nonzero
+    number; an entry that also pins style "straight" is a contradictory
+    intent and rejected (input surface).  Deterministic: same input,
+    same output.
+    """
+    out = {}
+    raw = manual.get("edges")
+    if raw is None:
+        return out
+    if not isinstance(raw, list):
+        raise ValueError("manual layout edges must be a [{a,b,style}] list")
+    eset = set(edges)
+    for it in raw:
+        if not isinstance(it, dict):
+            raise ValueError(f"unrecognized manual layout edge entry: {it!r}")
+        a, b = it.get("a"), it.get("b")
+        if (a, b) not in eset:
+            raise ValueError(f"manual layout styles reference an edge not in the graph: {a}->{b}")
+        bow = it.get("bow")
+        if bow is None:
+            continue
+        if (not isinstance(bow, (int, float)) or isinstance(bow, bool)
+                or not math.isfinite(float(bow)) or float(bow) == 0.0):
+            raise ValueError(f"bow of edge {a}->{b} must be a finite nonzero sag/chord ratio")
+        st = it.get("style")
+        if st is not None and st not in ("auto", "arc"):
+            raise ValueError(f"edge {a}->{b} pins style {st!r} together with bow -- "
+                             "bow requests an arc; drop the style or use 'arc'")
+        out[(a, b)] = float(bow)
+    return out
+
+
 # Manual-mode mutual-pair separation floor: same caliber as geometry check 12 /
 # metrics mutual_pairs_separated (a lens pair closer than this reads as merged).
 MANUAL_PAIR_SEP_MIN = 4.0
@@ -977,6 +1018,32 @@ def _forced_arc_route(nodes_px, a, b, clearance):
         if best is None or key < best[0]:
             best = (key, pts, ctrl)
     return best[1], best[2]
+
+
+def _bow_arc_route(nodes_px, a, b, bow):
+    """Deterministic requested-curvature arc (user bow override layer,
+    docs/adr/ADR-0021).
+
+    Anchors = the facing box borders (same rule as _forced_arc_route);
+    sag = bow * chord exactly -- the ctrl sits at 2x the requested sag off
+    the chord midpoint (the quadratic apex lands at half the ctrl offset),
+    on the side the sign picks (positive bows to the right of the a->b
+    direction).  No curvature band is consulted: the user value IS the
+    delivery.  Deterministic; pure.  Returns (points, ctrl).
+    """
+    from .routing import border_point, quad_points
+    A, B = nodes_px[a], nodes_px[b]
+    pa = border_point(A[0], A[1], A[2] / 2.0, A[3] / 2.0,
+                      B[0] - A[0], B[1] - A[1])
+    pb = border_point(B[0], B[1], B[2] / 2.0, B[3] / 2.0,
+                      A[0] - B[0], A[1] - B[1])
+    vx, vy = pb[0] - pa[0], pb[1] - pa[1]
+    dist = math.hypot(vx, vy)
+    n = max(dist, 1e-6)
+    nx, ny = vy / n, -vx / n              # right-side unit normal of a->b
+    ctrl = [(pa[0] + pb[0]) / 2.0 + nx * 2.0 * bow * dist,
+            (pa[1] + pb[1]) / 2.0 + ny * 2.0 * bow * dist]
+    return quad_points(pa, ctrl, pb), ctrl
 
 
 def _ring_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
@@ -2130,6 +2197,21 @@ def _layout_candidates(graph, cfg, edges, linestyle, manual):
             if _pl_recs:
                 _pl_payload.setdefault("meta", {})[
                     "anchor_designations"] = _pl_recs
+            # @bow requests: same honesty caliber -- the planarized L1
+            # delivery never consumes them (manual layouts are never
+            # planarized, so every request here comes from the DSL)
+            _bow_recs = [{"edge": f"{_e.a}->{_e.b}",
+                          "requested": float(_e.bow), "source": "dsl",
+                          "status": "fallback",
+                          "reason": "planarized-l1: the planarized L1 "
+                                    "delivery (witness-marked crossing "
+                                    "layout) is built by the planarization "
+                                    "ladder and does not consume bow "
+                                    "requests"}
+                         for _e in graph.edges
+                         if getattr(_e, "bow", None) is not None]
+            if _bow_recs:
+                _pl_payload.setdefault("meta", {})["bow_requests"] = _bow_recs
             _timing.mark("planarized_l1")
             _timing.finish()
             return _pl_payload, None
@@ -2326,6 +2408,7 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
     # accounting as --from-layout (breaching designations fall back to the
     # engine's own delivery)
     _has_dsl_anchors = any(getattr(_e, "anchors", None) for _e in graph.edges)
+    _has_dsl_bow = any(getattr(_e, "bow", None) is not None for _e in graph.edges)
     pos = cand["pos"]
     y = cand["y"]
     widths = cand["widths"]
@@ -2343,11 +2426,12 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
         _route_stage_primary(
             cfg, graph, edges, nodes_px, manual, er_kinds, er_presets,
             er_report, _dense_hub, constructed, _routes_final,
-            _has_dsl_anchors)
-    routes, manual_wps, manual_styles, manual_anchors, _dsl_recs = \
+            _has_dsl_anchors, _has_dsl_bow)
+    routes, manual_wps, manual_styles, manual_anchors, _dsl_recs, bow_recs = \
         _route_stage_manual(
             cfg, graph, manual, edges, nodes_px, routes, constructed,
             from_meta, _manual_base)
+    cand["bow_recs"] = bow_recs
     routes, _frozen = _route_stage_repair(
         engine, edges, routes, router, constructed, er_presets,
         manual_wps, manual_styles, manual_anchors)
@@ -2519,7 +2603,7 @@ def _route_stage_presets(cfg, graph, manual, edges, nodes_px, engine,
 
 def _route_stage_primary(cfg, graph, edges, nodes_px, manual, er_kinds,
                          er_presets, er_report, _dense_hub, constructed,
-                         _routes_final, _has_dsl_anchors):
+                         _routes_final, _has_dsl_anchors, _has_dsl_bow=False):
     """Stage 2b -- primary routing: Router + route_all, the manual
     pre-injection snapshot, the bounded preset re-enumeration rounds and
     the graph-level legacy-exemption comparison.
@@ -2536,7 +2620,8 @@ def _route_stage_primary(cfg, graph, edges, nodes_px, manual, er_kinds,
     # user styles are honored untouched, so benign manual layouts stay
     # byte-for-byte identical.
     _manual_base = ({i: _clone_route(r) for i, r in routes.items()}
-                    if (manual is not None or _has_dsl_anchors)
+                    if (manual is not None or _has_dsl_anchors
+                        or _has_dsl_bow)
                     else None)
     if er_presets is not None:
         from . import edgerules as _er
@@ -2612,10 +2697,12 @@ def _route_stage_manual(cfg, graph, manual, edges, nodes_px, routes,
     the hard-gate fallback.
 
     Returns `(routes, manual_wps, manual_styles, manual_anchors,
-    dsl_records)` -- the fallback pops breaching entries out of those
-    dicts, so the caller sees the same post-fallback state the historical
-    body did; ``dsl_records`` is the DSL ``@anchors`` designation
-    accounting (empty without ``@anchors``, see anchor_designations.py).
+    dsl_records, bow_records)` -- the fallback pops breaching entries out
+    of those dicts, so the caller sees the same post-fallback state the
+    historical body did; ``dsl_records`` is the DSL ``@anchors`` designation
+    accounting and ``bow_records`` the ``@bow`` / edges[].bow
+    delivered-status accounting (both empty without the respective request;
+    see anchor_designations.py / docs/adr/ADR-0021).
     """
     # ref-scrubbed constructed-route injection (column closed arcs / bowtie mirror-symmetry arcs): these edges skip the candidate pool and are
     # delivered with the constructed geometry (the trial gate has already rechecked the hard gates); the injection must happen before
@@ -2681,6 +2768,25 @@ def _route_stage_manual(cfg, graph, manual, edges, nodes_px, routes,
     if manual is not None:
         manual_styles = _manual_edge_styles(manual, edges)
         arc_ctrls = _manual_arc_ctrls(manual, edges)
+    # @bow / edges[].bow: user explicit arc-curvature override layer
+    # (docs/adr/ADR-0021) -- the SAME user-authority channel as the manual
+    # styles above (--from-layout wins over the DSL tag on conflict, the
+    # more specific intent).  A bow edge is a forced arc: it skips the
+    # candidate pool, joins the frozen set (via the manual_styles entry
+    # injected here) and the hard-gate fallback applies unchanged.  The
+    # voluntary curvature band (edgestyle MIN/MAX_REL_SAG) does not clamp
+    # it; only the readable-arc floor speaks, and through the certificate
+    # (degenerate-arc), never through a silent clamp.
+    bows = _manual_bows(manual, edges) if manual is not None else {}
+    _bow_layout_src = set(bows)
+    for _e in graph.edges:
+        _b = getattr(_e, "bow", None)
+        if _b is not None:
+            bows.setdefault((_e.a, _e.b), float(_b))
+    _bow_src = {k: ("layout" if k in _bow_layout_src else "dsl")
+                for k in bows}
+    for (a, b) in bows:
+        manual_styles.setdefault((a, b), "arc")
     for i, (a, b) in enumerate(edges):
         if manual_wps.get((a, b)):
             continue
@@ -2713,12 +2819,30 @@ def _route_stage_manual(cfg, graph, manual, edges, nodes_px, routes,
                              "ctrl_final": True,
                              "press": 0, "min_clear": None, "cross": 0,
                              "cross_edges": 0, "ang_a": 0.0, "ang_b": 0.0}
+                if bows.get((a, b)) is not None:
+                    # exported alongside the final-form ctrl: the viewer
+                    # computed it FROM the live geometry, so the delivered
+                    # sag matches the request and the certificate gate
+                    # verifies that on the sampled points
+                    routes[i]["bow"] = bows[(a, b)]
             else:
-                pts, ctrl = _forced_arc_route(nodes_px, a, b, cfg.clearance)
+                bow_req = bows.get((a, b))
+                if bow_req is not None:
+                    # requested curvature: sag = bow * chord exactly; the
+                    # ctrl sits at 2x the sag off the chord midpoint (the
+                    # quadratic apex lands at half the ctrl offset), on
+                    # the side the sign picks (positive = right of a->b).
+                    pts, ctrl = _bow_arc_route(nodes_px, a, b, bow_req)
+                else:
+                    pts, ctrl = _forced_arc_route(nodes_px, a, b, cfg.clearance)
                 routes[i] = {"kind": "arc", "points": [list(p) for p in pts],
                              "press": 0, "min_clear": None, "cross": 0,
                              "cross_edges": 0, "ang_a": 0.0, "ang_b": 0.0,
                              "ctrl": list(ctrl)}
+                if bow_req is not None:
+                    # requested echo: the certificate measures the DELIVERED
+                    # sampled points against it (never trusts this number)
+                    routes[i]["bow"] = bow_req
     if manual_styles and from_meta is not None:
         from_meta["styled_edges"] = len(manual_styles)
     # T1: user-specified standard anchors (demo-2d endpoint
@@ -2858,6 +2982,8 @@ def _route_stage_manual(cfg, graph, manual, edges, nodes_px, routes,
                         rec["user_anchors"] = dict(manual_anchors[(a, b)])
                     if arc_ctrls.get((a, b)):
                         rec["user_ctrl"] = list(arc_ctrls[(a, b)])
+                    if bows.get((a, b)) is not None:
+                        rec["bow"] = bows[(a, b)]
                     manual_styles.pop((a, b), None)
                     manual_anchors.pop((a, b), None)
                     arc_ctrls.pop((a, b), None)
@@ -2882,8 +3008,33 @@ def _route_stage_manual(cfg, graph, manual, edges, nodes_px, routes,
     # list on graphs without @anchors (no record may be invented).
     _dsl_recs = _anchor_designations.records(
         graph, edges, _pre_merger_keys, _fb, manual_anchors)
+    # @bow delivered-status accounting (same honesty caliber as the
+    # @anchors records above): every requested bow edge reports applied
+    # (arc delivered with the requested sag echo) or fallback / overridden
+    # with a reason code.  Empty list on graphs without bow requests
+    # (no record may be invented).
+    bow_recs = []
+    for i, (a, b) in enumerate(edges):
+        req = bows.get((a, b))
+        if req is None:
+            continue
+        r = routes[i]
+        rec = {"edge": f"{a}->{b}", "requested": req,
+               "source": _bow_src[(a, b)]}
+        if r.get("kind") == "arc" and r.get("bow") is not None:
+            rec["status"] = "applied"
+        elif _fb.get(i):
+            rec["status"] = "fallback"
+            rec["reason"] = _fb[i]
+        elif manual_styles.get((a, b)) == "straight":
+            rec["status"] = "overridden"
+            rec["reason"] = "manual layout pins style straight on the same edge"
+        else:
+            rec["status"] = "fallback"
+            rec["reason"] = "not delivered as an arc"
+        bow_recs.append(rec)
     _timing.mark("manual_injection")
-    return routes, manual_wps, manual_styles, manual_anchors, _dsl_recs
+    return routes, manual_wps, manual_styles, manual_anchors, _dsl_recs, bow_recs
 
 
 def _route_stage_repair(engine, edges, routes, router, constructed,
@@ -3292,6 +3443,11 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
         if info["kind"] == "arc":
             e["route"]["arc"] = True
             e["route"]["ctrl"] = [round(c, 1) for c in info.get("ctrl", info["points"][len(info["points"]) // 2])]
+        if info.get("bow") is not None:
+            # requested bow echo (user override layer): rides the delivered
+            # route so --from-layout replay consumes the same value again
+            # (export -> replay -> re-export byte stable)
+            e["route"]["bow"] = info["bow"]
         # degenerate-arc fallback (routing.DEGENERATE_ARC_SAG): the delivered
         # shape is the straight chord, but the record keeps the provenance so
         # an agent can tell this line from a rule-3 straight line
@@ -3562,6 +3718,12 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
             # claim against the delivered artifact.  Key absent on graphs
             # without @anchors (anchor-free figures keep their bytes).
             **({} if not _dsl_recs else {"anchor_designations": _dsl_recs}),
+            # @bow / edges[].bow delivered-status accounting (user bow
+            # override layer, docs/adr/ADR-0021): per-edge request + source
+            # + status; key absent on graphs without bow requests (bytes
+            # unchanged).
+            **({} if not cand.get("bow_recs")
+               else {"bow_requests": cand["bow_recs"]}),
             "clearance": CLEARANCE,
             "router_cross_pairs": router_pairs,
             # ref-scrubbed finalize: honest dense-snap deferral record (None

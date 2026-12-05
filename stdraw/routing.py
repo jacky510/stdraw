@@ -4871,6 +4871,17 @@ class Router:
                     # failures: a delivered anchored endpoint is the honest
                     # state, not a snap defect.
                     continue
+                if routes[i].get("bow") is not None:
+                    # User bow override edges are FROZEN here too
+                    # (docs/adr/ADR-0021): the requested sag/chord ratio is
+                    # delivered on the facing-border chord exactly -- a snap
+                    # would move the endpoints, change the chord and break
+                    # the requested ratio (the bow_delivered gate measures
+                    # the delivered points against the request).  The user
+                    # explicit override layer outranks the DEFAULT
+                    # attachment caliber the same way ua_ends / waypoints
+                    # do; not counted as snap failures either.
+                    continue
                 _ua = routes[i].get("ua_ends") or {}
                 for end, v in ((0, a), (1, b)):
                     if _ua.get(end):
