@@ -48,50 +48,95 @@ def test_forced_corner_draws_group():
     assert html != render_html(V4, "t")
 
 
-def test_legend_rows_follow_theme_ink():
+def test_compact_single_row_no_title_no_box():
+    # jacky 2026-12-05 second ruling: no "图 例" title, the two rows
+    # merged into ONE ink row, no box -- minimal footprint
     svg = legend_svg(LIGHT, 10, 10)
-    pos_i = svg.index("促进")
-    neg_i = svg.index("抑制")
-    first = svg[:pos_i].rfind('stroke="%s"' % LIGHT["edge_pos"])
-    second = svg[:neg_i].rfind('stroke="%s"' % LIGHT["edge_neg"])
-    assert first != -1 and second != -1
-    assert first < pos_i and second < neg_i
-    # 促进 row (edge_pos ink) appears before the 抑制 row (edge_neg ink)
-    assert first < second
+    assert "<rect" not in svg
+    assert "促进" in svg and "抑制" in svg
+    assert svg.count('stroke="%s"' % LIGHT["edge_pos"]) == 1
+    assert svg.count('stroke="%s"' % LIGHT["edge_neg"]) == 1
+    # promoting swatch (edge_pos ink) comes first, then the inhibiting one
+    assert svg.index('stroke="%s"' % LIGHT["edge_pos"]) \
+        < svg.index('stroke="%s"' % LIGHT["edge_neg"])
 
 
 def test_forward_arrowhead():
     svg = legend_svg(LIGHT, 10, 10)
-    # arrowhead triangles at the right end of each row line: tip at x+53
-    # (the 'M' of the path), base at x+46
-    assert svg.count('M %g %g' % (10 + 53, 10 + 42)) == 1
-    assert svg.count('M %g %g' % (10 + 53, 10 + 64)) == 1
+    # two arrowhead tips at the right end of each swatch (x+31)
+    assert svg.count('M %g %g' % (10 + 31, 10 + 9)) == 1
+    assert svg.count('M %g %g' % (10 + 78 + 31, 10 + 9)) == 1
 
 
-def test_auto_picks_emptiest_quadrant_deterministically():
-    # the single row sits mid-canvas: both bottom corners are emptier than
-    # the top ones (the top corners overlap nothing either -- but the row's
-    # sample points sit closer to the top corners' rects)
+def test_auto_picks_header_strip_when_clear():
+    # the default case: the header air is free -- no expansion at all
     spot = legend_placement(V4, "auto")
     assert spot == legend_placement(V4, "auto")          # deterministic
-    corners = {legend_placement(V4, c) for c in ("tl", "tr", "bl", "br")}
-    assert spot in corners
+    x, y, expand = spot
+    assert expand is None
+    assert y == 5                                        # canvas head
 
 
-def test_auto_prefers_the_empty_side():
-    # crowd the top-left corner with a node box: auto must leave it
+def test_auto_slides_along_the_header():
+    # a card sitting in the top-left pushes the row along the strip
     v4 = {"viewBox": [0, 0, 400, 200],
           "meta": {"cardH": 44},
-          "nodes": {"a": {"x": 40, "y": 40, "w": 120}},
+          "nodes": {"a": {"x": 40, "y": 25, "w": 120}},
           "edges": [{"a": "a", "b": "a", "polarity": "+",
                      "route": {"kind": "straight",
-                               "points": [[40, 40], [60, 50]]},
-                     "arrow": [60, 50]}]}
-    spot = legend_placement(v4, "auto")
-    assert spot != legend_placement(v4, "tl")
+                               "points": [[40, 40], [60, 45]]},
+                     "arrow": [60, 45]}]}
+    x, y, expand = legend_placement(v4, "auto")
+    assert expand is None
+    assert x > 14                                        # not the left slot
 
 
 def test_forced_corners_honored():
     for corner in ("tl", "tr", "bl", "br"):
-        x, y = legend_placement(V4, corner)
+        x, y, expand = legend_placement(V4, corner)
         assert 0 <= x <= 400 and 0 <= y <= 200
+        assert expand is None
+
+
+def test_auto_yields_header_lines_when_strip_occupied():
+    # jacky ruling 1+2: a legend never covers a card, and the header
+    # yields a few lines when the strip is occupied -- a small TOP
+    # expansion within the render-scale gate s >= 0.85
+    w, h = 720.0, 750.0                  # s = min(1.778, 0.907) = 0.907
+    v4 = {"viewBox": [0, 0, w, h],
+          "meta": {"cardH": 44},
+          "nodes": {"l": {"x": 60, "y": 25, "w": 96},
+                    "c": {"x": 360, "y": 25, "w": 96},
+                    "r": {"x": 650, "y": 25, "w": 96}},
+          "edges": []}
+    x, y, expand = legend_placement(v4, "auto")
+    assert expand is not None, "occupied strip: must yield header lines"
+    side, delta = expand
+    assert side == "h"
+    assert abs(delta - (18.0 + 14.0)) < 1e-9             # a few lines
+    s_before = min(1280.0 / w, 680.0 / h)
+    s_after = min(1280.0 / w, 680.0 / (h + delta))
+    assert s_after >= 0.85, "the yield must stay inside the scale gate"
+
+
+def test_render_applies_header_yield_to_viewbox():
+    w, h = 720.0, 750.0
+    v4 = {"viewBox": [0, 0, w, h],
+          "meta": {"cardH": 44, "fs": [12.5, 14]},
+          "nodes": {"l": {"x": 60, "y": 25, "w": 96},
+                    "c": {"x": 360, "y": 25, "w": 96},
+                    "r": {"x": 650, "y": 25, "w": 96}},
+          "edges": [{"a": "l", "b": "c", "polarity": "+",
+                     "route": {"kind": "straight",
+                               "points": [[110, 25], [310, 25]]},
+                     "arrow": [310, 25]}]}
+    html = render_html(v4, "t", legend="auto")
+    vb = html.split('viewBox="')[1].split('"')[0]
+    x0, y0, W, H = (float(v) for v in vb.split())
+    _, _, expand = legend_placement(v4, "auto")
+    assert expand is not None
+    side, delta = expand
+    assert side == "h" and H == h + delta and W == w
+    # content drawn inside a shifted group; the legend row stays absolute
+    assert 'translate(0 %.1f)' % delta in html
+    assert 'id="stdraw-legend"' in html
