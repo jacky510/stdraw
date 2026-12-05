@@ -32,6 +32,12 @@
 #     pointer cursor + highlight; double-click never disturbs node drags);
 #     forced states re-route live and the top-bar metrics recompute
 #     honestly (red when a hard gate fails — no leniency);
+#   - bow param arc drag (user arc-curvature override layer): press any
+#     live arc and drag -- first movement re-anchors the user arc onto the
+#     facing-border chord, the ctrl then follows the pointer perpendicular
+#     to the chord; the top bar flags degenerate arcs (<6px sag, "suggest
+#     straight", the bow_delivered certificate gate's live mirror) and
+#     Export layout carries edges[].ctrl + edges[].bow (docs/adr/ADR-0021);
 #   - v0.7.7 free fold points: in free mode click the line to insert a
 #     handle (exact WYSIWYG polyline, no smoothing; endpoints re-anchored
 #     on the box borders facing the first/last fold point); at most
@@ -688,6 +694,23 @@ function forcedArc(i) {
   e.corners = null;
   freezeArcBase(e);   // ctrl0/pa0/pb0 follow the fresh ctrl: a later arcFollow translates from the state the user actually sees
 }
+// ── bow param (user arc-curvature override layer, docs/adr/ADR-0021) ──
+// Live bow readout of an arc edge: signed sag/chord (apex perpendicular
+// offset off the chord / chord length; sign = bow side, positive bows to
+// the right of the a->b direction).  Same caliper as gates.arc_bulge /
+// routing.arc_sag on the Python side -- one caliper, two sides of the
+// export->replay loop.  Returns null on a degenerate chord / missing ctrl.
+function arcBowOf(e) {
+  if (!e.arc || !e.ctrl || e.pts.length < 2) return null;
+  var p0 = e.pts[0], p1 = e.pts[e.pts.length - 1];
+  var dx = p1[0] - p0[0], dy = p1[1] - p0[1];
+  var chord = Math.hypot(dx, dy);
+  if (chord < 1e-6) return null;
+  var ux = dx / chord, uy = dy / chord;
+  var mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2;
+  var d = (e.ctrl[0] - mx) * uy - (e.ctrl[1] - my) * ux;   // ctrl perp offset = 2x sag
+  return Math.round((d / 2 / chord) * 10000) / 10000;
+}
 function reanchorFree(i) {
   // free mode: exact polyline over the user fold points; endpoints =
   // standard anchor nearest to the border point facing the first/last fold
@@ -955,6 +978,23 @@ function refreshMetrics() {
     ' · card gap ' + m.minGap + 'px · CV ' + m.cv + ' · row align ' + m.row;
   // honest hard-gate coloring (no leniency): red when a gate clearly fails
   el.style.color = (m.press > 0 || m.crossings > 2 || m.minGap < 16) ? '#dc2626' : '';
+  // bow param live mirror of the certificate's bow_delivered gate
+  // (docs/adr/ADR-0021): an arc whose sag fell below the 6px readable
+  // floor reads as a straight line -- flag it with the same suggestion
+  // the certificate ships, never judge it green.
+  var deg = 0;
+  edges.forEach(function (e) {
+    var b = arcBowOf(e);
+    if (b !== null) {
+      var p0 = e.pts[0], p1 = e.pts[e.pts.length - 1];
+      var chord = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+      if (Math.abs(b) * chord < 6.0) deg++;
+    }
+  });
+  if (deg) {
+    el.textContent += ' · degenerate arc ' + deg + ' (<6px, suggest straight)';
+    el.style.color = '#dc2626';
+  }
 }
 // ── v0.7.9 font-environment robustness: post-render DOM geometry re-anchor ──
 // The planned card geometry is produced by the engine-side text metrics layer
@@ -1719,7 +1759,18 @@ function onDown(ev) {
         ev.preventDefault();
         return;
       }
-      if ((styles[ei2] || 'auto') === 'free') {
+      if ((styles[ei2] || 'auto') !== 'free' && edges[ei2].arc && edges[ei2].ctrl) {
+        // bow param: arm an arc drag on ANY live arc (engine arc or forced
+        // arc) -- first movement >=4px re-anchors the user arc onto the
+        // facing-border chord (same caliber as forcedArc / the CLI
+        // _bow_arc_route) and the ctrl then follows the pointer; a plain
+        // click writes nothing (the double-click cycle above still works).
+        var pA = svgPoint(ev);
+        if (pA) {
+          drag = {arc: true, edge: ei2, start: [pA.x, pA.y], ev: ev};
+          ev.preventDefault();
+        }
+      } else if ((styles[ei2] || 'auto') === 'free') {
         var p1 = svgPoint(ev);
         if (p1) {
           drag = {insert: true, edge: ei2, start: [p1.x, p1.y], ev: ev};
@@ -1751,6 +1802,43 @@ function onMove(ev) {
   if (!drag) return;
   var p = svgPoint(ev);
   if (!p) return;
+  if (drag.arc) {
+    // bow param drag: first movement >=4px converts the press into a live
+    // user arc; afterwards the ctrl sits at 2x the pointer's signed
+    // perpendicular offset from the facing-border chord (apex offset =
+    // half the ctrl offset, same quadratic caliber as the CLI replay).
+    var eA = edges[drag.edge];
+    if (!drag.live) {
+      var mA = Math.hypot(p.x - drag.start[0], p.y - drag.start[1]);
+      if (mA < 4) return;
+      var Aa = nodes[eA.a], Ba = nodes[eA.b];
+      var paA = endPt(drag.edge, 0, anchor(Aa, [Ba.x, Ba.y]));
+      var pbA = endPt(drag.edge, 1, anchor(Ba, [Aa.x, Aa.y]));
+      eA.pts = quad(paA, eA.ctrl, pbA, 12);
+      eA.corners = null;
+      eA.pa0 = cp(paA);
+      eA.pb0 = cp(pbA);
+      styles[drag.edge] = 'arc';   // user arc: exported as style arc + ctrl + bow
+      drag.live = true;
+    }
+    var q0 = eA.pts[0], q1 = eA.pts[eA.pts.length - 1];
+    var dxq = q1[0] - q0[0], dyq = q1[1] - q0[1];
+    var clq = Math.hypot(dxq, dyq);
+    if (clq > 1e-6) {
+      var uxq = dxq / clq, uyq = dyq / clq;
+      var dsg = (p.x - q0[0]) * uyq - (p.y - q0[1]) * uxq;
+      var mxq = (q0[0] + q1[0]) / 2, myq = (q0[1] + q1[1]) / 2;
+      eA.ctrl = [mxq + uyq * dsg, myq - uxq * dsg];
+      eA.pts = quad(q0, eA.ctrl, q1, 12);
+      freezeArcBase(eA);   // ctrl0/pa0/pb0 follow the live ctrl
+      updateEdge(drag.edge);
+      if (!rafPending) {
+        rafPending = true;
+        requestAnimationFrame(function () { rafPending = false; refreshMetrics(); });
+      }
+    }
+    return;
+  }
   if (drag.ep) {
     // ref-scrubbed endpoint drag: the endpoint follows the pointer (clamped to
     // the viewBox); the nearest standard anchor of the endpoint's own box is
@@ -1877,6 +1965,20 @@ function onMove(ev) {
 }
 function onUp(ev) {
   if (!drag) return;
+  if (drag.arc) {
+    // bow drag release: only a real drag (>=4px) persists; a plain click
+    // wrote nothing. The edge is already styles[i]='arc' with live ctrl +
+    // bow (arcBowOf) -- Export layout carries them, the CLI replay
+    // re-derives the same facing-border chord.
+    var eiA = drag.edge, liveA = drag.live;
+    drag = null;
+    if (liveA) {
+      updateEdge(eiA);
+      refreshMetrics();
+      fireLayoutChanged();
+    }
+    return;
+  }
   if (drag.ep) {
     // ref-scrubbed endpoint release: snap to the nearest standard anchor of the
     // endpoint's OWN box (deterministic tie -> lower ANCHOR_IDS index) and
@@ -2017,6 +2119,15 @@ function buildLayout() {
         it.style = 'arc';
         it.ctrl = [Math.round(e.ctrl[0] * 10) / 10,
                    Math.round(e.ctrl[1] * 10) / 10];
+        it.bow = arcBowOf(e);   // requested curvature travels with the ctrl (ADR-0021)
+      }
+      // bow param: a user-styled arc carries its live ctrl AND the requested
+      // sag/chord ratio -- the CLI replay consumes the ctrl verbatim and the
+      // certificate verifies the delivered sag against this request.
+      if (st === 'arc' && e.arc && e.ctrl) {
+        it.ctrl = [Math.round(e.ctrl[0] * 10) / 10,
+                   Math.round(e.ctrl[1] * 10) / 10];
+        it.bow = arcBowOf(e);
       }
       if (wps && wps.length) it.waypoints = wps;
       // ref-scrubbed: explicit standard-anchor designations travel with the
