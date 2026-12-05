@@ -1,4 +1,24 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-05 夜 III，换图 #6 emergency-dept 闭环 —— 不规则换交叉的实证 + 兜底弧缺陷记档）**
+> jacky 判读定稿：**ed v1 接受**（certified_b · 门 8/9 · 交叉 1 带内接受（board→load ×
+> triage→error，查错带）· 净距 18.4 · s=1.185）。语料进度 6/30，余 24。棋盘 =
+> `w0/dbg4/card-ed-solvegrid/jacky-export.json`（56/56 全钉），终版四件套
+> `w0/dbg4/card-ed-jacky-v1/`；判读页 `w0/decision-samples/card-ed-judgment-page-v2.html`。
+> **判例：不规则换交叉，数据支持** —— jacky 把 lwbs（未诊离开）拉到半位 (310,255) 消掉一条
+> 交叉，代价 = CV 0.167→0.219、行对齐 1.0→0.941、三边门接管改道；四个正交对齐位实测全部
+> 保交叉但 CV 全劣化（0.254–0.278）、行对齐案贴卡（gap 0）、下移案压卡 uncertified ——
+> 原案全场最优，jacky 裁定保留（"不规则感 = 消交叉的诚实代价"实证入库）。
+> **引擎缺陷记档（待裁，不在交互提交）**：手动模式环弧偏好虽关（arc_pref_override={}），
+> 但直弦被门卡时路由从候选池选兜底弧（routing.py arc() 恒在、带罚分），池内弧端点 =
+> 边界瞄点 + 沿边偏移（_anchors/_anchor_variants 口径），不在 16 锚集 —— ed 起步
+> load→overtime 即此（离最近锚 16px，anchors_standard 破地板 → 起步 uncertified；
+> jacky 全槽位钉选后修复）。候选修法两档：手动交付路径量化所选候选端点（低影响）/
+> 语言层覆盖扩展（R0 兜底）。牵动 auto 全语料字节稳定性，需专项语料回归，未排期。
+> **待办/下一步**：
+> 1. 换图 #7 继续交互（余 24）
+> 2. 表判拍板项 1–4 照旧挂起（`w0/decision-samples/i1–i4`），未动
+> ---
+
 > **会话切换点（2026-12-05 夜 II，换图 #5 healthcare-capacity 闭环 —— 首例零手选直通）**
 > jacky 判读定稿：**hc solve-grid 起步图直接通过**（grade BEST · 门 9/9 · 0 交叉 · 净距 36.5 ·
 > 21 直线 0 弧 · 9 环全闭合）。语料进度 5/30，余 24。终版四件套 =
