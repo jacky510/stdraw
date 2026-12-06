@@ -1,4 +1,37 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-05 深夜，换图 #10 platform-ecosystem 闭环 —— 不可免交叉三阶梯判例 + 全直线交付判例）**
+> jacky 判读定稿：**pe v4 接受**（certified_b · 门 8/9 · 交叉 1 带内 · 26 条全直线 0 弯曲 ·
+> 压卡 0 · 边框净距 21.5 · CV 0.349 · s=1.127）。语料进度 **10/30，余 20**。棋盘 =
+> `w0/dbg4/card-pe-solvegrid/jacky-export.json`（26/26 边全槽位钉选），终版四件套
+> `w0/dbg4/card-pe-jacky-v4/`；判读页 v1–v3 在 `w0/decision-samples/`。
+> **判例：不可免交叉 = 三阶梯 + 拓扑地板双向钉死** —— 剩余交叉 price→sellerprofit ×
+> sellers→ads（NE→SW 长对角 × 中柱垂直，广告竞价卡占走廊）：① price→sellerprofit 作弧
+> 6656 候选 0 clean；② sellers→ads 作弧 6656 候选 0 clean；③ **双边直连重锚阶梯**
+> （新工具 `w0/tools/straight_reanchor_scan.py`，240×240 锚对、其余边冻结、顶门全开）
+> 0 clean。拓扑口径一致：骨架下界 1 · 上界 1（构造性精确解）—— 1 交叉贴地板。
+> CV 0.062→0.352 = 消三处起步交叉的诚实代价（ed lwbs 判例同型）。
+> **判例：弯道改直的标准工序**（jacky "这要改成直的斜线"）—— free/弓道线改直
+> 不是改样式就完：直连弦过硬门复查（1px 压盒 + 6px 附着豁免 + 16px 净距 + 20° 入射），
+> 本图 nw→s-g1 直弦离 gmv 15.3 差 0.7px，**全部 225 锚对引擎原判据无一存活**
+> （西出压自家盒/北出净距不足）→ **位置不动直连无解；最小解锁 = 涉事卡 2px 微移**
+> （gmv 774→776，直弦净距 17.0 ✓）。副作用已裁：gmv→platrev 指定锚（se→nw）被引擎
+> 接管（2px 撞门 11.7px，引擎路线仍纯直线、构图自然，jacky 接受）；最小卡距 28→20。
+> **引擎缺陷记档（待裁，不在交互提交）**：① `_manual_gate_fallback` 回退用
+> `_clone_route(_manual_base[i])` 整条克隆，把 T1 的 `ua_ends` 一并抹掉，且回退原因
+> 只在 CLI 打印、meta 无 `manual_fallback` 记录（本轮 v2/v3/v4/F 六次回放对照实证）；
+> ② 指定锚 + 无样式路径的 "collapse to straight" 只改 kind 不删中间弓道点
+> （`pts[1:-1]` 残留，渲染仍弯——variant A 实证）。修法牵动 auto 语料字节契约，
+> 与 ed 兜底弧缺陷同池，需专项语料回归，未排期。
+> **本轮增量**：诊断期六次回放（A/B/D/F/v2/v3）+ 引擎判据直连扫描器
+> `straight_reanchor_scan.py` 入 w0/tools（workspace 侧不入库）。
+> **待办/下一步**：
+> 1. 换图 #11 继续交互（余 20）——标准动作链照旧；dense 余三：water-energy-food /
+>    burnout-quality / platform… 已闭环 pe，余 wef（上界 0 · 交付差 11 最大缺口）、
+>    burnout（区间 [2,6] 未定）；sparse 余 10、typical 余 8
+> 2. 表判拍板项 1–4 照旧挂起（`w0/decision-samples/i1–i4`），未动
+> 3. 上述两处引擎缺陷 + 透镜弧对称化，同池挂起
+> ---
+
 > **本轮复盘（2026-12-05 交互日，7 图闭环 2/30→9/30 —— 供新对话开局速读）**
 > **协议（现行）**：标准动作链 = solve-grid/编辑器起步 → 如实呈报（uncertified 照报）→
 > jacky 三选一：**直通**（无特殊形态时合法，hc/ug 判例）/ **手调后回放定稿**（viewer 全槽位
@@ -19,7 +52,7 @@
 > **挂起（新对话优先级参考）**：兜底弧原始端点缺陷（ed 起步 uncertified 根因，修法牵动
 > auto 语料字节契约，需专项回归）；probe_interactive 6 处既有失败（export 断言未跟全槽位
 > 口径 + vg 逐帧对照 ×4 + arc 跟随，基线复现已定性）；表判拍板 i1–i4；旧合成图图例反转。
-> **下一步**：换图 #10（余 21）。
+> **下一步**：换图 #11（余 20）。
 > ---
 
 > **会话切换点（2026-12-05 夜 V，换图 #9 urban-growth 闭环 —— 本轮人机交互收官）**
