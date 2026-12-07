@@ -1,4 +1,23 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-07 续 II，换图 #14 product-adoption 闭环 —— 带内起步重排冲 BEST）**
+> jacky 判读定稿：**pa v2 接受**（grade BEST · 门 9/9 · 交叉 0 · 直线 17 + 弧 2 ·
+> 互连线 采纳↔潜在 双直线 9.0px · 净距 16.2 · CV 0.53 · 行对齐 0.769 · 7 环全闭合 ·
+> **0 引擎接管**，19/19 边所见即所得）。语料进度 **14/30，余 16**（typical 余 6、sparse 余 10）。
+> 棋盘 = `w0/dbg4/card-pa-solvegrid/jacky-export.json`（v1 重排 + 采纳→潜在 free→straight 修正），
+> 终版四件套 `w0/dbg4/card-pa-jacky-v2/`；判读页 v0–v2 + 图在 `w0/decision-samples/`。
+> 轨迹：solve-grid 6x4 起步 certified_b 带内（1+1 fan · 14 检查 fail=0 · 成本 41.6）→
+> jacky 全重排（收入/研发拉顶带、质量/口碑沉底带、采纳核心右移中柱竖读 + 互连线改直
+> + 现有→收入 手弧）一击消交叉 → BEST。
+> **判例：free 态互连线错向弓（缺陷池候选改进，未动引擎）** —— 引擎对 free 态重排偏弧形，
+> 即使直弦门全净仍自选弧且弓向朝伙伴侧吃分离（9→4.9px）；与 beer"透镜弧不对称"同族。
+> 本次以显式 straight 交付绕过。诚实代价记档（ed 不规则判例同型）：CV 0.197→0.53、
+> 行对齐 1.0→0.769、净距 18.4→16.2 贴门。
+> typical 战绩更新：零输入直通 4/4（epi/hc/ug/edu）+ 带内起步一轮重排 BEST 1 例（pa）。
+> **待办/下一步**：换图 #15 继续交互（typical 余 6：energy-transition / fisheries-coop /
+> housing-market / project-rework / startup-engine / traffic-induced-demand；sparse 余 10）；
+> 表判拍板 i1–i4 照旧挂起。
+> ---
+
 > **会话切换点（2026-12-07 续，换图 #13 education-quality 闭环 —— typical 零输入 4/4）**
 > jacky 判读定稿：**edu v1 接受**（grade BEST · 门 9/9 · 交叉 0 · **直线 18 全图零弧** ·
 > 互连线 成绩↔补习 双直线 9.0px（beer 口味判例同数值）· 净距 88.0 · CV 0.16 · 行对齐 1.0 ·
