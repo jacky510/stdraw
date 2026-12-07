@@ -1,4 +1,17 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-07 续，换图 #13 education-quality 闭环 —— typical 零输入 4/4）**
+> jacky 判读定稿：**edu v1 接受**（grade BEST · 门 9/9 · 交叉 0 · **直线 18 全图零弧** ·
+> 互连线 成绩↔补习 双直线 9.0px（beer 口味判例同数值）· 净距 88.0 · CV 0.16 · 行对齐 1.0 ·
+> 6 环全闭合 · **0 引擎接管**，18/18 边所见即所得）。语料进度 **13/30，余 17**（typical 余 7、sparse 余 10）。
+> 棋盘 = `w0/dbg4/card-edu-solvegrid/jacky-export.json`，终版四件套 `w0/dbg4/card-edu-jacky-v1/`；
+> 判读页 v0–v1 + 图在 `w0/decision-samples/`。
+> 轨迹：solve-grid 6x4 起步即 BEST（0 交叉 · 14 检查 fail=0 · 成本 5.9 · 净距 88）→
+> jacky 唯一口味修正 = 互连线 透镜双弧 → 双直线（beer 判例同型），回放零接管原样交付。
+> **typical 域零输入战绩 4/4**（epi/hc/ug/edu）；对照 auto 基线（certified_b · 11/12 · 1 交叉 ·
+> 弧 6 · 净距 16.7）五项全优——solver 6x4 起步即高一整级。
+> **待办/下一步**：换图 #14 继续交互（typical 余 7 / sparse 余 10）；表判拍板 i1–i4 照旧挂起。
+> ---
+
 > **会话切换点（2026-12-07，换图 #12 burnout-quality 闭环 —— dense 域收官 8/8 + 排布级不可免交叉首例）**
 > jacky 判读定稿：**burnout v3 接受**（uncertified · 门 8/9 · 交叉 3 —— **排布级地板，数据证实**：
 > 直连重锚阶梯三对全部 240×240 = 57,600 组合 0 clean + 弧候选阶梯六条涉事边各 6,656 候选 0 clean
