@@ -1,4 +1,16 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-08 续 II，换图 #17 traffic-induced-demand 闭环 —— typical 零输入直通 6/6）**
+> jacky 判读定稿：**tid 起步图直接通过**（grade BEST · 门 9/9 · 交叉 0 · 直线 18 全零弧 ·
+> 净距 38.2 · CV 0.114 · 行对齐 0.917（停车带列外卡，报告项 ≥0.60 ✓）· 7 环全闭合 ·
+> 0 引擎接管 18/18 所见即所得 · 成本 9.4）。语料进度 **17/30，余 13**（typical 余 3、sparse 余 10）。
+> 终版四件套 = `w0/dbg4/card-tid-solvegrid/`（起步即终版，无手调轮）；判读页 + 图在 `w0/decision-samples/`。
+> **判例：typical 零输入直通 6/6**（epi/hc/ug/edu/se/tid）；对照 auto 基线
+> （certified_b · 10/12 · 1 交叉 · 弧 5 + 折线 1）全优。域战绩：typical 7/8
+>（零输入直通 6 + pa 带内起步重排 BEST），仅余 energy-transition / fisheries-coop / housing-market。
+> **待办/下一步**：换图 #18 继续交互（typical 余 3：energy-transition / fisheries-coop /
+> housing-market；sparse 余 10）；表判拍板 i1–i4 照旧挂起。
+> ---
+
 > **会话切换点（2026-12-08 续，换图 #16 startup-engine 闭环 —— 三轮迭代全零弧收官 + 落位指令口径微记）**
 > jacky 判读定稿：**se v3 接受**（grade BEST · 门 9/9 · 交叉 0 · **直线 19 全零弧 · 斜线仅 5** ·
 > 净距 64.0 · CV 0.125 · 行对齐 1.0 · 6 环全闭合 · **0 引擎接管** 19/19 所见即所得）。
