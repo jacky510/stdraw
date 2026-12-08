@@ -1,4 +1,23 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-08 续 III，换图 #18 energy-transition 闭环 —— auto 反超轮重排翻盘 + free 态不保直再记档）**
+> jacky 判读定稿：**et v2 接受**（grade BEST · 门 9/9 · 交叉 0 · 直线 23 + 弧 1 ·
+> 净距 20.5 · CV 0.196 · 行对齐 0.941 · 8 环全闭合 · **0 引擎接管** 24/24 所见即所得）。
+> 语料进度 **18/30，余 12**（typical 余 2、sparse 余 10）。
+> 棋盘 = `w0/dbg4/card-et-solvegrid/jacky-export.json`（v1 重排 + 可再生→弃风 free→straight 修正），
+> 终版四件套 `w0/dbg4/card-et-jacky-v2/`；判读页 v0–v2 + 弧区特写在 `w0/decision-samples/`。
+> 轨迹：solve-grid 6x4 起步 certified_b 带内（2 交叉 · 直线 24 全零弧 · CV 0.0 完美匀排 · 成本 54.0）→
+> **auto 反超轮**（auto 基线 0 交叉——全场唯一 auto 交叉数反超的 typical 图）→ jacky 全重排
+> （17/17 卡移位：左传统链 / 右转型链 / 游说环独立左带 + 学习曲线环双曲线手线）→ v1 BEST 0 交叉 →
+> 右弧不符修正（可再生→弃风 free→straight，ne→sw 角对角兑现）→ v2 定稿。
+> **判例：free 态不保直（第二次实证，pa+et 同族）** —— 引擎对 free 态重排自选线型：
+> pa 弓向压伙伴、et 外弯弧与手画不符；候选修法 = free 态直弦门全净时直线优先。
+> 显式 straight 交付为现行绕过方案。左弧判例：学习曲线环 新能源收益→可再生装机 在
+> 可再生成本/累计经验 占走 x=612 走廊时，弧是唯一无碰撞形态（编辑器弧 + 引擎弓点过门微调）。
+> typical 战绩：零输入直通 4/4（epi/hc/ug/edu）+ 带内起步重排 BEST 3 例（pa/se/et）。
+> **待办/下一步**：换图 #19 继续交互（typical 余 2：fisheries-coop / housing-market；
+> sparse 余 10）；表判拍板 i1–i4 照旧挂起。
+> ---
+
 > **会话切换点（2026-12-08 续 II，换图 #17 traffic-induced-demand 闭环 —— typical 零输入直通 6/6）**
 > jacky 判读定稿：**tid 起步图直接通过**（grade BEST · 门 9/9 · 交叉 0 · 直线 18 全零弧 ·
 > 净距 38.2 · CV 0.114 · 行对齐 0.917（停车带列外卡，报告项 ≥0.60 ✓）· 7 环全闭合 ·
