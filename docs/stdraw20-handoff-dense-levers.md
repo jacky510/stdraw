@@ -1,4 +1,26 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-08 深夜，全语料收官后的夜间工程卡 —— free 态不保直修复 + 交互工具化 + 发布面解冻）**
+> （jacky 睡前授权"按你推荐做，全权做主"——按重排提案第一梯队执行；以下全部已提交）
+> 1. **free 态不保直修复**（70cb78d）：`_manual_edge_styles` 新语义——**free 无 waypoints →
+>    强制 straight**（诚实 manual_fallback 照旧兜底）；free 有 waypoints 保持 waypoint 路径语义。
+>    单测 9/9（含端到端 free→line 回放）+ manual 路径回归子集 **23 passed**（负载下 18:33）。
+>    **验收：pa/et 原始 free 导出 + 修复引擎 = 自动复现人工修补的 v2 交付（路线逐字节一致）**——
+>    pa adopt→potential line == jacky-v2、et renew→curtail line == jacky-v2。缺陷池该条关闭。
+> 2. **交互工具化（workspace 侧不入库）**：`w0/tools/solve_grid_batch.py`
+>    （批量 solve-grid + PNG + 总览 gallery 生成器，--workers 三路并行模式产品化）、
+>    `w0/tools/fan_hint.py`（fan 对检出 + hm 判例修复建议；hm 检出 ✓、ar 零 fan ✓）。
+> 3. **发布面解冻（c4159c6）**：README/README_zh-CN/AGENTS/SKILL 四处 grading 口径对齐正本
+>    （v2-jladder+graded → best/certified_b/uncertified；冻结表述早于分级卡、与 auto 语料证书矛盾）+
+>    CHANGELOG Unreleased 段（manual 管线 + 30 图语料收官 + free 修复）。
+>    **版本号未动**（0.8.0 进每张 certificate.json，跳跃 = 破语料字节锚，需重祝福——留 jacky 拍板）。
+>    docs-consistency 门 OK。
+> 4. **表判 i1–i4 对照数据页**：`w0/decision-samples/table-verdict-i1-i4.html`
+>    （四项各带事实/选项/建议；建议打包 B+A+B+C：修订 §1.3 轴弯弧优先、§3.3 下限 10%→6%、
+>    折线判决登记不执行、互惠对条款修订——match 520→~561，不动交付字节。等 jacky 一句话）。
+> **待办/下一步**：jacky 醒后：① 表判 i1–i4 四个裁定（数据页已备，可"按建议打包"）②
+> 版本号跳跃与否（需语料重祝福）③ 后续战役方向（缺省无——全语料已收官）。
+> ---
+
 > **会话切换点（2026-12-08 终，换图 #30 supply-disruption 闭环 —— ⭐⭐ 全语料 30/30 收官）**
 > jacky 判读定稿：**sd v1 接受**（grade BEST · 门 9/9 · 交叉 0 · **直线 23 全图零弧** ·
 > 互连线 积压↔加班 双直线 21.2px · 净距 17.1 · CV 0.206 · 行对齐 0.947 · 5 环全闭合 ·
