@@ -149,10 +149,10 @@ content.
      placement regularity holds, <= 2 crossings are allowed (order and
      elegance first); grading semantics unchanged — "best" still requires
      0 crossings. Grading single source: `docs/grading-contract.md` —
-     auto-v2 (caliber `v2-hardgates`) emits `best` / `uncertified` only
-     (`second` removed in v0.7.15+, survives only in the v1-legacy ortho
-     caliber, which is banned as a deliverable by ruling D0); read
-     `certificate.json.caliber` before interpreting `grade`;
+     auto-v2 (caliber `v2-jladder+graded`) emits `best` / `certified_b` /
+     `uncertified` (`second` removed in v0.7.15+, survives only in the
+     v1-legacy ortho caliber, which is banned as a deliverable by ruling
+     D0); read `certificate.json.caliber` before interpreting `grade`;
    - **R/B polarity coloring** (replacing letter badges): single-loop edges
      R = amber `#d97706`, B = sky blue `#0284c7`; multi-loop mixed-kind or
      non-loop edges neutral gray `#64748b`; negative-polarity edges dashed

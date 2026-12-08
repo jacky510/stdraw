@@ -264,10 +264,11 @@ loop R1 "采纳扩散" "R" [rate, adopters, word]
 | 级别（token） | 定义（auto-v2） |
 |---|---|
 | **`best`（最优）** | 硬门全过（框压线 0 / 边-框净距≥16 / 锚点平滑 / 规律排布）+ 线 0 交叉 |
+| **`certified_b`（带内认证）** | 地板干净（框压线 0 / 净距≥16 / 锚点 / 双口径交叉对账）+ visual 交叉 1–2，已在 `metrics.visual_crossing_details` 披露 |
 | **`3d`（最次）** | 升维 3D：任意角度旋转，空间无交叉，投影交叉由相机解决 |
 | **`uncertified`（未获证书）** | 其余情况——如实不评级 |
 
-分级语义单一事实源：[docs/grading-contract.md](docs/grading-contract.md)——auto-v2（caliber `v2-hardgates`）只产出 `best` / `uncertified` 两档（`second` 已于 v0.7.15+ 从 v2 实现移除，仅存于 v1-legacy 的 ortho 口径，而该口径产物**已被 D0 禁令禁止作为交付物**）；交叉 ≤2 / 行对齐是布局软目标，不是证书门。
+分级语义单一事实源：[docs/grading-contract.md](docs/grading-contract.md)——auto-v2（caliber `v2-jladder+graded`）产出 `best` / `certified_b` / `uncertified` 三档（`second` 已于 v0.7.15+ 从 v2 实现移除，仅存于 v1-legacy 的 ortho 口径，而该口径产物**已被 D0 禁令禁止作为交付物**）；交叉 ≤2 / 行对齐是布局软目标，不是证书门。
 
 另有 `geometry_report.json`（几何自检，CI 门禁形态，fail>0 时 CLI exit 1）可直接当回归门禁用。
 
