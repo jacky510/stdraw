@@ -1,4 +1,35 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-09 凌晨，夜间工程第二段 —— 表判修订实测回归 + 双回滚 + 零交叉准入落地 + 版本 1.0.0 独立化）**
+> （接续 209c994；jacky 睡前授权"按建议打包"表判 i1–i4 + 版本独立制定）
+> **表判修订实测回归与双回滚（本轮最重要的教训）**：按打包建议落地 §1.1 rail-first（互惠对
+> 直平行优先）+ §3.3 弯曲下限 10%→6% 后，1.0.0 全语料重交付**回归 2 张**——burnout
+> certified_b 1 → uncertified 3（透镜被改 rail 后新增交叉）、pe BEST 0 → certified_b 1。
+> 隔离验证：只回滚 §1.1 不够（§3.3 仍 6% 时依旧回归）→ **两处全部回滚**后
+> burnout/pe/ar 恢复验证通过（ar metrics 零差异、仅 version 字段）。
+> **教训入库：表判是承重结构**（routing-exit veto 消费它）——修订表判 = veto 行为变化 =
+> 重交付回归风险；conformance 分歧是披露的品味 overrides，不是引擎缺陷。
+> i1/i2/i4 落地为披露 overrides + 规范注记（不改表判行为），i3 登记不执行照旧。
+> 测试复原：edgestyle 29 + veto 14 + free 8 全过。
+> **零交叉准入落地（800a27a，真修复）**：`_manual_gate_fallback` 增加 crossing_free 集——
+> free 派生强制直线**不得穿越任何其他交付路线**（严格 seg_cross、metrics 同口径），
+> 穿越即回退引擎自有形态。burnout 真几何验证：hours→backlog 正确回退（穿越其 rail
+> 伙伴）、morale→quit / headcount→backlog / corner→errors 无碰撞照常直连——
+> free 态不保直卡片至此完整（直线优先 + 零交叉准入 + 回退兜底）。
+> **版本 1.0.0 独立化（58f9157 + 23c112e）**：init/pyproject/CHANGELOG/四徽章全更；
+> 独立编号不跟随上游（jacky 裁定）；1.0.0 = 30 图语料全交付（BEST 23 + certified_b 7，
+> 零 uncertified）；0.8.0 时代存档为独立纪元（证书带 0.8.0 者属旧纪元）。
+> 已知行为变化（披露）：veto 采纳新裁定后，未来重放可能重服务更优锚位路线
+> （ar 实测：净距 43.9 → 47.7，grade 不变 BEST）；**全语料 1.0.0 重交付待跑**——
+> 跑批器 `w0/tools/redeliver_corpus_100.py`（断点续跑 checkpoint 化）+ 包装循环
+> `rebuild_and_redeliver_loop.py` 已就位，环境杀进程频繁（一夜三杀），建议低负载时段跑；
+> conformance 收官基线 = `w0/dbg4/conformance-final-2026-12-09-revised.json`
+> （match 612/624 = 98.1%，分歧 12 全披露）——注：该基线含表判修订态的测量，
+> 回滚后重跑预期回到 ~577 + 少量，属预期（测量器纯读不动交付）。
+> **待办/下一步**：① 低负载时段跑全语料 1.0.0 重交付 + 逐张验级（跑批器就位）
+> ② 表判 i1–i4 勘误后基座上的重新裁定（全部维持登记现状 = 零风险默认）
+> ③ 版本 1.0.0 已落地无需再议 ④ 表判 i1–i4 页已带实测勘误块。
+> ---
+
 > **会话切换点（2026-12-08 深夜，全语料收官后的夜间工程卡 —— free 态不保直修复 + 交互工具化 + 发布面解冻）**
 > （jacky 睡前授权"按你推荐做，全权做主"——按重排提案第一梯队执行；以下全部已提交）
 > 1. **free 态不保直修复**（70cb78d）：`_manual_edge_styles` 新语义——**free 无 waypoints →
