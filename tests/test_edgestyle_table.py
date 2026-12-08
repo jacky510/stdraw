@@ -27,27 +27,24 @@ def test_user_style_infeasible_is_recorded_not_silently_swapped():
     assert es.Y_FALLBACK in d.yielded
 
 
-# ── §1.1 revised (owner ruling 2026-12-08): rail FIRST for off-axis
-# mutual pairs; the lens remains only when the rail cannot separate ──
-def test_mutual_pair_off_axis_is_a_rail():
-    # conformance-final-2026-12-08: 34 corpus pairs delivered rail against
-    # a lens table -- the straight parallel pair is the owner taste.
+# ── §1.1 lens, plus the qualified rail fallback (owner ruling 2026-12-02);
+#    rail-first revision REVERTED 2026-12-09 after re-delivery regressions
+#    (burnout uncertified-3 / pe certified_b-1) ──
+def test_mutual_pair_off_axis_is_a_lens():
     d = es.decide(facts(mutual=True, axis=False))
-    assert d.style == es.RAIL
-
-
-def test_lens_requires_rail_infeasible_and_arcs():
-    d = es.decide(facts(mutual=True, axis=False, rail_ok=False))
     assert d.style == es.LENS
-    d2 = es.decide(facts(mutual=True, axis=False, rail_ok=False,
-                         arc_ok=False))
-    assert d2.style != es.LENS
 
 
-def test_mutual_pair_rail_is_primary_without_fallback_yield():
-    d = es.decide(facts(mutual=True, axis=False))
+def test_lens_requires_arcs():
+    d = es.decide(facts(mutual=True, axis=False, arc_ok=False))
+    assert d.style != es.LENS
+
+
+def test_mutual_pair_without_readable_lens_falls_back_to_a_qualified_rail():
+    # lens-offset-pair is a QUALIFIED form: no Y8, not a degradation.
+    d = es.decide(facts(mutual=True, axis=False, arc_ok=False))
     assert d.style == es.RAIL
-    assert es.LENS_OFFSET_PAIR not in d.yielded
+    assert es.LENS_OFFSET_PAIR in d.yielded
     assert es.Y_FALLBACK not in d.yielded
 
 
@@ -148,10 +145,10 @@ def test_default_is_straight():
     assert es.decide(facts()).style == es.LINE
 
 
-# ── §3.3 curvature band (revised jacky 2026-12-08: floor 10% -> 6%) ────────
+# ── §3.3 curvature band (6% floor REVERTED 2026-12-09: regressed
+#    1.0.0 re-deliveries burnout/pe; disclosed divergences stay) ──────────
 def test_sag_band():
-    assert not es.sag_ok(4.0, 100.0, forced=False)      # below the 6% floor
-    assert es.sag_ok(6.8, 100.0, forced=False)          # the et delivered arcs
+    assert not es.sag_ok(4.0, 100.0, forced=False)      # below the 10% floor
     assert es.sag_ok(10.0, 100.0, forced=False)
     assert es.sag_ok(60.0, 100.0, forced=False)
     assert not es.sag_ok(70.0, 100.0, forced=False)     # above the 60% band
