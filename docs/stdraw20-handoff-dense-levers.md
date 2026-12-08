@@ -1,4 +1,19 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-08 续 VI，换图 #21 antibiotic-resistance 闭环 —— sparse 域开跑 + 双 BEST 打平首例）**
+> jacky 判读定稿：**ar 起步图直接通过**（grade BEST · 门 9/9 · 交叉 0 · 直线 15 全零弧 ·
+> 净距 43.9 · CV 0.148 · 行对齐 1.0 · 4 环全闭合 · 0 引擎接管 15/15 所见即所得 · 成本 5.6）。
+> 语料进度 **21/30，余 9**（sparse 1/10）。
+> 终版四件套 = `w0/dbg4/card-ar-solvegrid/`（起步即终版，无手调轮）；判读页 + 图在 `w0/decision-samples/`。
+> **判例：双 BEST 打平首例** —— auto 基线也是 BEST（12/12 · 0 交叉 · 直 10 + 弧 5），
+> sparse 域 auto 面强悍（原 10/10 认证）的首次正面遭遇；起步胜点全直线零弧，
+> auto 胜点报告级合规多 3 项——**sparse 域"直通 vs auto"同级同带将常态**，逐图裁量照旧。
+> sparse 战绩：1/10（antibiotic-resistance BEST）。
+> **待办/下一步**：换图 #22 继续交互（sparse 余 9：customer-service-erosion /
+> forest-fire-suppression / microfinance / river-pollution-governance / rural-migration /
+> supply-disruption / tech-debt / tourism-overcrowding / workforce-dilution）；
+> 表判 i1–i4 照旧挂起。
+> ---
+
 > **会话切换点（2026-12-08 续 V，换图 #20 housing-market 闭环 —— ⭐ typical 域 12/12 收官）**
 > jacky 判读定稿：**hm v1 接受**（grade BEST · 门 9/9 · 直连交叉 0 · fan 0 · visual 0 ·
 > 直线 18 + 弧 2 · 互连线 开发商利润↔地价 双直线 9.0px · 净距 32.5 · CV 0.074 · 行对齐 0.923 ·
