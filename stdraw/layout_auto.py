@@ -1107,14 +1107,22 @@ def _straight_clear(pa, pb, nodes_px, a, b, clearance):
     return True
 
 
-def _manual_edge_styles(manual, edges):
+def _manual_edge_styles(manual, edges, wps=None):
     """--from-layout per-edge forced line styles (v0.7.7): {(a,b): style}.
 
     The export artifact of the demo-2d per-edge style cycle
     (auto/straight/arc/free). Validation mirrors _manual_waypoints: (a,b)
     must be a graph edge; style must be one of the four tokens; "auto"
-    entries are dropped (engine default). "free" is carried by waypoints
-    (kind=waypoints path), not by this dict.
+    entries are dropped (engine default).
+
+    "free" semantics (jacky ruling 2026-12-08, pa/et rounds): a free edge
+    WITHOUT user waypoints delivers as a forced straight -- the router's
+    free replan is not straight-preserving (pa adopt->potential bowed into
+    its straight partner; et renew->curtail got an outward arc unlike the
+    hand-drawn corner-to-corner diagonal), so the export's free token maps
+    to "straight" here and the honest manual_fallback path still covers any
+    gate breach. A free edge WITH waypoints keeps the waypoint-path
+    semantics (the fold points carry the geometry), not this dict.
     """
     out = {}
     raw = manual.get("edges")
@@ -1136,6 +1144,8 @@ def _manual_edge_styles(manual, edges):
             raise ValueError(f"unrecognized line style for edge {a}->{b}: {st!r}")
         if st in ("straight", "arc"):
             out[(a, b)] = st
+        elif st == "free" and not (wps and (a, b) in wps):
+            out[(a, b)] = "straight"
     return out
 
 
@@ -3846,13 +3856,15 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
         from_meta["waypoint_edges"] = len(manual_wps)
     # v0.7.7 per-edge forced styles (demo-2d style cycle export): "straight"
     # = direct line between box-border anchors facing each other; "arc" =
-    # the deterministic forced-arc rule (_forced_arc_route). "free" is
-    # carried by waypoints above. These edges skip the candidate pool; the
+    # the deterministic forced-arc rule (_forced_arc_route). "free" without
+    # waypoints maps to "straight" (jacky ruling 2026-12-08, see
+    # _manual_edge_styles); "free" with waypoints is carried by the
+    # waypoint path above. These edges skip the candidate pool; the
     # geometry/certificate recheck scores them honestly (no leniency).
     manual_styles = {}
     arc_ctrls = {}
     if manual is not None:
-        manual_styles = _manual_edge_styles(manual, edges)
+        manual_styles = _manual_edge_styles(manual, edges, wps=manual_wps)
         arc_ctrls = _manual_arc_ctrls(manual, edges)
     _short_arc_downgrades = {}
     for i, (a, b) in enumerate(edges):
