@@ -1121,10 +1121,14 @@ def _manual_edge_styles(manual, edges, wps=None):
     its straight partner; et renew->curtail got an outward arc unlike the
     hand-drawn corner-to-corner diagonal), so the export's free token maps
     to "straight" here and the honest manual_fallback path still covers any
-    gate breach. A free edge WITH waypoints keeps the waypoint-path
-    semantics (the fold points carry the geometry), not this dict.
+    gate breach -- INCLUDING the crossing-free admission (a free-derived
+    straight that crosses any other delivered route falls back to the
+    router's own collision-free form; see _manual_gate_fallback).
+    Returns (styles, free_derived): the forced-style dict plus the set of
+    (a, b) keys whose straight came from a free token.
     """
     out = {}
+    free_derived = set()
     raw = manual.get("edges")
     if raw is None:
         return out
@@ -1146,7 +1150,8 @@ def _manual_edge_styles(manual, edges, wps=None):
             out[(a, b)] = st
         elif st == "free" and not (wps and (a, b) in wps):
             out[(a, b)] = "straight"
-    return out
+            free_derived.add((a, b))
+    return out, free_derived
 
 
 def _manual_arc_ctrls(manual, edges):
@@ -1591,7 +1596,8 @@ def _manual_arc_promotion(nodes_px, edges, routes, manual_styles,
                   "after": info}
     return out
 
-def _manual_gate_fallback(nodes_px, edges, routes, styled, clearance):
+def _manual_gate_fallback(nodes_px, edges, routes, styled, clearance,
+                          crossing_free=None):
     """Hard-gate evaluation of manual-injected user-styled routes.
 
     For every edge whose route was replaced by the manual injection (user
@@ -1602,13 +1608,18 @@ def _manual_gate_fallback(nodes_px, edges, routes, styled, clearance):
          endpoint are exempt -- the attachment zone, identical to check 2);
       2. edge-box clearance (foreign boxes, >= clearance px);
       3. mutual-pair separation (both directions user-styled and closer
-         than MANUAL_PAIR_SEP_MIN -> the pair reads as one merged line).
+         than MANUAL_PAIR_SEP_MIN -> the pair reads as one merged line);
+      4. crossing-free (edges in ``crossing_free`` -- free-derived
+         straights, jacky ruling 2026-12-08 -- must not cross ANY other
+         delivered route; a forced straight that crosses falls back to the
+         router's own form, which was collision-free by construction).
 
     Returns ``{edge_index: reason}`` for breaching edges (mutual-pair
     breaches are recorded on both directions).  Deterministic; pure
     (routes are only read).
     """
-    from .routing import PRESS_MARGIN, dist_point_rect, min_pair_dist, sample_polyline
+    from .routing import (PRESS_MARGIN, dist_point_rect, min_pair_dist,
+                          sample_polyline, seg_cross)
 
     breaches = {}
     dense = {}
@@ -1668,6 +1679,49 @@ def _manual_gate_fallback(nodes_px, edges, routes, styled, clearance):
                    if md is not None else "mutual-pair separation unknown")
             breaches.setdefault(i, why)
             breaches.setdefault(j, why)
+    # crossing-free admission (jacky ruling 2026-12-08): free-derived
+    # straights must not cross ANY other delivered route -- a forced
+    # straight that crosses falls back to the router's own form (which was
+    # collision-free by construction).  Strict seg_cross accounting, the
+    # same caliber as the visual-crossing gate.
+    if crossing_free:
+        alldense = {}
+        for j2, (a2, b2) in enumerate(edges):
+            alldense[j2] = sample_polyline(
+                [(float(p[0]), float(p[1])) for p in routes[j2]["points"]])
+        for i, (a, b) in enumerate(edges):
+            if i in breaches or (a, b) not in crossing_free:
+                continue
+            hit = None
+            for j2, (a2, b2) in enumerate(edges):
+                if j2 == i:
+                    continue
+                share = len({a, b} & {a2, b2})
+                p_i, p_j = dense[i], alldense[j2]
+                for s1 in range(len(p_i) - 1):
+                    for s2 in range(len(p_j) - 1):
+                        if seg_cross(p_i[s1], p_i[s1 + 1],
+                                     p_j[s2], p_j[s2 + 1]):
+                            # attachment-zone tolerance: intersections
+                            # within 9px of the SHARED node's anchor are
+                            # fan convergence, not a crossing
+                            ix = p_i[s1 + 1]
+                            near_shared = False
+                            if share:
+                                for ep in (p_i[0], p_i[-1], p_j[0], p_j[-1]):
+                                    if math.dist(ix, ep) <= 9.0:
+                                        near_shared = True
+                                        break
+                            if not near_shared:
+                                hit = (f"crossings (free straight crosses "
+                                       f"{a2}->{b2})")
+                            break
+                    if hit:
+                        break
+                if hit:
+                    break
+            if hit:
+                breaches[i] = hit
     return breaches
 
 
@@ -3863,8 +3917,10 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
     # geometry/certificate recheck scores them honestly (no leniency).
     manual_styles = {}
     arc_ctrls = {}
+    free_derived = set()
     if manual is not None:
-        manual_styles = _manual_edge_styles(manual, edges, wps=manual_wps)
+        manual_styles, free_derived = _manual_edge_styles(
+            manual, edges, wps=manual_wps)
         arc_ctrls = _manual_arc_ctrls(manual, edges)
     _short_arc_downgrades = {}
     for i, (a, b) in enumerate(edges):
@@ -4122,9 +4178,12 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
         _styled = {(a, b) for (a, b) in edges
                    if (manual_styles.get((a, b)) or manual_anchors.get((a, b)))
                    and not manual_wps.get((a, b))}
+        _crossing_free = {(a, b) for (a, b) in _styled
+                          if (a, b) in free_derived}
         if _styled:
             _fb = _manual_gate_fallback(nodes_px, edges, routes, _styled,
-                                        cfg.clearance)
+                                        cfg.clearance,
+                                        crossing_free=_crossing_free)
             if _fb:
                 _fb_edges = []
                 for i in sorted(_fb):

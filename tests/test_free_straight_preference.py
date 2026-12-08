@@ -27,36 +27,42 @@ EDGES = [("a", "b"), ("c", "d"), ("e", "f")]
 
 
 def styles(manual, wps=None):
-    return _manual_edge_styles(manual, EDGES, wps=wps)
+    out, free = _manual_edge_styles(manual, EDGES, wps=wps)
+    return out, free
 
 
 def test_free_without_waypoints_maps_to_straight():
     manual = {"edges": [{"a": "a", "b": "b", "style": "free"}]}
-    assert styles(manual) == {("a", "b"): "straight"}
+    out, free = styles(manual)
+    assert out == {("a", "b"): "straight"} and free == {("a", "b")}
 
 
 def test_free_with_waypoints_keeps_waypoint_semantics():
     manual = {"edges": [{"a": "a", "b": "b", "style": "free"}]}
     wps = {("a", "b"): [[300, 200], [300, 300]]}
-    assert styles(manual, wps=wps) == {}
+    out, free = styles(manual, wps=wps)
+    assert out == {} and free == set()
 
 
 def test_explicit_straight_and_arc_unchanged():
     manual = {"edges": [{"a": "a", "b": "b", "style": "straight"},
                         {"a": "c", "b": "d", "style": "arc"}]}
-    assert styles(manual) == {("a", "b"): "straight", ("c", "d"): "arc"}
+    out, free = styles(manual)
+    assert out == {("a", "b"): "straight", ("c", "d"): "arc"} and free == set()
 
 
 def test_auto_dropped():
     manual = {"edges": [{"a": "a", "b": "b", "style": "auto"}]}
-    assert styles(manual) == {}
+    out, free = styles(manual)
+    assert out == {} and free == set()
 
 
 def test_mixed_free_and_waypoint_siblings():
     manual = {"edges": [{"a": "a", "b": "b", "style": "free"},
                         {"a": "c", "b": "d", "style": "free"}]}
     wps = {("c", "d"): [[500, 100]]}
-    assert styles(manual, wps=wps) == {("a", "b"): "straight"}
+    out, free = styles(manual, wps=wps)
+    assert out == {("a", "b"): "straight"} and free == {("a", "b")}
 
 
 @pytest.mark.parametrize("bad", [
