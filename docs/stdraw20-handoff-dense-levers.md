@@ -1,4 +1,28 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-08 续 V，换图 #20 housing-market 闭环 —— ⭐ typical 域 12/12 收官）**
+> jacky 判读定稿：**hm v1 接受**（grade BEST · 门 9/9 · 直连交叉 0 · fan 0 · visual 0 ·
+> 直线 18 + 弧 2 · 互连线 开发商利润↔地价 双直线 9.0px · 净距 32.5 · CV 0.074 · 行对齐 0.923 ·
+> 7 环全闭合 · **0 引擎接管** 20/20 所见即所得）。语料进度 **20/30，余 10 全 sparse**。
+> **⭐ typical 域 12/12 收官**：credit / epi / hc / ug / edu / pa / pr / se / tid / et / fc / hm——
+> **BEST 10**（credit/epi/hc/ug/edu/pa/se/tid/et/hm）+ **certified_b 带内 2**
+> （pr 1 交叉不可免证实 · fc 2 交叉不可免证实）。
+> 棋盘 = `w0/dbg4/card-hm-solvegrid/jacky-export.json`，终版四件套 `w0/dbg4/card-hm-jacky-v1/`；
+> 判读页 v0–v1 在 `w0/decision-samples/`。
+> 轨迹：solve-grid 6x4 起步 certified_b（0 直连交叉 + 1 fan：预期→投机 × 调控→投机 入口相交
+> @ [495,425]）→ jacky 四笔外科手调：涨价预期 右移 153px 入第三行（fan 根源直解）+
+> 房价→预期 / 预期→投机 两条配弧绕 调控力度 成对展开 + 互连线 透镜改直 → v1 BEST
+>（fan 消 · CV 0.145→0.074 · 互连线 4.5px→9.0px 双直线）。
+> **判例：fan 对消法 = 入口交叉的两线之一换行/换列**（本轮：预期 右移后两线不再同走廊；
+> 配弧是位置变化的自然伴随，成对展开无碰撞）。历史渊源：本图 = 11-26 M2-A.2 签核卡
+> "1/23 几何漂移被 jacky 接受"的那张（expect→spec 弧形先例），本轮以全直线+双弧收官呼应。
+> typical 战绩：零输入直通 4/4（epi/hc/ug/edu）· 带内直通 1（pr）· 带内起步手调翻 BEST 4
+>（pa/se/et/hm）· 全域无 uncertified。
+> **待办/下一步**：换图 #21 继续交互（**sparse 域 10 张开跑**：antibiotic-resistance /
+> customer-service-erosion / forest-fire-suppression / microfinance / river-pollution-governance /
+> rural-migration / supply-disruption / tech-debt / tourism-overcrowding / workforce-dilution）；
+> 表判拍板 i1–i4 照旧挂起。
+> ---
+
 > **会话切换点（2026-12-08 续 IV，换图 #19 fisheries-coop 闭环 —— typical 密度之王带内收官 + 全图零弧交付）**
 > jacky 判读定稿：**fc v2 接受**（grade certified_b · 门 8/9 · 交叉 2 带内 · **直线 25 全图零弧** ·
 > 互连线三组全直：鱼类资源↔捕捞量 23.4px · 渔业共管↔渔民互信 21.2px · 鱼类资源↔资源再生 9.0px ·
