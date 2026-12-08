@@ -1,4 +1,29 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-08 续 IV，换图 #19 fisheries-coop 闭环 —— typical 密度之王带内收官 + 全图零弧交付）**
+> jacky 判读定稿：**fc v2 接受**（grade certified_b · 门 8/9 · 交叉 2 带内 · **直线 25 全图零弧** ·
+> 互连线三组全直：鱼类资源↔捕捞量 23.4px · 渔业共管↔渔民互信 21.2px · 鱼类资源↔资源再生 9.0px ·
+> 净距 35.3 · CV 0.162 · 行对齐 1.0 · 8 环全闭合 · **0 引擎接管** 25/25 所见即所得）。
+> 语料进度 **19/30，余 11**（**typical 11/12，仅余 housing-market**；sparse 余 10）。
+> 棋盘 = `w0/dbg4/card-fc-solvegrid/jacky-export.json`（v1 纯线型手调 + v2 regen→stock free→straight），
+> 终版四件套 `w0/dbg4/card-fc-jacky-v2/`；判读页 v0–v2 在 `w0/decision-samples/`。
+> 轨迹：solve-grid 6x4 起步 certified_b 带内（2 交叉 · 三组互连线透镜 6 弧 · 成本 62.3）→
+> jacky 纯线型手调（**0 卡移动**：三组透镜全改直 + coop→effort 设 free）→ v1（交叉 2 不变——
+> 引擎对 coop→effort free 重排同走廊，**位置不动消不掉实证**）→ v2 regen→stock free→straight（全图零弧）。
+> **对照 auto 基线**（uncertified · 10/12 · 3 交叉 · vg 3 + 折线 2 + wrap 1）：grade 高一级、
+> 交叉 2<3、vg/折线/wrap 全清。本图 typical 域密度最高（E/N=1.56 贴 dense 边界）。
+> typical 战绩：**11/12 闭环**（零输入直通 4：epi/hc/ug/edu · 带内直通 1：pr ·
+> 带内起步重排 BEST 3：pa/se/et · 带内定稿收尾 2：credit/fc——credit 为 BEST 0 交叉 v15），
+> 仅余 housing-market。
+> **fc v2 补充（同日，jacky 裁定"那个交叉不可避免"——三阶梯数据证实）**：
+> 两对交叉（捕捞量→鱼价 × 共管→努力、捕捞量→利润 × 共管→努力）——
+> 直连重锚阶梯两对全部 240×240 = 57,600 组合 0 clean + 弧候选三条边
+> （coop→effort / catch→profit / catch→price）各 6,656 全扫 0 clean
+> （其余边冻结、硬门全开，burnout/pr 三阶梯判例同款）。
+> **共管→捕捞努力 斜线与 捕捞量 双出线走廊的交叉为排布级不可免**，v2 即地板交付。
+> **待办/下一步**：换图 #20 继续交互（**typical 收官只差 housing-market 一张**；sparse 余 10）；
+> 表判拍板 i1–i4 照旧挂起。
+> ---
+
 > **会话切换点（2026-12-08 续 III，换图 #18 energy-transition 闭环 —— auto 反超轮重排翻盘 + free 态不保直再记档）**
 > jacky 判读定稿：**et v2 接受**（grade BEST · 门 9/9 · 交叉 0 · 直线 23 + 弧 1 ·
 > 净距 20.5 · CV 0.196 · 行对齐 0.941 · 8 环全闭合 · **0 引擎接管** 24/24 所见即所得）。
@@ -66,9 +91,11 @@
 > 同带同级但线型全直（四种线型退化清零）。
 > 工具口径小记：solve-grid 交付画布均匀重基（如 +48,+24）会使 arc_search 的 manual 坐标断言失败；
 > 解法 = 从 layout.json 生成 positions-delivered.json 喂扫描（样例留 card-pr-solvegrid/）。
-> **待办/下一步**：换图 #16 继续交互（typical 余 5：energy-transition / fisheries-coop /
-> housing-market / startup-engine / traffic-induced-demand；sparse 余 10）；表判 i1–i4 照旧挂起。
+> **待办/下一步**：换图 #16 继续交互（typical 余 4：energy-transition / fisheries-coop /
+> housing-market / startup-engine / traffic-induced-demand；sparse 余 10）；表判拍板 i1–i4 照旧挂起。
 > ---
+
+> **会话切换点（2026-12-08，换图 #15 project-rework 闭环 —— typical 零调整直通 + 不可免交叉证实；语料过半）**
 
 > **会话切换点（2026-12-07 续 II，换图 #14 product-adoption 闭环 —— 带内起步重排冲 BEST）**
 > jacky 判读定稿：**pa v2 接受**（grade BEST · 门 9/9 · 交叉 0 · 直线 17 + 弧 2 ·
