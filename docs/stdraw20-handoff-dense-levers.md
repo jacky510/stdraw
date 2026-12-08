@@ -1,4 +1,27 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-08 续，换图 #16 startup-engine 闭环 —— 三轮迭代全零弧收官 + 落位指令口径微记）**
+> jacky 判读定稿：**se v3 接受**（grade BEST · 门 9/9 · 交叉 0 · **直线 19 全零弧 · 斜线仅 5** ·
+> 净距 64.0 · CV 0.125 · 行对齐 1.0 · 6 环全闭合 · **0 引擎接管** 19/19 所见即所得）。
+> 语料进度 **16/30**（typical 余 5、sparse 余 10）。
+> 棋盘 = `w0/dbg4/card-se-solvegrid/jacky-export-v2.json`，终版四件套 `w0/dbg4/card-se-jacky-v3/`；
+> 判读页 v0–v3 + v1/v2 对比页在 `w0/decision-samples/`。
+> 轨迹：solve-grid 6x4 起步即 BEST（直线 19 · 斜 7 · 成本 16.0）→ jacky 三条落位指令
+> （融资第二行 / 产品第三行 / 画布扩大——**从下往上数**口径澄清）→ v1 融资↔资金跑道换位
+> + 烧钱上提（配套修 15.4° 锚角破门）→ v2 产品完善度落第三行-从下数（3 弧绕行）→
+> **v3 全重排一版到位**：R2 链拉平（收入→估值→融资→资金跑道 三连横读 + 用户流失→产品完善度→
+> 团队扩张 顶行横链 + 右缘竖读 + 烧钱沉底）——直线 19 全零弧 · 斜 5 · 净距 64，落位意图与
+> 减曲折同时兑现。
+> **判例/口径微记**：① "第 N 行" = **从下往上数**（本轮澄清，今后默认口径）；
+> ② manual JSON 纯 grid 形态被拒（nodes 必在场，grid 是增强）；nodes 从 grid×pitch
+> 重建（x=origin+col·px）可避开规整器半列漂移（v1 曾以自由坐标撞 runway↔hire 4px 卡距）；
+> ③ 交付画布均匀重基（+48,+24 类）使 arc_search 的 manual 坐标断言失败——解法 =
+> 从 layout.json 生成 positions-delivered.json（pr 轮样例同款）。
+> typical 战绩更新：零输入直通 4/4（epi/hc/ug/edu）+ 带内起步重排 BEST 2 例（pa/se）；
+> se v3 = 落位指令型重排的全零弧收官样例。
+> **待办/下一步**：换图 #17 继续交互（typical 余 4：energy-transition / fisheries-coop /
+> housing-market / traffic-induced-demand；sparse 余 10）；表判拍板 i1–i4 照旧挂起。
+> ---
+
 > **会话切换点（2026-12-08，换图 #15 project-rework 闭环 —— typical 零调整直通 + 不可免交叉证实；语料过半）**
 > jacky 判读定稿：**pr 起步图直接通过**（"完成度很高，唯一交叉不可避免"——数据证实）。
 > grade certified_b · 门 8/9 · 交叉 1 带内（疲劳→差错率 × 进度压力→新增人手 @ [392,320]）·
