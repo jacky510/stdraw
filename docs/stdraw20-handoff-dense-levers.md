@@ -65,9 +65,12 @@
 > jacky 判读定稿：**sd v1 接受**（grade BEST · 门 9/9 · 交叉 0 · **直线 23 全图零弧** ·
 > 互连线 积压↔加班 双直线 21.2px · 净距 17.1 · CV 0.206 · 行对齐 0.947 · 5 环全闭合 ·
 > **0 引擎接管** 23/23 所见即所得）。
-> **⭐⭐ 全语料 30/30 收官：dense 8/8 + typical 12/12 + sparse 10/10，无一张 uncertified。**
-> 总账：**BEST 23 · certified_b 7**（beer/ed/pe/wef/burnout/pr/fc——pr/fc/burnout 三例
-> "不可免交叉"均经三阶梯数据证实后明示接受）。
+> **⭐⭐ 全语料 30/30 收官：dense 8/8 + typical 12/12 + sparse 10/10。**
+> 总账（2026-12-09 勘定，以各 card-* 收官证书为准）：**BEST 23 · certified_b 6 ·
+> uncertified 1**——certified_b 6 = beer(1)/ed(1)/pe(1)/wef(0,fan 卡门)/pr(1)/fc(2)；
+> uncertified 1 = burnout(3，排布级地板经三阶梯证实 + jacky 明示接受的带外交付)。
+> ~~此前"certified_b 7 含 burnout、零 uncertified"为错账~~（burnout 收官证书实为
+> uncertified 3；wef 为 certified_b 0 交叉——8/9 卡的是 fan 非交叉）。
 > sd 棋盘 = `w0/dbg4/card-sd-solvegrid/jacky-export.json`，终版四件套 `w0/dbg4/card-sd-jacky-v1/`；
 > 判读页在 `w0/decision-samples/`。
 > sd 轨迹（语料最后一张，也是唯一起步低于 auto 的图）：solve-grid 6x4 起步 certified_b
