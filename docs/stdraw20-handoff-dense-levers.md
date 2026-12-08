@@ -1,4 +1,21 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-08，换图 #15 project-rework 闭环 —— typical 零调整直通 + 不可免交叉证实；语料过半）**
+> jacky 判读定稿：**pr 起步图直接通过**（"完成度很高，唯一交叉不可避免"——数据证实）。
+> grade certified_b · 门 8/9 · 交叉 1 带内（疲劳→差错率 × 进度压力→新增人手 @ [392,320]）·
+> **不可免三阶梯全 0 clean**：直连重锚 240×240 = 57,600 组合 + 弧候选双边各 6,656
+> （straight_reanchor_scan + arc_search，其余边冻结、硬门全开）· 14 检查 fail=0 ·
+> 净距 43.9 · CV 0.302 · 行对齐 1.0 · **直线 18 全零弧** · 6 环全闭合 · 0 引擎接管 · 成本 22.9。
+> 语料进度 **15/30 过半**（typical 余 5、sparse 余 10）。
+> 终版四件套 = `w0/dbg4/card-pr-solvegrid/`（起步即终版，无手调轮）；判读页 + 图在 `w0/decision-samples/`。
+> **判例：直通带内终态第二例（hc 直通判例 + beer/ed 带内接受判例合并适用）** —— 中轴长横 ×
+> 斜下行，全空间无单边重组解；对照 auto 基线（certified_b · 10/12 · 1 交叉 · 弧 4 + vg 1 + 折线 1）
+> 同带同级但线型全直（四种线型退化清零）。
+> 工具口径小记：solve-grid 交付画布均匀重基（如 +48,+24）会使 arc_search 的 manual 坐标断言失败；
+> 解法 = 从 layout.json 生成 positions-delivered.json 喂扫描（样例留 card-pr-solvegrid/）。
+> **待办/下一步**：换图 #16 继续交互（typical 余 5：energy-transition / fisheries-coop /
+> housing-market / startup-engine / traffic-induced-demand；sparse 余 10）；表判 i1–i4 照旧挂起。
+> ---
+
 > **会话切换点（2026-12-07 续 II，换图 #14 product-adoption 闭环 —— 带内起步重排冲 BEST）**
 > jacky 判读定稿：**pa v2 接受**（grade BEST · 门 9/9 · 交叉 0 · 直线 17 + 弧 2 ·
 > 互连线 采纳↔潜在 双直线 9.0px · 净距 16.2 · CV 0.53 · 行对齐 0.769 · 7 环全闭合 ·
