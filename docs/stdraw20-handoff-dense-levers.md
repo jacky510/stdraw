@@ -12,9 +12,18 @@
 > 测试复原：edgestyle 29 + veto 14 + free 8 全过。
 > **零交叉准入落地（800a27a，真修复）**：`_manual_gate_fallback` 增加 crossing_free 集——
 > free 派生强制直线**不得穿越任何其他交付路线**（严格 seg_cross、metrics 同口径），
-> 穿越即回退引擎自有形态。burnout 真几何验证：hours→backlog 正确回退（穿越其 rail
-> 伙伴）、morale→quit / headcount→backlog / corner→errors 无碰撞照常直连——
-> free 态不保直卡片至此完整（直线优先 + 零交叉准入 + 回退兜底）。
+> 穿越即回退引擎自有形态。burnout 真几何验证（单元级，`w0/tools/verify_crossing_free_fallback.py`）：
+> hours→backlog 正确回退（穿越其 rail 伙伴）、morale→quit / headcount→backlog / corner→errors
+> 无碰撞照常直连——free 态不保直卡片至此完整（直线优先 + 零交叉准入 + 回退兜底）。
+> **⏳ 排队：全语料 1.0.0 重交付验证**（一夜四杀，后台长任务无法完成——机器被
+> 多核长跑任务 saturate）。程序一行即跑（跑批器自带 checkpoint 断点续跑 +
+> 逐张验级 vs 收官记录，回归自动 FAIL）：
+> `python -I w0/tools/redeliver_corpus_100.py`（全 30 张；输出
+> `w0/dbg4/corpus-100/redelivery-results.json`）。
+> 已知实证：free-fix 在 burnout/pe 上的回归 = 强制直线新增交叉（crossing-free
+> 准入修的就是这个）——重交付预期：全 30 张恢复收官 grade/crossings（burnout
+> certified_b 1、pe BEST 0、ar metrics 零差异已验）。若仍有回归 = 新发现，
+> 逐张隔离。**30 张已定稿交付文件（各 card-* 目录）冻结无损，与重交付无关。**
 > **版本 1.0.0 独立化（58f9157 + 23c112e）**：init/pyproject/CHANGELOG/四徽章全更；
 > 独立编号不跟随上游（jacky 裁定）；1.0.0 = 30 图语料全交付（BEST 23 + certified_b 7，
 > 零 uncertified）；0.8.0 时代存档为独立纪元（证书带 0.8.0 者属旧纪元）。
