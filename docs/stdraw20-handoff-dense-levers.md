@@ -1,4 +1,24 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-08 终，换图 #30 supply-disruption 闭环 —— ⭐⭐ 全语料 30/30 收官）**
+> jacky 判读定稿：**sd v1 接受**（grade BEST · 门 9/9 · 交叉 0 · **直线 23 全图零弧** ·
+> 互连线 积压↔加班 双直线 21.2px · 净距 17.1 · CV 0.206 · 行对齐 0.947 · 5 环全闭合 ·
+> **0 引擎接管** 23/23 所见即所得）。
+> **⭐⭐ 全语料 30/30 收官：dense 8/8 + typical 12/12 + sparse 10/10，无一张 uncertified。**
+> 总账：**BEST 23 · certified_b 7**（beer/ed/pe/wef/burnout/pr/fc——pr/fc/burnout 三例
+> "不可免交叉"均经三阶梯数据证实后明示接受）。
+> sd 棋盘 = `w0/dbg4/card-sd-solvegrid/jacky-export.json`，终版四件套 `w0/dbg4/card-sd-jacky-v1/`；
+> 判读页在 `w0/decision-samples/`。
+> sd 轨迹（语料最后一张，也是唯一起步低于 auto 的图）：solve-grid 6x4 起步 certified_b
+>（1 交叉带内，auto 反超）→ jacky 全重排 19/19 卡移位（海运链上提 · 港口积压居中 · 牛鞭环
+> 底带横排直连）→ **v1 BEST 0 交叉全零弧翻盘**（0 交叉打平 auto + 全直线零弧反超其 3 弯）。
+> **本日收官冲刺（12-08 深夜段）**：#21 ar 直通（双 BEST 打平首例）→ **#22–#29 八张一次性
+> 批量出图**（三路并行 ~80 分钟：6 反超 · 2 打平 · 全 BEST 全零弧）→ #30 sd 重排翻盘收官。
+> sparse 域 10/10：**全部 BEST 全零弧**（起步 9 张 + sd 重排 1 张）。
+> 全程判例沉淀见本档各切换点（fan 对消法 / free 态不保直 ×2 / fan 从下数行口径 /
+> grid+nodes 并存 / positions-delivered 解法 / 双 BEST 打平 / 排布级不可免三阶梯 ×3
+> （burnout/pr/fc））。表判拍板 i1–i4 与引擎缺陷池（free 态不保直等）照旧挂起，由 jacky 定后续。
+> ---
+
 > **会话切换点（2026-12-08 续 VI，换图 #21 antibiotic-resistance 闭环 —— sparse 域开跑 + 双 BEST 打平首例）**
 > jacky 判读定稿：**ar 起步图直接通过**（grade BEST · 门 9/9 · 交叉 0 · 直线 15 全零弧 ·
 > 净距 43.9 · CV 0.148 · 行对齐 1.0 · 4 环全闭合 · 0 引擎接管 15/15 所见即所得 · 成本 5.6）。
@@ -50,9 +70,10 @@
 > 引擎对 coop→effort free 重排同走廊，**位置不动消不掉实证**）→ v2 regen→stock free→straight（全图零弧）。
 > **对照 auto 基线**（uncertified · 10/12 · 3 交叉 · vg 3 + 折线 2 + wrap 1）：grade 高一级、
 > 交叉 2<3、vg/折线/wrap 全清。本图 typical 域密度最高（E/N=1.56 贴 dense 边界）。
-> typical 战绩：**11/12 闭环**（零输入直通 4：epi/hc/ug/edu · 带内直通 1：pr ·
-> 带内起步重排 BEST 3：pa/se/et · 带内定稿收尾 2：credit/fc——credit 为 BEST 0 交叉 v15），
-> 仅余 housing-market。
+> typical 战绩：**11/12 闭环**（gw/epi/hc/ug 零输入直通 · edu BEST 起步+口味轮 · pa/pr 带内
+> （pr 后证不可免）· se/tid/et 详见各节 · fc 带内收尾），仅余 housing-market。
+> （tier 归属勘定：credit = dense E/N=1.67 非典型域；gw = typical E/N=1.38——本节此前
+> 将 credit 误计 typical、漏计 gw，特此勘正。）
 > **fc v2 补充（同日，jacky 裁定"那个交叉不可避免"——三阶梯数据证实）**：
 > 两对交叉（捕捞量→鱼价 × 共管→努力、捕捞量→利润 × 共管→努力）——
 > 直连重锚阶梯两对全部 240×240 = 57,600 组合 0 clean + 弧候选三条边
