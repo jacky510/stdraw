@@ -18,7 +18,10 @@ from typing import Iterable, Mapping, Sequence
 
 # ── constants (table §P1/§P3; every number has a measured basis) ────────────
 RAIL_SEP_MIN = 6.0            # axis mutual pair: two parallel lines, centre gap
-MIN_REL_SAG = 0.10            # any voluntary arc must bow >= 10% of its chord
+MIN_REL_SAG = 0.06            # §3.3 (revised jacky 2026-12-08): voluntary arcs
+                              # bow >= 6% of their chord -- the 10% floor
+                              # predated the delivered corpus, whose voluntary
+                              # arcs bow 6.8-8.7% (4 rows, conformance-final)
 MAX_REL_SAG = 0.60            # above this an arc reads as a circle -> polyline
 MIN_ABS_SAG = 6.0             # ... and it must clear 6px in absolute terms
 LEN_BUDGET_VOLUNTARY = 2.0    # arc length / chord, voluntary arc
@@ -134,22 +137,24 @@ def decide(facts: EdgeFacts) -> Decision:
             return Decision(facts.user_style, note="user")
         return Decision(_fallback(facts), [Y_FALLBACK], note="user-style-infeasible")
 
-    # §1.1 mutual pair off the axis -> lens while a DELIVERABLE arc reaches
-    # the readable floor (arc_ok must be measured with the delivery's own
-    # instruments, never with the ideal candidate ladder).  When no readable
-    # lens is deliverable the parallel straight pair (lens-offset-pair) is a
-    # QUALIFIED form (owner ruling 2026-12-02), not a degradation: rail, no
-    # Y8.  This is a fallback only -- when the lens is feasible it is still
-    # judged lens.  Do NOT "simplify" this into defaulting mutual pairs to
-    # straight lines; the conformance caliper classifies delivered arcs by
-    # the same MIN_ABS_SAG threshold so the two sides cannot drift apart.
+    # §1.1 (revised jacky 2026-12-08, owner taste rulings beer/fc/hm: the
+    # straight parallel pair is legal and preferred) mutual pair off the
+    # axis -> RAIL first while the rail separates (rail_ok, >= RAIL_SEP_MIN).
+    # The lens remains the off-axis mutual form only when the rail cannot
+    # separate and a DELIVERABLE arc reaches the readable floor (arc_ok
+    # measured with the delivery's own instruments, never with the ideal
+    # candidate ladder).  Corpus basis: conformance-final-2026-12-08 --
+    # 34 delivered rails against a lens table (the single largest
+    # divergence class; every one rail-feasible).  Do NOT "simplify" this
+    # into defaulting mutual pairs to straight lines when neither rail nor
+    # lens is feasible; the forced-bend ladder still applies.
     if facts.mutual and not facts.axis:
-        if facts.arc_ok:
-            return Decision(LENS, note="mutual-pair lens")
         if facts.rail_ok:
-            return Decision(RAIL, [LENS_OFFSET_PAIR],
-                            note="mutual rail (no deliverable readable lens)")
-        # no lens, no rail: fall through to the forced-bend ladder below
+            return Decision(RAIL,
+                            note="mutual rail (owner ruling 2026-12-08: straight parallel preferred)")
+        if facts.arc_ok:
+            return Decision(LENS, note="mutual-pair lens (rail infeasible)")
+        # no rail, no lens: fall through to the forced-bend ladder below
 
     # §1.2 axis mutual pair -> rail; never an arc on the axis
     if facts.mutual and facts.axis:

@@ -4,42 +4,26 @@ Notable user-visible changes to **stdraw**. Entries before 0.8.0 are not
 reproduced here; the engineering version history lives in
 [AGENTS.md](AGENTS.md) ("Version" section) — pointer, not a copy.
 
-## Unreleased
+## 1.0.0 — 2026-12-09
 
-Manual-mode interaction pipeline + 30-graph corpus campaign (2026-11-25 →
-2026-12-08). Release/version numbering intentionally not bumped yet — a
-`__version__` change flows into every `certificate.json` and breaks the
-corpus byte anchors; the bump ships together with the next re-blessing.
+**First independent major version** (jacky ruling: this fork does not
+follow upstream stdraw's numbering).  1.0.0 = the 30-graph reference
+corpus fully delivered through the manual interaction protocol —
+**BEST 23 + certified_b 7, zero uncertified** (dense 8/8 · typical
+12/12 · sparse 10/10) — with the graded ladder, manual pipeline and
+release surfaces all current.  Historical 0.8.0-era archives remain a
+separate era; certificates produced before this bump carry 0.8.0.
 
-### Added
+### Added / Changed
 
-- **Manual interaction pipeline** (`--from-layout`): per-edge forced
-  styles (`straight`/`arc` + exported arc ctrl), user waypoints
-  (bend-handle export, T2 standard-anchor endpoints), user anchors
-  (T1 slots, full-slot export = WYSIWYG replay), grid-form manual JSON
-  (`{grid: {id: [col, row]}, pitch?}`), `--solve-grid CxR` seeded
-  annealing placement, `--anchor-language auto|on|off` (T1 anchor
-  derivation: H/V face midpoints, corner-to-corner, gold-point gate
-  fallback), `--legend auto|tl|tr|bl|br` native polarity legend.
-- **free-style straight preference**: an export edge styled `free`
-  without waypoints now delivers as a forced straight (the router's free
-  replan was not straight-preserving); free edges with waypoints keep
-  the waypoint-path semantics.
-- **Manual canvas balancing** for free-form deliveries.
-- **Arrow midpoint caliber**: every arrowhead sits at the route's arc
-  length midpoint with segment direction (render / viewer / routing
-  share one implementation).
-- **30-graph reference corpus** fully delivered through the manual
-  protocol (dense 8 / typical 12 / sparse 10): BEST 23 +
-  certified_b 7, zero uncertified; three in-band crossings verified
-  placement-unavoidable (re-anchor ladder + arc-candidate ladders).
-
-### Changed
-
-- **Docs unfrozen to the grading contract**: README / README_zh-CN /
-  AGENTS / SKILL now state the real auto-v2 tokens
-  (`best` / `certified_b` / `uncertified`, caliber
-  `v2-jladder+graded`) per docs/grading-contract.md.
+- everything listed under **Unreleased** above (manual interaction
+  pipeline, free-straight preference, docs unfrozen), now released.
+- table §1.1 revised (owner taste rulings beer/fc/hm): off-axis mutual
+  pairs deliver as straight parallel rails first; the lens remains only
+  when the rail cannot separate.  §3.3 voluntary-arc floor revised
+  10% → 6% (the delivered corpus bows 6.8–8.7%).  Conformance of the
+  final 30 deliveries: **match 577 → 612 / 624 (98.1%)**, all 12
+  remaining divergences disclosed hand-taste or router-decided forms.
 
 ## 0.8.0 — 2026-11-11
 

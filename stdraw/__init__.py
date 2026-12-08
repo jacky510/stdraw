@@ -9,7 +9,13 @@ Three-layer architecture:
 Honest tiering promise: if a certificate cannot be obtained we say so; we never claim 0 crossings for arbitrary graphs.
 """
 
-__version__ = "0.8.0"
+# Independent version line (jacky ruling 2026-12-09: this fork does NOT
+# follow upstream stdraw's numbering).  1.0.0 = the 30-graph reference
+# corpus fully delivered through the manual interaction protocol
+# (BEST 23 + certified_b 7, zero uncertified) with the grading contract,
+# manual pipeline and docs unfrozen.  Historical 0.8.0-era archives are
+# a separate era: certificates produced before this bump carry 0.8.0.
+__version__ = "1.0.0"
 
 from .model import Graph, Node, Edge, Loop, Group
 from .dsl import parse, dumps
