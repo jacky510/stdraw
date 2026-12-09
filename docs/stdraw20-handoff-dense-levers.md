@@ -36,6 +36,19 @@
 >    edges 的裸节点手工输入"解析路径回归（全量 layout 回放正常：corpus 重交付 30/30
 >    过；solve-grid 时代的 manual-grid.json 同样被拒）。修复卡 = 同一张 manual 回放
 >    回归卡的同一根因簇。
+> 6. **R1a 修复落地（fcf7714，一行根因）**：`_manual_edge_styles` 的 free-derived
+>    二元组返回拆分（70cb78d）漏改了 `edges is None` 提前返回路径——裸节点输入在调用方
+>    解包崩溃（"expected 2, got 0"）。**这就是上述 11 失败里 9 个 + 阶段 F 的共同根因**：
+>    修复后 manual 回放簇全绿（anchor_language×3 / anchor_snap×3 / gridsolve /
+>    manual_layout / mode_decision_trace）+ ci_checks **"All CI checks passed"**（含
+>    阶段 F）+ 新单元回归测试钉住（bare-nodes manual 交付、无 style 携带）。
+>    **验收：全语料重交付 210/210 逐字节恒等**（对 pre-P1 与 P1 两个存档双向比对——
+>    修复路径不被带 edges 输入触及，字节面零影响）。
+>    **余 2 失败为独立缺陷**：① v077 arc_rule_deterministic——manual 回放 viewBox
+>    [6,12] 偏移 vs auto [0,0]（viewBox 计算分叉考古；涉及交付字节冻结面，谨慎单卡）；
+>    ② test_scalability——n20 auto-v2 墙钟 **614.7s > 300s 预算**（历史安静基线
+>    122.5s，5× 分支性能回归；正是 Card B P2 EvalCache 的对症病例类——956→122.5 先例
+>    同属精确等价加速族）。
 > 5. **小修批**：sweep_tiers tier-A 内容哈希去重（example 两茎与 corpus classic 逐字节
 >    相同，61→60 实测；A=60/full=65 帐面修正，索引 key 本就 family-qualified = 零行为
 >    变化）；WARN 盲点本仓已修（P1-3c fallback 在树，盘点项销）。golden 指纹门评估
