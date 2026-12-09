@@ -1,4 +1,28 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-09 晨，复验收官段 —— 全语料 1.0.0 重交付复验 30/30 零回归 + 复验工具链修复）**
+> （接续 702884c；jacky 晨间授权"按你推荐做"清三项遗留）
+> 1. **复验收官**：昨晚 01:05 最终段已把 30 张跑完（checkpoint 断点续跑扛过一夜四杀；
+>    交接文档"排队中"系写于跑完前 1 分钟，滞后于事实）。晨间安静窗口以修复后跑批器
+>    重放复核：**30/30 全 ok、零真实回归**——总账 BEST 23 + certified_b 6
+>    （beer 1 / ed 1 / pe 1 / wef 0-crossing fan 门 / pr 1 / fc 2）+ uncertified 1
+>    （burnout 3，排布级地板带外交付已接受），逐张与收官真相表零错配。
+>    干净存档 `w0/dbg4/corpus-100/redelivery-results.json`（30 条零重复零 FAIL，
+>    want 字段全部对齐真相表；旧文件留档 redelivery-results.prev-2026-12-09.json）。
+> 2. **假警报勘误**：昨夜跑批的两条「REGRESSION」（burnout / pe）= 手写期望表错账——
+>    冻结收官证书本就是 burnout uncertified 3（card-burnout-jacky-v1）、
+>    pe certified_b 1（card-pe-jacky-v1–v4），复验输出与之逐字一致。真相表改为
+>    `w0/dbg4/closure-truth-2026-12-09.json`（从 30 张收官卡证书生成；本晨把键名
+>    规范化为 real-* 全名，grade/crossings/gates 值断言逐项未动）。
+> 3. **工具修复（workspace 侧 w0/tools，不入库）**：跑批器 `redeliver_corpus_100.py`
+>    去掉「缺输入默认回退 burnout export」死代码（改为 positions 兜底）+ 30 张完整性
+>    断言；包装循环 `rebuild_and_redeliver_loop.py` 过时手写期望表改为共享真相表
+>    （旧表会把 pe/burnout 正确交付反复擦除重跑）+ 完成判据改去重非 FAIL 图数。
+>    冒烟 `--only real-credit-cycle` 通过后全量一次过（exit 0）。
+> **待办/下一步**：① 全语料 1.0.0 重交付复验 ✅ 收官——至此 1.0.0 交付面无挂起工程卡
+> ② 表判 i1–i4 勘误后基座上的重新裁定（挂 jacky；全部维持登记现状 = 零风险默认）
+> ③ 后续战役方向（缺省无）。下段接续从这里开始。
+> ---
+
 > **会话切换点（2026-12-09 凌晨，夜间工程第二段 —— 表判修订实测回归 + 双回滚 + 零交叉准入落地 + 版本 1.0.0 独立化）**
 > （接续 209c994；jacky 睡前授权"按建议打包"表判 i1–i4 + 版本独立制定）
 > **表判修订实测回归与双回滚（本轮最重要的教训）**：按打包建议落地 §1.1 rail-first（互惠对
@@ -15,7 +39,7 @@
 > 穿越即回退引擎自有形态。burnout 真几何验证（单元级，`w0/tools/verify_crossing_free_fallback.py`）：
 > hours→backlog 正确回退（穿越其 rail 伙伴）、morale→quit / headcount→backlog / corner→errors
 > 无碰撞照常直连——free 态不保直卡片至此完整（直线优先 + 零交叉准入 + 回退兜底）。
-> **⏳ 排队：全语料 1.0.0 重交付验证**（一夜四杀，后台长任务无法完成——机器被
+> **⏳→✅ 全语料 1.0.0 重交付验证（01:05 已跑完，晨间复核收官——见顶部切换点）**（一夜四杀，后台长任务无法完成——机器被
 > 多核长跑任务 saturate）。程序一行即跑（跑批器自带 checkpoint 断点续跑 +
 > 逐张验级 vs 收官记录，回归自动 FAIL）：
 > `python -I w0/tools/redeliver_corpus_100.py`（全 30 张；输出
@@ -25,16 +49,17 @@
 > certified_b 1、pe BEST 0、ar metrics 零差异已验）。若仍有回归 = 新发现，
 > 逐张隔离。**30 张已定稿交付文件（各 card-* 目录）冻结无损，与重交付无关。**
 > **版本 1.0.0 独立化（58f9157 + 23c112e）**：init/pyproject/CHANGELOG/四徽章全更；
-> 独立编号不跟随上游（jacky 裁定）；1.0.0 = 30 图语料全交付（BEST 23 + certified_b 7，
-> 零 uncertified）；0.8.0 时代存档为独立纪元（证书带 0.8.0 者属旧纪元）。
+> 独立编号不跟随上游（jacky 裁定）；1.0.0 = 30 图语料全交付（BEST 23 + certified_b 6 +
+> uncertified 1——burnout 3 排布级地板带外交付、jacky 已接受；~~certified_b 7 零
+> uncertified~~ 系错账已勘）；0.8.0 时代存档为独立纪元（证书带 0.8.0 者属旧纪元）。
 > 已知行为变化（披露）：veto 采纳新裁定后，未来重放可能重服务更优锚位路线
-> （ar 实测：净距 43.9 → 47.7，grade 不变 BEST）；**全语料 1.0.0 重交付待跑**——
+> （ar 实测：净距 43.9 → 47.7，grade 不变 BEST）；**全语料 1.0.0 重交付已收官**（01:05 + 晨间复核，见顶部切换点）——
 > 跑批器 `w0/tools/redeliver_corpus_100.py`（断点续跑 checkpoint 化）+ 包装循环
 > `rebuild_and_redeliver_loop.py` 已就位，环境杀进程频繁（一夜三杀），建议低负载时段跑；
 > conformance 收官基线 = `w0/dbg4/conformance-final-2026-12-09-revised.json`
 > （match 612/624 = 98.1%，分歧 12 全披露）——注：该基线含表判修订态的测量，
 > 回滚后重跑预期回到 ~577 + 少量，属预期（测量器纯读不动交付）。
-> **待办/下一步**：① 低负载时段跑全语料 1.0.0 重交付 + 逐张验级（跑批器就位）
+> **待办/下一步**：① ✅ 全语料 1.0.0 重交付复验收官（见顶部切换点）
 > ② 表判 i1–i4 勘误后基座上的重新裁定（全部维持登记现状 = 零风险默认）
 > ③ 版本 1.0.0 已落地无需再议 ④ 表判 i1–i4 页已带实测勘误块。
 > ---
