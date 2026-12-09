@@ -1,4 +1,43 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-09 深夜，Card B P1 落地 + 复验诚实性勘误 —— 剪枝字节恒等验收过）**
+> （接续 da151d6；jacky 授权按推荐执行 Card B + 小修批）
+> 1. **本晨"30/30 干净复验"勘误（跑批器诚实性缺陷）**：certificate mtime 分布揭示本晨
+>    后台跑实际只有 17 张真重交付，**12 张证书仍是昨夜 00:12-00:28 的旧文件**（ar/纯
+>    solvegrid 收官组）——旧跑批器不查子进程 rc，旧证书在位即打 [ok]。根因：12 张的
+>    输入 manual-grid.json（solve-grid 批量产物）已被现引擎拒绝（`manual layout
+>    unusable`，ValueError→rc=2），子进程没产出新证书。**数值结论不变**（30/30 vs
+>    真相表零错配——12 张的夜版数值恰与收官一致），但"回滚后引擎全量重放"当时不成立，
+>    本段已用双跑补齐（见下）。混态存档 `w0/dbg4/corpus-100-mixed-2026-12-09/`。
+> 2. **跑批器加固（workspace 侧 w0/tools/redeliver_corpus_100.py）**：①诚实门槛——
+>    重交付前擦除旧产物，FAIL=无新证书；②引擎退出码语义入档——rc=1 = 延迟失败退出
+>    （交付已产出、几何检查有失败项，uncertified 图必然如此，__main__ 296-301），rc
+>    记录为信息字段非致命；③输入按 picked.json 收官类型分流——solvegrid 收官 12 张
+>    用收官 layout.json（其 manual-grid.json 引擎拒绝），jacky-v 收官用原 replay 输入
+>    （其收官 layout 不被 --from-layout 接受：burnout/ed/et 实测）+ 重试前同态擦除。
+> 3. **Card B P1 落地（精确下界候选剪枝，上游 a0e2b55 语义移植）**：`_cand_lb`
+>    （kind_pref+rule_pen+0.01×length 三确定项下界）挂 route_all 主循环 +
+>    _reroute_pair_band.pick。**本仓分叉适配**：arc_pref 罚项是评测后按类统一追加
+>    （jacky 11-21 外向弧裁定），照抄上游会破坏 _has_out_arc 全局判定——前置几何
+>    pre-pass 先定全部候选外向标志，罚项随之固定后剪枝界（lb+adj）才成立。
+>    lens_joint_reassign 的 bbox 预检**未移植**（本仓该函数结构与上游完全不同，
+>    defer P1c）；EvalCache memo 归 P2。
+>    **验收（双跑字节比对）**：pre-P1 vs P1 全语料重交付各一遍（诚实跑批器，30/30
+>    全 ok）——**210/210 文件 ALL BYTES IDENTICAL**；真相表核验 30/30 零错配；
+>    墙钟 **3m28.7s → 3m09.8s（-9.1%）**（手工回放语料路由占比小；上游 auto 金集
+>    -39% 为参照）。基线存档 corpus-100-pre-p1 / corpus-100（P1 正本）。
+> 4. **全量 pytest 归因（分支遗留）**：363 用例 **11 failed / 362 passed**——干净树
+>    （stash 后）重跑同 11 个**完全相同失败** = table-veto 分支遗留，与 P1 无嫌。
+>    失败簇：anchor_language Integration×3 / anchor_snap 低密度回退×3 / gridsolve
+>    manual 契约 / manual_layout（FileNotFoundError）/ mode_decision_trace /
+>    test_scalability（n20）/ v077 arc_rule_deterministic。**挂卡待 jacky 裁定**
+>    （修复 = 一张独立卡；交接文档此前只跑过子集，全量套件久未跑）。
+> 5. **小修批**：sweep_tiers tier-A 内容哈希去重（example 两茎与 corpus classic 逐字节
+>    相同，61→60 实测；A=60/full=65 帐面修正，索引 key 本就 family-qualified = 零行为
+>    变化）；WARN 盲点本仓已修（P1-3c fallback 在树，盘点项销）。golden 指纹门评估
+>    留 roadmap v4。
+> **待办**：① ci_checks 过后提交 P1 + sweep（两笔）② Card B P2 最小 EvalCache
+> （length/pairsep memo）③ 分支 11 失败修复卡 ④ roadmap v4 草案。
+> ---
 > **会话切换点（2026-12-09 晚，i1–i4 裁定收口 —— 全部维持登记现状 + 品味原则入库）**
 > （接续 1c19ed6；jacky 看图裁定，看图页 `w0/decision-samples/table-verdict-i1-i4-v3-visual.html`
 > （verdict-crop-* 特写 + build_verdict_visuals.py 留档，data-edge DOM 定位裁切可复用））
