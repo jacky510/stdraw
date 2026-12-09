@@ -1,13 +1,14 @@
 # Tiered byte-gate sweep tool (docs/validation-tiers.md, rulings D0/D1/D4).
 #
 # Tiers:
-#   A    full byte-gate leg, 61 graphs: classic 21 (corpus/classic 19 + the
-#        2 example rendering entries examples/limits-to-growth.cld +
-#        examples/classic-cld-growth-and-burden.cld — the docs quickstart
-#        commands; hdd-supply-chain.cld is not a rendering entry) +
+#   A    full byte-gate leg, 60 graphs: classic 20 (corpus/classic — the
+#        2 docs-quickstart example entries examples/limits-to-growth.cld +
+#        examples/classic-cld-growth-and-burden.cld are byte-identical
+#        copies of corpus classic files, deduped by content hash;
+#        hdd-supply-chain.cld is not a rendering entry) +
 #        random n10 x20 + random n20 x20
 #   B    tier-B sample leg, 5 graphs: random n30 i00/i04/i09/i14/i19
-#   full the card-closure gate (ruling D4) = A + B, 66 graphs; run once per
+#   full the card-closure gate (ruling D4) = A + B, 65 graphs; run once per
 #        card at closure, never on CI
 #   C    retired (random n50) — refused by design, never swept; the corpus
 #        stays in place with "tier": "retired" metadata in manifest.json
@@ -46,13 +47,18 @@ def sha256_file(path):
 
 
 def graph_list(tier):
-    graphs = []  # (label, cld_path)
+    graphs = []  # (label, cld_path), deduped by content hash
+    seen = set()
     if tier in ("A", "full"):
         classic = sorted(glob.glob(os.path.join(REPO, "benchmarks", "corpus", "classic", "*.cld")))
         # the 2 example rendering entries (docs quickstart commands) — see header note
         for name in ("limits-to-growth.cld", "classic-cld-growth-and-burden.cld"):
             classic.append(os.path.join(REPO, "examples", name))
         for p in classic:
+            key = sha256_file(p)
+            if key in seen:
+                continue  # example stems also live in corpus/classic (byte-identical copies)
+            seen.add(key)
             graphs.append(("classic", p))
     random_dir = os.path.join(REPO, "benchmarks", "corpus", "random")
     for p in sorted(glob.glob(os.path.join(random_dir, "*.cld"))):
@@ -218,7 +224,7 @@ def compare(index_path_a, index_path_b):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="tiered byte-gate sweep (A/B/full; C retired)")
     ap.add_argument("--tier", required=True, choices=["A", "B", "full", "C"],
-                    help="A=61 graphs, B=n30 sample 5, full=A+B closure gate (D4), "
+                    help="A=60 graphs, B=n30 sample 5, full=A+B closure gate (D4), "
                          "C=retired, refused")
     ap.add_argument("--outdir", required=True, help="leg output dir (holds sweep_index.json)")
     ap.add_argument("--budget", type=int, default=900,
