@@ -53,8 +53,8 @@
 >    相同，61→60 实测；A=60/full=65 帐面修正，索引 key 本就 family-qualified = 零行为
 >    变化）；WARN 盲点本仓已修（P1-3c fallback 在树，盘点项销）。golden 指纹门评估
 >    留 roadmap v4。
-> **待办**：① ci_checks 过后提交 P1 + sweep（两笔）② Card B P2 最小 EvalCache
-> （length/pairsep memo）③ 分支 11 失败修复卡 ④ roadmap v4 草案。
+> **待办**：① Card B P2 最小 EvalCache（length/pairsep memo；兼治 n20 墙钟回归的对症类）
+> ② arc_rule viewBox 考古小卡 ③ roadmap v4 定稿（草案已交 jacky）。
 > ---
 > **会话切换点（2026-12-09 晚，i1–i4 裁定收口 —— 全部维持登记现状 + 品味原则入库）**
 > （接续 1c19ed6；jacky 看图裁定，看图页 `w0/decision-samples/table-verdict-i1-i4-v3-visual.html`
