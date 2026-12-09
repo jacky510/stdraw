@@ -1131,7 +1131,7 @@ def _manual_edge_styles(manual, edges, wps=None):
     free_derived = set()
     raw = manual.get("edges")
     if raw is None:
-        return out
+        return out, free_derived
     if not isinstance(raw, list):
         raise ValueError("manual layout edges must be a [{a,b,style}] list")
     eset = set(edges)

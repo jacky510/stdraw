@@ -149,6 +149,20 @@ class TestManualEdgeStyles(unittest.TestCase):
                 "viewBox": v4_auto["viewBox"],
                 "edges": edges}
 
+    def test_bare_nodes_manual_no_edges_key(self):
+        # regression (2026-12-09): a manual layout WITHOUT an "edges" key
+        # (demo Export subset / bare-nodes ident replay) crashed the 2-tuple
+        # unpack of _manual_edge_styles ("expected 2, got 0") after the
+        # free-derived return split (jacky ruling 2026-12-08) missed the
+        # early-return path.  The engine's own auto output minus edges is
+        # exactly the ci_checks phase-F ident shape.
+        g = load_example("hdd-supply-chain")
+        manual = self._manual(g, [{"a": "cloud", "b": "stx", "style": "arc"}])
+        del manual["edges"]
+        v4 = layout(g, manual=manual)
+        kinds = {(e["a"], e["b"]): e["route"]["kind"] for e in v4["edges"]}
+        self.assertEqual(kinds[("cloud", "stx")], "line")  # no style carried
+
     def test_straight_and_arc_replay(self):
         g = load_example("hdd-supply-chain")
         manual = self._manual(g, [
