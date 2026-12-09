@@ -31,6 +31,11 @@
 >    manual 契约 / manual_layout（FileNotFoundError）/ mode_decision_trace /
 >    test_scalability（n20）/ v077 arc_rule_deterministic。**挂卡待 jacky 裁定**
 >    （修复 = 一张独立卡；交接文档此前只跑过子集，全量套件久未跑）。
+>    **ci_checks 同病确认（STDRAW_CI_PHASES=F 单阶段归因）**：阶段 F（裸节点 ident
+>    JSON 的 manual 往返）在干净树上**同样 FileNotFoundError**——疑似分支上"无
+>    edges 的裸节点手工输入"解析路径回归（全量 layout 回放正常：corpus 重交付 30/30
+>    过；solve-grid 时代的 manual-grid.json 同样被拒）。修复卡 = 同一张 manual 回放
+>    回归卡的同一根因簇。
 > 5. **小修批**：sweep_tiers tier-A 内容哈希去重（example 两茎与 corpus classic 逐字节
 >    相同，61→60 实测；A=60/full=65 帐面修正，索引 key 本就 family-qualified = 零行为
 >    变化）；WARN 盲点本仓已修（P1-3c fallback 在树，盘点项销）。golden 指纹门评估
