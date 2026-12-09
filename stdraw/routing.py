@@ -711,6 +711,38 @@ class Router:
         return cands
 
     # -- candidate evaluation --
+    def _cand_lb(self, cand, a, b):
+        """Exact lower bound on a candidate's _evaluate score (Card B P1,
+        upstream ref a0e2b55).
+
+        score = 4000*press + 40*cross + 30*clr_def + 0.01*length +
+                PAIR_SEP_W*sep_def + kind_pref + rule_pen + 2*ang_def
+                (+1500 soft rejection); every term except kind_pref /
+                rule_pen is non-negative, and kind_pref is -2.0 only for a
+                mutual-pair arc.  The bound keeps exactly those three
+                terms, so a candidate whose bound already loses to the
+                incumbent can be skipped without evaluation -- the winner
+                is the first candidate attaining the minimum under strict
+                improvement (sc < best - EPS), and a skipped candidate can
+                never attain a score below the incumbent at its own
+                evaluation time, so the delivered choice is unchanged.
+        """
+        kind, pts = cand[0], cand[1]
+        length = sum(math.dist(pts[i], pts[i + 1])
+                     for i in range(len(pts) - 1))
+        if kind == "arc":
+            kp = -2.0 if (min(a, b), max(a, b)) in self.mutual else 0.0
+        elif kind == "vg":
+            kp = 120.0
+        elif kind == "poly":
+            kp = 40.0
+        elif kind == "wrap":
+            kp = 200.0
+        else:
+            kp = 0.0
+        rp = cand[5] if len(cand) > 5 else 0.0
+        return kp + rp + 0.01 * length
+
     def _evaluate(self, cand, a, b, routed_segs, sib_samples=None, honest=False):
         """Return (score, info); info carries press/clearance/crossing/anchor-angle/mutual-separation details.
 
@@ -1655,6 +1687,16 @@ class Router:
             sib = sample_polyline(routes[other]["points"], step=12)
             best = None
             for cand in cands:
+                # Card B P1: exact lower-bound prune (see _cand_lb) -- a
+                # candidate whose bound already loses to the incumbent
+                # cannot pass the strict-improvement test below, so
+                # skipping it changes no outcome (the incumbent here only
+                # holds gate-passing candidates; a skipped candidate that
+                # would have passed gates still cannot beat it).
+                if best is not None:
+                    lb = self._cand_lb(cand, aa, bb)
+                    if lb >= best[0] - EPS + 1e-6:
+                        continue
                 sc, info = self._evaluate(cand, aa, bb, ctx, sib)
                 if info is None:
                     continue
@@ -3899,21 +3941,23 @@ class Router:
                         sib = sample_polyline(rpts, step=12)
                 best = None
                 _pside = self.arc_pref.get(i) if self.arc_pref else None
-                _evald = []
+                cands = self._candidates(a, b, i)
+                # Card B P1 pre-pass: settle the outward-arc flags BEFORE any
+                # evaluation (jacky 2026-11-21 ruling arms the line-style
+                # penalty only when a feasible OUTWARD arc exists -- the
+                # adjustment is a per-kind-class constant once that global
+                # is fixed, so the prune bound below composes with it).
+                # NOTE: a/b here are node-ID strings; chord geometry comes
+                # from the candidate's own pa/pb anchors (cand[2]/cand[3])
+                # and ctrl (cand[4]).
+                _outs = []
                 _has_out_arc = False
-                for cand in self._candidates(a, b, i):
-                    sc, info = self._evaluate(cand, a, b, routed_segs, sib,
-                                              honest=self.presets is not None)
-                    if info is None:
-                        continue
+                for cand in cands:
                     _out = False
                     if _pside is not None and cand[0] == "arc" and \
                             len(cand) >= 5 and \
                             isinstance(cand[4], (list, tuple)) and \
                             len(cand[4]) == 2:
-                        # NOTE: a/b here are node-ID strings; chord
-                        # geometry comes from the candidate's own
-                        # pa/pb anchors (cand[2]/cand[3]) and ctrl (cand[4])
                         pa_c, pb_c, ctrl = cand[2], cand[3], cand[4]
                         cr = (pb_c[0] - pa_c[0]) * \
                              (ctrl[1] - (pa_c[1] + pb_c[1]) / 2.0) - \
@@ -3924,22 +3968,38 @@ class Router:
                                            pb_c[1] - pa_c[1])
                         _out = _out and _d_ch >= ARC_PREF_MIN_CHORD
                         _has_out_arc = _has_out_arc or _out
-                    _evald.append((sc, cand, info, _out))
-                if _pside is not None and _has_out_arc:
-                    # loop-edge line-style ruling (jacky 2026-11-21): the
-                    # penalty arms ONLY when a feasible OUTWARD arc exists
-                    # -- else the edge routes exactly as before (straight
-                    # preferred over vg/poly detours; arming the penalty
-                    # unconditionally let detours displace straight lines
-                    # and broke regularity gates on best-grade graphs,
-                    # measured groundwater/workforce).  Order: outward arc
-                    # > inward arc > everything else.
-                    _evald = [(sc + (0 if _o else
-                                     (ARC_PREF_PENALTY / 2.0
-                                      if c[0] == "arc" else
-                                      ARC_PREF_PENALTY)),
-                               c, info, _o)
-                              for sc, c, info, _o in _evald]
+                    _outs.append(_out)
+                _evald = []
+                for cand, _out in zip(cands, _outs):
+                    # Card B P1 exact branch-and-bound: every non-negative
+                    # score term (press / crossings / clearance / pair
+                    # separation / anchor angle) is dropped and only the
+                    # three exactly-known terms (line-kind preference, rule
+                    # penalty, 0.01 x polyline length) form a LOWER bound on
+                    # the candidate's score; the arc_pref adjustment (a
+                    # constant per kind class, fixed by the pre-pass) is
+                    # added on both sides, so a skipped candidate can never
+                    # attain an adjusted score below the incumbent at its
+                    # own evaluation time and the delivered choice is
+                    # bitwise unchanged (the 1e-6 absolute margin absorbs
+                    # the association-order rounding of the bound).
+                    _adj = 0.0
+                    if _pside is not None and _has_out_arc:
+                        _adj = (0 if _out else
+                                (ARC_PREF_PENALTY / 2.0
+                                 if cand[0] == "arc" else
+                                 ARC_PREF_PENALTY))
+                    if best is not None:
+                        lb = self._cand_lb(cand, a, b)
+                        if lb + _adj >= best[0] - EPS + 1e-6:
+                            continue
+                    sc, info = self._evaluate(cand, a, b, routed_segs, sib,
+                                              honest=self.presets is not None)
+                    if info is None:
+                        continue
+                    _evald.append((sc + _adj, cand, info, _out))
+                    if best is None or sc + _adj < best[0] - EPS:
+                        best = (sc + _adj, cand, info)
                 for sc, cand, info, _o in _evald:
                     if best is None or sc < best[0] - EPS:
                         best = (sc, cand, info)
