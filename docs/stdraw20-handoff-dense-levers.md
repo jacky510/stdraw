@@ -55,6 +55,8 @@
 >    留 roadmap v4。
 > **待办**：① Card B P2 最小 EvalCache（length/pairsep memo；兼治 n20 墙钟回归的对症类）
 > ② arc_rule viewBox 考古小卡 ③ roadmap v4 定稿（草案已交 jacky）。
+>    全量套件终态确认（R1a 后）：**2 failed / 372 passed**——恰好只剩上述两个已知
+>    独立缺陷，其余 372 全绿（修复前 362）。
 > ---
 > **会话切换点（2026-12-09 晚，i1–i4 裁定收口 —— 全部维持登记现状 + 品味原则入库）**
 > （接续 1c19ed6；jacky 看图裁定，看图页 `w0/decision-samples/table-verdict-i1-i4-v3-visual.html`
