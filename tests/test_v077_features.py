@@ -211,7 +211,18 @@ class TestManualEdgeStyles(unittest.TestCase):
         a = layout(g, manual=json.loads(json.dumps(manual)))
         b = layout(g, manual=json.loads(json.dumps(manual)))
         self.assertEqual(json.dumps(a["edges"]), json.dumps(b["edges"]))
-        self.assertEqual(a["viewBox"], v4_auto["viewBox"])  # nodes unchanged
+        # intent of this assertion: the manual style replay must not move
+        # the board.  Full viewBox equality vs auto no longer holds BY
+        # DESIGN since 3b24c57 (jacky 2026-12-05: manual deliveries get a
+        # balanced viewBox window -- geometry stays put, the origin is
+        # re-windowed to split the leftover air on both axes; auto boards
+        # keep [0, 0]).  The forced arc's conservative ctrl-point bounds
+        # (F3 rework) shift the air split, hence [6.0, 12.0] vs [0, 0]:
+        # registered feature behavior, not a regression (card archaeology
+        # 2026-12-10; true-curve-extent bounds remain a pending engine
+        # card on the byte-frozen surface, docs handoff section 13 note).
+        self.assertEqual(a["nodes"], v4_auto["nodes"])
+        self.assertEqual(a["viewBox"][2:], v4_auto["viewBox"][2:])
 
 
 class TestValuePad(unittest.TestCase):
