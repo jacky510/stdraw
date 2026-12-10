@@ -1,4 +1,30 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-10 晚，W1 Slice 1 落地 —— 交付侧内容键 memo 三刀；n20 -58.4%，全量套件项目首次全绿）**
+> （接续 e1a0ca4；jacky 授权按推荐执行 = v4 定稿 + W1 开工）
+> 1. **roadmap v4 定稿**（e1a0ca4）：R1 已关（R1a + arc_rule）、R2 已关（wash 不落地）、
+>    W1 立项、真曲线外沿界降级「机制风险」（ctrl 计界膨胀 0/30 全查）、R3–R5 触发门控；
+>    v3 全文存档于 docs/stdraw20-roadmap.md 下半部。
+> 2. **W1 Slice 1 落地（纯加速零行为变化）**：沿用 `_edge_world` 内容键户型
+>    （WS5-Q 先例：exact point tuples、变异自然 miss、有界清空保内存平），三刀——
+>    ① `_poly_cross` 结果 memo（对称规范化 key，2048 上限；单点改动覆盖
+>    joint_reroute / visual_crossing_pairs / coincide_reroute 四个热扫掠调用点）；
+>    ② `_pair_coincide_span` 结果 memo（对称 key；_route_coincide_pairs 全对扫描受益）；
+>    ③ `_edge_stats` press/min_clr 扫描按 (i, 内容) memo + msep 按双方内容 memo
+>    （3.5 万次门读数重复塌缩；cross 计数维持 `_poly_cross_world` seg grid 不动）。
+> 3. **验收（三道门全过）**：
+>    - 字节恒等：全语料重交付 30/30 ok、**210/210 双向 ALL BYTES IDENTICAL**
+>      （对 corpus-100-p2-ref；pre-w1 冗余副本验证后删除，存档族字节全同）；
+>    - **n20 同窗回背：512.9s → 213.2s（-58.4%）**；语料全程晨 400s → 晚 170s
+>      （跨窗不可比，仅作参考；今日窗口整体比 12-09 慢 ~2×，结论以回背为准）；
+>    - **全量 pytest：374 passed / 0 failed / 1 skipped（26m47s）——项目首次全绿**；
+>      test_scalability 翻绿（213.2s < 300s 预算），套件总时长 46m10s → 26m47s
+>      （交付密集测试集体受益）。
+> 4. Slice 2 备用片（coincide_reroute 的 span_vs_routes 采样世界、joint_reroute
+>    组合评估内容键）按本段实测**暂无必要**——预算门已过、余量 1.4×，留给未来
+>    真需要时再立项。
+> **待办**：① R4 月度节奏 ② R3/R5 触发门控挂 jacky 意图 ③ 下次全语料战役
+> 直接受益于本段提速（复验成本约减半）。
+> ---
 > **会话切换点（2026-12-10 午后，arc_rule viewBox 卡结案 —— 非缺陷，测试契约对齐 3b24c57 居中特性）**
 > （接续 de2a11e；待办②）
 > 1. **考古结论**：`test_arc_rule_deterministic` 实际红于 12-05 21:03（3b24c57
