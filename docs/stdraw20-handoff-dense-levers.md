@@ -1,4 +1,42 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-10 午前，Card B P2 实测判决：最小 EvalCache 本仓 wash 不落地 —— n20 墙钟真凶画像改判交付侧）**
+> （接续 e6a31d2；jacky 授权"按你推荐做"，原待办① = Card B P2）
+> 1. **P2 全量实现 + 验收协议走完（代码随后回滚，diff 存档）**：EvalCache 骨架最小
+>    移植（ck_id/length/pairsep/samples12/sib_key，内容键纯函数 memo；5 个 pass 宿主
+>    route_all / joint_reroute / coincide_reroute / _reroute_pair_band /
+>    mutual_straight_reroute 入口装填、出口清理；PAIR_SEP_MIN=10 本仓语义未动）。
+>    字节验收：全语料重交付 30/30 全 ok，**210/210 文件双向逐字节恒等**（对
+>    corpus-100-p2-ref = 昨日 P1 正本）；真相表 grade 零错配（BEST 23 +
+>    certified_b 6 + uncertified 1 burnout）。
+> 2. **墙钟 A/B（同窗回背各一遍）判 wash→轻微负：不落地，代码回滚**（Rank-1
+>    加宽 polish 帽先例）。语料 378s(P2) vs 400s(pre-P2) = -5.5%（噪声带；手工
+>    回放语料路由占比小，与 P1 段注记一致）；**n20 467.0s(P2) vs 438.1s(pre-P2)
+>    = +6.6% 倒退**（机制：_cand_lb 对 2-4 点短候选做 tuple 构造+dict 往返贵过
+>    一次 math.dist 直算；n20 随机图几乎无 mutual pair，pairsep/samples12 memo
+>    无收益面）。diff 存档 `w0/tmp_cardB_p2_attempt.diff`（226 行）；语料存档
+>    corpus-100-p2-attempt / corpus-100-p2-ref / corpus-100，与 pre-p1、
+>    p1-archive **五者两两 210/210 全同** = 交付面自 P1 落地零漂移。
+> 3. **诚实性勘误（R1a 待办①的立项推断被证伪）**：「P2 兼治 n20 墙钟回归的对症
+>    病例类」系自上游 956→122.5 先例的推断，非实测——本次 A/B 证伪。干净树
+>    n20 cProfile（总量 1450s 系 cProfile 放大读数，3.74e9 次函数调用；看排名
+>    不看绝对值）：**route_all cum 仅 172s（12%）/_evaluate 210s（14.5%）——
+>    候选评分不是墙**。真凶 = 交付侧 dense 机制：_delivered_defects 778s /
+>    _repair_chain 694s / coincide_reroute 493s / span_one_way_segs 409s /
+>    _plan_routes 406s / anchor_snap 388s / _quick_score 353s / _snap_joint_detour
+>    312s / _edge_stats 266s（3.5 万次调用）/ _visual_hotspot_reroute 245s；
+>    底层几何核 orient ×5.6e8 / _pt_seg_dist ×2.7e8 / seg_cross ×1.4e8 /
+>    dist_point_rect ×1.3e8。**n20 墙钟新卡立项（交付侧精确等价 memo）**：
+>    coincide-span 世界（span_one_way_segs / _pair_coincide_span 按路由对内容键）、
+>    _edge_stats 按路由内容 memo、visual_crossing_pairs 增量化——上游「seg-grid
+>    coincide/crossing worlds」的本仓对应物；候选评分 memo 一族以本次实测关闭。
+> 4. **窗口负载注记**：今日绝对墙钟 ≈ 昨晚窗口 2×（语料 378-400 vs 189.8；n20
+>    438 vs 122.5 历史安静基线）——结论只取同窗回背 A/B 对，跨时段数字不可比
+>    （§13 教训再次兑现）。干净树全量套件复核：**2 failed / 372 passed /
+>    1 skipped**（46m10s；两个失败 = n20 墙钟超预算现场读数 + v077
+>    arc_rule viewBox，已知终态原样复现，回滚零副作用）。
+> **待办**：① n20 墙钟新卡（交付侧 coincide/crossing world memo，本段画像立项）
+> ② arc_rule viewBox 考古小卡 ③ roadmap v4 定稿（草案已交 jacky）。
+> ---
 > **会话切换点（2026-12-09 深夜，Card B P1 落地 + 复验诚实性勘误 —— 剪枝字节恒等验收过）**
 > （接续 da151d6；jacky 授权按推荐执行 Card B + 小修批）
 > 1. **本晨"30/30 干净复验"勘误（跑批器诚实性缺陷）**：certificate mtime 分布揭示本晨
