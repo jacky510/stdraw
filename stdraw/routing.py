@@ -947,12 +947,39 @@ class Router:
 
     # -- WS3-Q routing-quality rework: joint re-routing of crossing pairs --
     def _poly_cross(self, pa, pb):
-        """Whether two polylines strictly intersect (the shared-endpoint exemption is handled by the caller)."""
+        """Whether two polylines strictly intersect (the shared-endpoint exemption is handled by the caller).
+
+            W1 (2026-12-10): content-keyed result memo -- the delivery
+            repair sweeps (visual_crossing_pairs / joint_reroute /
+            coincide_reroute) re-interrogate the SAME pair contents across
+            sweeps while at most 1-2 routes changed between them, so the
+            memo collapses the repeats.  Pure acceleration: the verdict is
+            a pure function of the two exact point sequences (symmetric,
+            so the key is order-canonicalized for a higher hit rate); any
+            route mutation misses naturally; bounded clear keeps memory
+            flat (same caliber as _edge_world).
+        """
+        ka = tuple(map(tuple, pa))
+        kb = tuple(map(tuple, pb))
+        key = (ka, kb) if ka <= kb else (kb, ka)
+        cache = getattr(self, "_xpair_cache", None)
+        if cache is None:
+            cache = self._xpair_cache = {}
+        ent = cache.get(key)
+        if ent is not None:
+            return ent
+        hit = False
         for s1 in zip(pa[:-1], pa[1:]):
             for s2 in zip(pb[:-1], pb[1:]):
                 if seg_cross(s1[0], s1[1], s2[0], s2[1]):
-                    return True
-        return False
+                    hit = True
+                    break
+            if hit:
+                break
+        if len(cache) >= 2048:
+            cache.clear()
+        cache[key] = hit
+        return hit
 
     def _edge_world(self, j, pts):
         """Cached crossing-query world of edge j's polyline: (segs, grid, bbox).
@@ -1143,11 +1170,33 @@ class Router:
 
     # -- Line-line visual-coincidence targeted re-routing (ref-scrubbed) --
     def _pair_coincide_span(self, pts_a, pts_b):
-        """Adherence span (px) between two polylines, max over both directions -- same source as the certificate's _coincidence_span."""
+        """Adherence span (px) between two polylines, max over both directions -- same source as the certificate's _coincidence_span.
+
+            W1 (2026-12-10): content-keyed memo -- _route_coincide_pairs
+            full-pair scans run per coincide_reroute sweep over routes that
+            are mostly unchanged, so the per-pair span repeats.  Pure
+            function of the two exact point sequences, symmetric value
+            (max over both directions) -> order-canonicalized key; any
+            route mutation misses naturally; bounded clear keeps memory
+            flat (same caliber as _edge_world).
+        """
+        ka = tuple(map(tuple, pts_a))
+        kb = tuple(map(tuple, pts_b))
+        key = (ka, kb) if ka <= kb else (kb, ka)
+        cache = getattr(self, "_span_cache", None)
+        if cache is None:
+            cache = self._span_cache = {}
+        ent = cache.get(key)
+        if ent is not None:
+            return ent
         sa = sample_polyline(pts_a)
         sb = sample_polyline(pts_b)
-        return max(span_one_way_segs(sa, list(zip(sb[:-1], sb[1:]))),
+        span = max(span_one_way_segs(sa, list(zip(sb[:-1], sb[1:]))),
                    span_one_way_segs(sb, list(zip(sa[:-1], sa[1:]))))
+        if len(cache) >= 2048:
+            cache.clear()
+        cache[key] = span
+        return span
 
     def _route_coincide_pairs(self, routes):
         """Edge pairs among the final routes whose adherence span exceeds COINCIDE_SPAN (deterministic ascending order)."""
@@ -1302,21 +1351,43 @@ class Router:
         return "b" if p[1] > cy else "t"
 
     def _edge_stats(self, i, routes):
-        """Hard-gate summary of edge i's current route: (press, min_clear, ang_min, cross, mutual_sep)."""
+        """Hard-gate summary of edge i's current route: (press, min_clear, ang_min, cross, mutual_sep).
+
+            W1 (2026-12-10): the press/clearance scan and the mutual-pair
+            separation are memoized per exact route content (the gate
+            ladder re-reads the same edge state many times per repair
+            attempt; self.N / self.edges are fixed per router, so the
+            scan is a pure function of edge i's own polyline, and msep
+            of the two mutual polylines).  Content-keyed, any mutation
+            misses naturally, bounded clear keeps memory flat (same
+            caliber as _edge_world).  The crossing count stays on the
+            _poly_cross_world seg grid.
+        """
         a, b = self.edges[i]
         pts = routes[i]["points"]
-        samples = sample_polyline(pts)
-        press, min_clr = 0, None
-        for v, (cx, cy, hw, hh) in self.N.items():
-            if v in (a, b):
-                continue
-            for (px, py) in samples:
-                d = dist_point_rect(px, py, cx, cy, hw + PRESS_MARGIN,
-                                    hh + PRESS_MARGIN)
-                if d <= ROUND_GUARD:
-                    press += 1
-                    break
-                min_clr = d if min_clr is None else min(min_clr, d)
+        ck = tuple(map(tuple, pts))
+        pcache = getattr(self, "_press_cache", None)
+        if pcache is None:
+            pcache = self._press_cache = {}
+        pent = pcache.get((i, ck))
+        if pent is not None:
+            press, min_clr = pent
+        else:
+            samples = sample_polyline(pts)
+            press, min_clr = 0, None
+            for v, (cx, cy, hw, hh) in self.N.items():
+                if v in (a, b):
+                    continue
+                for (px, py) in samples:
+                    d = dist_point_rect(px, py, cx, cy, hw + PRESS_MARGIN,
+                                        hh + PRESS_MARGIN)
+                    if d <= ROUND_GUARD:
+                        press += 1
+                        break
+                    min_clr = d if min_clr is None else min(min_clr, d)
+            if len(pcache) >= 4096:
+                pcache.clear()
+            pcache[(i, ck)] = (press, min_clr)
         ang_min = min(self._anchor_angle(a, pts[0], pts[0], pts[1]),
                       self._anchor_angle(b, pts[-1], pts[-1], pts[-2]))
         cross = 0
@@ -1329,8 +1400,20 @@ class Router:
         msep = None
         j = self.eidx.get((b, a))
         if j is not None and j in routes and j != i:
-            msep = min_pair_dist(sample_polyline(pts, step=4),
-                                 sample_polyline(routes[j]["points"], step=4))
+            pts_j = routes[j]["points"]
+            ckj = tuple(map(tuple, pts_j))
+            mcache = getattr(self, "_msep_cache", None)
+            if mcache is None:
+                mcache = self._msep_cache = {}
+            ment = mcache.get((i, ck, ckj))
+            if ment is not None:
+                msep = ment
+            else:
+                msep = min_pair_dist(sample_polyline(pts, step=4),
+                                     sample_polyline(pts_j, step=4))
+                if len(mcache) >= 2048:
+                    mcache.clear()
+                mcache[(i, ck, ckj)] = msep
         return (press, min_clr, ang_min, cross, msep)
 
     def fan_spread(self, routes, frozen=()):
