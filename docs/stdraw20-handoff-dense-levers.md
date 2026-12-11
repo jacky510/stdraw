@@ -1,4 +1,12 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **裁决（2026-12-11，jacky）：stdraw20 是独立于上游老项目的新项目**
+> 「不要管上游」——不追踪、不同步、不做吸收候选、不反向投递。当天早些时候
+> 按旧框架做的 R4 盘点（75a13a6，`docs/stdraw20-sync-1211-inventory.md`）随即
+> 撤销；roadmap v4 的 R4 行移除（e1a0ca4 版本），golden 指纹门脱离"随同步
+> 引入"前提、改挂"下次引擎行为变更卡开工前评估"。历史盘点文档
+> （stdraw20-sync-0102-inventory.md、stdraw20-upstream-sync-081.md）作为存档
+> 保留不动；origin remote 保留（历史引用用），但同步实践终止。
+> ---
 > **会话切换点（2026-12-10 晚，W1 Slice 1 落地 —— 交付侧内容键 memo 三刀；n20 -58.4%，全量套件项目首次全绿）**
 > （接续 e1a0ca4；jacky 授权按推荐执行 = v4 定稿 + W1 开工）
 > 1. **roadmap v4 定稿**（e1a0ca4）：R1 已关（R1a + arc_rule）、R2 已关（wash 不落地）、
