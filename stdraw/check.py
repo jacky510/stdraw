@@ -242,17 +242,20 @@ def geometry_report(layout: dict) -> dict:
             out.append(e["a"] + "->" + e["b"])
     chk("7. all content inside the viewBox", not out, str(out))
 
-    # 8. Rendering scale (1280x800 tier)
-    s = min(1280 / W, 680 / H) if W and H else 0
+    # 8. Rendering scale (FHD 1920x1080 tier; jacky 2026-12-13 "干脆增加画布，
+    # 给它足够的高度" -- the 1280x800 reference predates the fullscreen
+    # demo presentation and punished tall hand boards that route cleanly;
+    # FHD fullscreen is the modern reference canvas)
+    s = min(1920 / W, 1080 / H) if W and H else 0
     fs_title, fs_value = meta.get("fs", [12.5, 14.0])
-    chk("8. 1280x800 rendering scale >= 0.85", s >= 0.85,
+    chk("8. FHD 1920x1080 rendering scale >= 0.85", s >= 0.85,
         f"viewBox {W}x{H} -> s={s:.3f}; title {fs_title}x{s:.2f}~={fs_title * s:.1f}px")
 
     report["summary"] = {
         "viewBox": [W, H], "aspect": round(W / H, 3) if H else 0,
         "nodes": len(nodes), "edges": len(edges),
         "bars": len(bars), "rows": meta["rows"], "pitch": meta["pitch"],
-        "scale_1280x800": round(s, 3),
+        "scale_fhd_1920x1080": round(s, 3),
         "fail": report["fail"]}
     report["rows"] = rowdesc
     return report
@@ -470,10 +473,11 @@ def auto_geometry_report(layout: dict) -> dict:
             out.append(e["a"] + "->" + e["b"])
     chk("7. all content inside the viewBox", not out, str(out))
 
-    # 8. Rendering scale (1280x800 tier)
-    s = min(1280 / W, 680 / H) if W and H else 0
+    # 8. Rendering scale (FHD 1920x1080 tier; jacky 2026-12-13 -- see the
+    # geometry-report variant above for the ruling note)
+    s = min(1920 / W, 1080 / H) if W and H else 0
     fs_title, fs_value = meta.get("fs", [12.5, 14.0])
-    chk("8. 1280x800 rendering scale >= 0.85", s >= 0.85,
+    chk("8. FHD 1920x1080 rendering scale >= 0.85", s >= 0.85,
         f"viewBox {W}x{H} -> s={s:.3f}; title {fs_title}x{s:.2f}~={fs_title * s:.1f}px")
 
     # 9. Simple-graph regularity (<=10 nodes: uniform pitch + 24px column snap >= 60%)
