@@ -1,4 +1,41 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-13，手工回放日：自由拖拽崩溃修复 + 三张挑战基线 + R3 规则候选挖掘）**
+> （接续 3a43a7b；jacky 三张手工导出回放验证 → 挑战基线立项 → 按推荐执行）
+> 1. **自由拖拽崩溃修复（真 bug，manual 回放日当场暴露）**：`_candidates` 走廊通道
+>    `for xs in side_opts` 缩进在 `for off` 阶梯之外 —— 三个 off 全 continue 时
+>    side_opts 未绑定 → UnboundLocalError。触发几何 = 两相连节点高度差 ≤3.5px +
+>    对侧边界锚 + 更低邻居（自由拖拽坐标不齐格；30 图语料永不触发 → 374 全绿
+>    套件盲区）。**修复 = 预绑定 side_opts**（历史路径逐字节不变：分层赋值覆盖
+>    绑定；全死层贡献零候选 = 各层 continue 本意）。回归测试用真实触发导出做
+>    fixture（`tests/data/credit-cycle-freedrag-manual.json` + credit 手工
+>    排布 15 节点 25 边）。验收：回放出证书（certified_b/0）+ 语料 210/210
+>    双向恒等 + 374 项全绿（不含新测试）。
+> 2. **三张手工挑战基线（Challenge 层，dense 三重奏）**：climate-policy v3 /
+>    credit-cycle / water-energy-food —— jacky 拖拽导出，全部 **certified_b、
+>    理论交叉 0**（纯 auto = 3/2/9）。共同唯一剩余卡点 = **1280×800 渲染缩放
+>    门**（画布高 1096/1096/1240 vs 需 ≤~941）。归档
+>    `w0/dbg4/challenge-baselines-1211/`（exports + baselines.json + 
+>    edge-diff-report.md）；量尺 `w0/tools/challenge_baseline.py`（fresh auto
+>    重测 vs 钉住值 vs 人类解，回归报 REGRESSION）；逐边挖掘
+>    `w0/tools/challenge_edge_diff.py`。random-n20 按 jacky 裁定退出手工收场
+>    战役（保留 benchmarks 基准用途）。
+> 3. **R3 规则候选（edge-diff 挖掘产出，挂 jacky 勾选）**：
+>    ① **arc → line ×25 + vg/poly → line ×13**：人类把 auto 的非绕行弧系统性
+>    换直线 —— 「弧的价值=绕行」的数据化兑现，候选 = 非 mutual/loop 边的弧
+>    进入门槛大幅提高；
+>    ② **t/b 锚 → r/l 锚 ×25+**：人类布局是水平骨架（宽幅网格 + 左右进出），
+>    auto 默认竖直锚 —— 候选 = 宽幅画布时水平锚优先或 placement 列优先语义；
+>    ③ **长度换整洁**：人类接受 39 条边 >15% 绕长换零交叉 —— 候选 = 
+>    length 权重相对交叉/贴线罚项下调（需测量校准）。
+> 4. **机器状态观察（门 flap 归因）**：今日全机 ~1.8× 慢态（套件 44m53s vs
+>    26m47s、n20 独立 370.9s vs 213.2s、语料 ~5min vs 2m50s，三负载一致膨胀，
+>    字节输出全部恒等）→ **test_scalability 300s 预算门在慢态拍红（397s），
+>    非代码回归**。慢态未消退前该门不可用；是否按当前机器状态重钉预算/加
+>    负载感知跳过，挂 jacky。**当前套件真值 = 374 passed + test_scalability
+>    窗口敏感**；新回归测试在树（375 项）。
+> **待办**：① 三张挑战图压高度 ≤940 + fan X 微调 → 冲 best（jacky 拖拽）
+> ② R3 三候选勾选后立卡 ③ golden 指纹门仍挂下次引擎行为变更前。
+> ---
 > **裁决（2026-12-11，jacky）：stdraw20 是独立于上游老项目的新项目**
 > 「不要管上游」——不追踪、不同步、不做吸收候选、不反向投递。当天早些时候
 > 按旧框架做的 R4 盘点（75a13a6，`docs/stdraw20-sync-1211-inventory.md`）随即

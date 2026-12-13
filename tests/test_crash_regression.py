@@ -106,3 +106,37 @@ if __name__ == "__main__":
     test_bowtie_topology_plus_isolated_no_keyerror()
     test_bowtie_detector_reports_reason_not_crash()
     print("OK test_crash_regression: isolated-node probes never KeyError")
+
+
+# -- W1-followup (2026-12-13): free-drag manual replay crashed the out-of-row
+# detour corridor in Router._candidates (`for xs in side_opts` sat OUTSIDE the
+# `for off` ladder, so three dead tiers left side_opts unbound ->
+# UnboundLocalError).  Trigger geometry: two connected nodes within ~3.5px of
+# equal height + opposite-border base anchors + a lower neighbor (free-drag
+# coordinates are not row-snapped, so the engine must tolerate it).
+# Fix: pre-bind side_opts -- byte-identical on every path that previously
+# assigned it (the per-tier assignment overwrites the binding), and the
+# all-dead case now contributes no corridor candidate, which is what each
+# tier's `continue` expresses.  Fixture = the real exported layout that
+# crashed the engine (credit-cycle, 15 nodes / 25 edges).
+def test_freedrag_manual_out_of_row_corridor_no_unbound():
+    import json
+    from stdraw.layout_auto import layout
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    cld = os.path.join(root, "benchmarks", "corpus", "real",
+                       "real-credit-cycle.cld")
+    fixture = os.path.join(root, "tests", "data",
+                           "credit-cycle-freedrag-manual.json")
+    g = parse(open(cld, encoding="utf-8").read())
+    manual = json.load(open(fixture, encoding="utf-8"))
+    v4 = layout(g, manual=manual)
+    assert v4.get("edges"), "manual replay must deliver edges (no crash)"
+
+
+if __name__ == "__main__":
+    test_ring6_plus_isolated_no_keyerror()
+    test_bowtie_topology_plus_isolated_no_keyerror()
+    test_bowtie_detector_reports_reason_not_crash()
+    test_freedrag_manual_out_of_row_corridor_no_unbound()
+    print("OK test_crash_regression: isolated-node probes never KeyError")

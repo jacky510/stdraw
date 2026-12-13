@@ -546,6 +546,16 @@ class Router:
             all_bottom = max(n[1] + n[3] for n in self.N.values()) + SIDE_MARGIN
             all_top = min(n[1] - n[3] for n in self.N.values()) - SIDE_MARGIN
             others = [n for v, n in self.N.items() if v not in (a, b)]
+            # W1-followup (2026-12-13, manual-replay crash card): pre-bind
+            # side_opts so the `for xs in side_opts` consumer below cannot
+            # raise UnboundLocalError when every `off` tier hits its
+            # corridor `continue` (free-drag manual layouts reach this;
+            # the 30-graph corpus never did -- every delivered graph had at
+            # least one live tier, so behavior on them is byte-identical
+            # by construction: the assignment overwrites this binding).
+            # All tiers dead -> the corridor channel contributes no
+            # candidate, which is what each tier's `continue` expresses.
+            side_opts = []
             for off in (0, -24, 24):
                 if a_below := (acy > bcy):
                     ex = acx + max(-(ahw2 - 6), min(ahw2 - 6, off))

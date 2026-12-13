@@ -1,0 +1,312 @@
+{
+ "tool": "stdraw",
+ "kind": "manual-layout",
+ "graph": "信贷周期",
+ "viewBox": [
+  0,
+  0,
+  1080,
+  1104
+ ],
+ "nodes": {
+  "credit": {
+   "x": 189,
+   "y": 1021
+  },
+  "asset": {
+   "x": 403,
+   "y": 676
+  },
+  "collat": {
+   "x": 598,
+   "y": 676
+  },
+  "invest": {
+   "x": 197,
+   "y": 343
+  },
+  "gdp": {
+   "x": 195,
+   "y": 522
+  },
+  "profit": {
+   "x": 410,
+   "y": 343
+  },
+  "default": {
+   "x": 891,
+   "y": 347
+  },
+  "npl": {
+   "x": 1030,
+   "y": 194
+  },
+  "capital": {
+   "x": 206,
+   "y": 190
+  },
+  "lever": {
+   "x": 886,
+   "y": 908
+  },
+  "conf": {
+   "x": 734,
+   "y": 521
+  },
+  "risk": {
+   "x": 728,
+   "y": 800
+  },
+  "saving": {
+   "x": 410,
+   "y": 521
+  },
+  "rate": {
+   "x": 192,
+   "y": 677
+  },
+  "regul": {
+   "x": 1016,
+   "y": 1027
+  }
+ },
+ "edges": [
+  {
+   "a": "credit",
+   "b": "asset",
+   "style": "straight",
+   "anchors": {
+    "src": "n-g2",
+    "dst": "s-g1"
+   }
+  },
+  {
+   "a": "asset",
+   "b": "collat",
+   "style": "arc",
+   "ctrl": [
+    558.2,
+    675.1
+   ],
+   "anchors": {
+    "src": "e",
+    "dst": "w"
+   }
+  },
+  {
+   "a": "collat",
+   "b": "credit",
+   "style": "straight",
+   "anchors": {
+    "src": "s",
+    "dst": "ne"
+   }
+  },
+  {
+   "a": "credit",
+   "b": "invest",
+   "style": "arc",
+   "ctrl": [
+    -70.6,
+    698.3
+   ],
+   "anchors": {
+    "src": "nw",
+    "dst": "sw"
+   }
+  },
+  {
+   "a": "invest",
+   "b": "gdp",
+   "style": "straight",
+   "anchors": {
+    "src": "s",
+    "dst": "n"
+   }
+  },
+  {
+   "a": "gdp",
+   "b": "profit",
+   "style": "auto",
+   "anchors": {
+    "src": "ne",
+    "dst": "sw"
+   }
+  },
+  {
+   "a": "profit",
+   "b": "default",
+   "style": "auto",
+   "anchors": {
+    "src": "e",
+    "dst": "w"
+   }
+  },
+  {
+   "a": "default",
+   "b": "npl",
+   "style": "auto",
+   "anchors": {
+    "src": "ne",
+    "dst": "s-g2"
+   }
+  },
+  {
+   "a": "npl",
+   "b": "capital",
+   "style": "auto",
+   "anchors": {
+    "src": "w",
+    "dst": "e"
+   }
+  },
+  {
+   "a": "capital",
+   "b": "credit",
+   "style": "arc",
+   "ctrl": [
+    -233.5,
+    639.3
+   ],
+   "anchors": {
+    "src": "sw",
+    "dst": "w-g1"
+   }
+  },
+  {
+   "a": "credit",
+   "b": "lever",
+   "style": "straight",
+   "anchors": {
+    "src": "e-g1",
+    "dst": "w"
+   }
+  },
+  {
+   "a": "lever",
+   "b": "default",
+   "style": "auto",
+   "anchors": {
+    "src": "n",
+    "dst": "s"
+   }
+  },
+  {
+   "a": "asset",
+   "b": "conf",
+   "style": "auto",
+   "anchors": {
+    "src": "ne",
+    "dst": "sw"
+   }
+  },
+  {
+   "a": "conf",
+   "b": "risk",
+   "style": "auto",
+   "anchors": {
+    "src": "s",
+    "dst": "n"
+   }
+  },
+  {
+   "a": "risk",
+   "b": "credit",
+   "style": "auto",
+   "anchors": {
+    "src": "sw",
+    "dst": "ne"
+   }
+  },
+  {
+   "a": "conf",
+   "b": "saving",
+   "style": "auto",
+   "anchors": {
+    "src": "w",
+    "dst": "e"
+   }
+  },
+  {
+   "a": "saving",
+   "b": "gdp",
+   "style": "auto",
+   "anchors": {
+    "src": "w",
+    "dst": "e"
+   }
+  },
+  {
+   "a": "gdp",
+   "b": "rate",
+   "style": "auto",
+   "anchors": {
+    "src": "s",
+    "dst": "n"
+   }
+  },
+  {
+   "a": "rate",
+   "b": "credit",
+   "style": "straight",
+   "anchors": {
+    "src": "s",
+    "dst": "n"
+   }
+  },
+  {
+   "a": "rate",
+   "b": "asset",
+   "style": "straight",
+   "anchors": {
+    "src": "e",
+    "dst": "w"
+   }
+  },
+  {
+   "a": "lever",
+   "b": "regul",
+   "style": "auto",
+   "anchors": {
+    "src": "s",
+    "dst": "nw"
+   }
+  },
+  {
+   "a": "regul",
+   "b": "credit",
+   "style": "straight",
+   "anchors": {
+    "src": "w",
+    "dst": "e-g2"
+   }
+  },
+  {
+   "a": "npl",
+   "b": "regul",
+   "style": "auto",
+   "anchors": {
+    "src": "s",
+    "dst": "n"
+   }
+  },
+  {
+   "a": "default",
+   "b": "conf",
+   "style": "auto",
+   "anchors": {
+    "src": "sw",
+    "dst": "n"
+   }
+  },
+  {
+   "a": "profit",
+   "b": "invest",
+   "style": "auto",
+   "anchors": {
+    "src": "w",
+    "dst": "e"
+   }
+  }
+ ]
+}
