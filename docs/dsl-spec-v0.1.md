@@ -28,6 +28,7 @@ var <id> "<标签>" [@value "<数值文本>"]     # variable (must be declared b
 
 <a> -> <+|-> <b> [@loops <id1>,<id2>]      # polarity edge; @loops declares the loops this edge participates in
                  [@anchors src=<aid>,dst=<aid>]   # optional per-end anchor designation (see Appendix C)
+                 [@bow <ratio>]                   # optional arc curvature request, sag/chord (see Appendix D)
 
 loop <id> "<标签>" "<R|B>" [<n1>, <n2>, ...]   # declare a loop: node sequence + expected type
 group <gid> "<分组标签>"                   # optional group declaration
@@ -157,3 +158,33 @@ docs/agent-interface.md):
 - Cross-row `@pair` pairs cannot be adjacent: the delivered status records
   them as `unapplied` with reason `cross-row` (honest boundary, measured —
   see the status bullet above).
+
+## Appendix D. Edge curvature request `@bow` (2026-12-05, user override layer)
+
+An edge line may carry `@bow <ratio>` (the four edge tags `@loops` /
+`@anchors` / `@bow` / `@delay` may appear in any order, each at most once;
+the canonical dump order is `@loops ... @anchors ... @bow ... @delay` and
+`parse(dumps(g)) == g` holds):
+
+```
+a -> + b @bow 0.35        # curvature = apex sag / chord = 0.35
+b -> - c @bow -0.20       # a negative value flips the bow side
+```
+
+`ratio` is a **user explicit override** (ADR-0021): it outranks the
+engine's anchor-pair arc inference (section 21.4 row 0.1 family). An edge
+with `@bow` is delivered as an arc whose apex sag is exactly
+`ratio * chord` on the facing-border chord; the engine's voluntary
+curvature band does NOT clamp it (forced semantics). Toward the readable
+floor there is no silent clamp: a request below 6px (`MIN_READ_SAG`)
+still delivers the requested arc, and the `bow_delivered` certificate
+gate reports `degenerate-arc` with the suggestion to use a straight
+line — an arc that reads as a straight line must not grade through. Bow
+edges are exempt from `anchor_snap` (a snap would move the endpoints,
+change the chord and break the requested ratio). Fallbacks (hard-gate
+breach / planarized-L1 / a manual layout pinning `style: straight` on the
+same edge) are recorded per-edge in the certificate `bow_requests`
+block; graphs without `@bow` keep every artifact byte-for-byte
+unchanged. The interactive arc drag, the Export layout (`edges[].bow`)
+and the `--from-layout` replay share one caliper (the `gates.arc_bulge`
+perpendicular offset); export → replay → re-export is byte-stable.
