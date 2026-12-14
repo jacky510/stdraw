@@ -16,6 +16,12 @@ byte-for-byte the calibration-report-v2 anchor_sources.positives list.
 Red lines honored: negatives corpus and committed artifacts untouched —
 this test only reads and uses temp files it deletes afterwards.
 
+Fixture delta (burden-shift card): tests/data/burden-shift-manual.layout.json
+is admitted as a 19th positive by the legacy ``-manual-layout.json``
+filename rule -- intentional (the burden fixture IS a hand anchor); the
+committed calibration-report-v2 list is unchanged and the delta is asserted
+exactly-one in test_baseline_matches_committed_v2_report.
+
 Packaging T6: the research scripts (benchmarks/aesthetic) and the manual
 corpus exist only in a git checkout, so the module imports them lazily in
 setUpClass and the whole class self-skips when they are absent (running
@@ -58,16 +64,23 @@ class LoadCorpusManualFilter(unittest.TestCase):
         return os.path.relpath(path, ROOT).replace(os.sep, "/")
 
     def test_baseline_matches_committed_v2_report(self):
-        """18 positives / 40 negatives; positive path list identical to the
-        committed calibration-report-v2 anchor_sources.positives."""
+        """18 committed positives / 40 negatives, positive path list
+        identical to the committed calibration-report-v2
+        anchor_sources.positives -- plus the ONE documented fixture delta:
+        tests/data/burden-shift-manual.layout.json, the executable-spec
+        anchor committed by the burden-shift card (admitted by the legacy
+        ``-manual-layout.json`` filename rule, by design)."""
         labels, pos_docs, neg_docs, _eng, _src = self._load_corpus()
         self.assertEqual(len(neg_docs), 40)
-        self.assertEqual(len(pos_docs), 18)
+        self.assertEqual(len(pos_docs), 18 + 1)
         got = sorted(self._rel(p) for p, _ in pos_docs)
         with open(V2_REPORT, "r", encoding="utf-8") as f:
             report = json.load(f)
         expected = sorted(report["anchor_sources"]["positives"])
-        self.assertEqual(got, expected)
+        fixture = "tests/data/burden-shift-manual.layout.json"
+        self.assertNotIn(fixture, expected)   # the delta is exactly one
+        expected.append(fixture)
+        self.assertEqual(got, sorted(expected))
         # every admitted positive is a real layout doc with an edge set
         for _p, doc in pos_docs:
             self.assertTrue(doc.get("nodes"))

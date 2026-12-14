@@ -595,7 +595,7 @@ def _l1_core_bands(graph, cfg, core_results, c_ub):
     Returns the state dict, or the ``("L2", record)`` defer tuple.
     """
     import networkx as nx
-    from .textmetrics import card_size
+    from .textmetrics import card_size, uniform_card_widths
 
     # ── card geometry ──
     ids = graph.id2node()
@@ -607,6 +607,10 @@ def _l1_core_bands(graph, cfg, core_results, c_ub):
                          min_w=cfg.card_min_w, value_pad=cfg.value_pad_extra)
         sizes[v] = (w, h)
         card_h = max(card_h, h)
+    # owner ruling 2026-12-05: unify card widths (median, longer labels keep
+    # their width) -- see textmetrics.uniform_card_widths
+    _uni = uniform_card_widths({v: s[0] for v, s in sizes.items()})
+    sizes = {v: (_uni[v], sizes[v][1]) for v in sizes}
     half_w = {v: sizes[v][0] / 2 for v in sizes}
     half_h = {v: card_h / 2 for v in sizes}
 

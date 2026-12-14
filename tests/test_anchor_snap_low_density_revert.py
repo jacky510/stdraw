@@ -66,8 +66,18 @@ def _run(cld_text, manual=None):
     equivalent) -- since edge placement rules v1 the AUTO path assigns
     standard anchors by construction and never runs anchor_snap (spec §8),
     so the snap revert mechanics (retained for manual layouts) are
-    exercised on the manual path."""
+    exercised on the manual path.
+
+    The final-delivery repair (corridor nudge + corner-hit re-anchor,
+    residual-closeout card) is DISABLED here: these tests assert the snap
+    revert contract at the routing layer ("delivered == honest pre-snap
+    delivery + one global shift"), and the repair intentionally moves
+    re-anchored endpoints after selection (certificate fail-set guarded,
+    recorded in meta.final_delivery_repair) -- a separate feature with its
+    own accounting, not part of the snap semantics under test."""
     g = parse(cld_text)
+    from stdraw.layout_auto import _NUDGE_CTX
+    _nudge_tok = _NUDGE_CTX.set(False)
     err = io.StringIO()
     old = sys.stderr
     sys.stderr = err
@@ -82,6 +92,7 @@ def _run(cld_text, manual=None):
         v4 = layout(g, AutoConfig(), "straight", manual=manual)
     finally:
         sys.stderr = old
+        _NUDGE_CTX.reset(_nudge_tok)
     return v4, err.getvalue()
 
 

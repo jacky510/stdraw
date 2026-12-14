@@ -17,7 +17,9 @@ construction; formerly the retired ortho-v1 recipe):
 Determinism: CP-SAT fixed at num_workers=1 + random_seed; the constructive
 method has no RNG. Same input, same output.
 """
+import contextvars
 import math
+import os
 import sys
 import contextvars as _contextvars
 from collections import defaultdict
@@ -61,7 +63,12 @@ ANCHOR_SNAP_DENSE_E_OVER_N = 1.6
 # is compared (see _layout_candidates) with the penalty in the score.
 RING_DETOUR_TRIGGER = 1.1
 RING_CV_PENALTY_TRIGGER = 0.35
-_RING_FEEDBACK_TOP_K = 3      # delivery-level evaluations per triggering figure (full pipeline each; bounded cost; K=2 measured-insufficient: the trial-ordered top-2 can BOTH fail a delivered gate while the #3 is clean)
+_RING_FEEDBACK_TOP_K = 3
+# final-delivery repair (corridor nudge + corner-hit re-anchor) runs ONCE
+# per outer layout() -- disabled inside the feedback ladder's recursive
+# candidate pipelines (their outputs are compared pre-repair, and the
+# winner is repaired exactly once after selection)
+_NUDGE_CTX = contextvars.ContextVar("stdraw_nudge_ctx", default=True)      # delivery-level evaluations per triggering figure (full pipeline each; bounded cost; K=2 measured-insufficient: the trial-ordered top-2 can BOTH fail a delivered gate while the #3 is clean)
 _RING_FEEDBACK_MIN_GAIN = 0.05   # a candidate must beat rot-0 by this much (worst ratio AND excess) to earn a full-pipeline evaluation
 
 # Delivery-level candidate evaluation context (see _layout_pipeline):
@@ -1477,7 +1484,7 @@ REPOSITION_ROT_DEG = (0.0, 8.0, -8.0, 16.0, -16.0, 24.0, -24.0,
                       32.0, -32.0, 40.0, -40.0)
 
 
-def _delivery_chain_probe(nodes_px, edges, cfg):
+def _delivery_chain_probe(nodes_px, edges, cfg, engine="ring-construct"):
     """The main delivery chain replicated for reposition trial evaluation
     (ring engine: er_presets is always None there, constructed always empty).
 
@@ -1522,6 +1529,31 @@ def _delivery_chain_probe(nodes_px, edges, cfg):
     # claimed) is delivered as plain parallel lines today; table 1.2 upgrades
     # that to a deliberate, accounted rail instead of an unaccounted shape
     router.mutual_lens_report = _mutual_lens_rec
+    # delivery-fidelity tail (gate blind-spot card A4 follow-up): the real
+    # delivery chain runs four more passes after the lens channel -- the row
+    # 3.0 terminal recheck, group consistency, axis straight and the axis
+    # rail fallback.  Without them the probe scored geometry the delivery
+    # would reshape (measured: a probed-clean residual pick delivered a
+    # coincident pair).  Same instruments, same order, frozen sets empty
+    # (the probe has no user-authority edges).
+    _ap = getattr(router, "arc_pref", None) or {}
+    _loop_members = set()
+    if _ap:
+        _ax = router.axis_column(engine)
+        for _i, (_ea, _eb) in enumerate(edges):
+            if _i not in _ap:
+                continue
+            if (_ax is not None and abs(router.N[_ea][0] - _ax) <= 0.5
+                    and abs(router.N[_eb][0] - _ax) <= 0.5):
+                continue
+            _loop_members.add(_i)
+    router.straighten_degenerate_arcs(routes, frozen=set(),
+                                      loop_members=_loop_members)
+    router.apply_group_consistency(routes, frozen=set())
+    router.apply_axis_straight(routes, engine=engine, frozen=set())
+    _rail_rec = router.apply_axis_rail(routes, lens_pairs=(),
+                                       frozen=set(), mode="on_failure")
+    router.rail_report = _rail_rec
     return router, routes, snap
 
 
@@ -1592,6 +1624,8 @@ def _reposition_gate_eval(router, routes, nodes_px, edges, cfg):
     clr_bad = 0
     own_press = 0
     ang_bad = 0
+    corner_hit = 0
+    ep_body_bad = 0
     min_clear = None
     for i, (a, b) in enumerate(edges):
         pts = dense[i]
@@ -1652,6 +1686,55 @@ def _reposition_gate_eval(router, routes, nodes_px, edges, cfg):
                   info.get("ang_b", ANCHOR_MIN_DEG))
         if ang < ANCHOR_MIN_DEG - 1e-9:
             ang_bad += 1
+        # gate blind spots A1/A2 (owner ruling 2026-12-05): same delivery
+        # calibers as the certificate -- corner-hit tips and endpoint-box
+        # body clearance (non-final segments; arcs form-exempt)
+        _raw = info["points"]
+        from .anchors import rounded_tip as _rtip
+        _card_r = 14.0
+        _pb = boxes[b]
+        _tip = _rtip(_raw[-2], _raw[-1], _pb[0], _pb[1], _pb[2], _pb[3],
+                     _card_r)
+        if (abs(_tip[0] - _pb[0]) > _pb[2] - _card_r
+                and abs(_tip[1] - _pb[1]) > _pb[3] - _card_r
+                and dist_point_rect(_tip[0], _tip[1], _pb[0], _pb[1],
+                                    _pb[2], _pb[3]) <= 0.5):
+            _ccx = _pb[0] + (_pb[2] - _card_r) * (1.0 if _tip[0] >= _pb[0] else -1.0)
+            _ccy = _pb[1] + (_pb[3] - _card_r) * (1.0 if _tip[1] >= _pb[1] else -1.0)
+            if math.hypot(_tip[0] - _ccx, _tip[1] - _ccy) <= _card_r + 0.5:
+                corner_hit += 1
+        # endpoint-box body clearance -- SAME SOURCE as the certificate
+        # caliber (metrics._cert_press_clear_scan): vg (fillet) routes
+        # derive their segments from the raw corners, and the exemption
+        # is the attachment cone (a sample closer to its own endpoint
+        # than to the box face is attachment-inherent), not a flat 6px.
+        _vgc = info.get("vg_corners")
+        if info.get("ctrl") is None and _vgc:
+            _corners = _vgc
+            _q0, _q1 = _corners[0], _corners[-1]
+            _segs2 = [(_corners[k], _corners[k + 1])
+                      for k in range(1, len(_corners) - 2)]
+        elif info.get("ctrl") is None and len(_raw) >= 3:
+            _q0, _q1 = _raw[0], _raw[-1]
+            _segs2 = [(_raw[_k], _raw[_k + 1])
+                      for _k in range(1, len(_raw) - 2)]
+        else:
+            _segs2 = []
+        for _sa, _sb in _segs2:
+            _n = max(2, int(math.hypot(_sb[0] - _sa[0], _sb[1] - _sa[1]) / 4.0) + 1)
+            _sp = [(_sa[0] + (_sb[0] - _sa[0]) * t / _n,
+                    _sa[1] + (_sb[1] - _sa[1]) * t / _n)
+                   for t in range(_n + 1)]
+            _sp = [q for q in _sp
+                   if (q[0] - _q0[0]) ** 2 + (q[1] - _q0[1]) ** 2 > 36.0
+                   and (q[0] - _q1[0]) ** 2 + (q[1] - _q1[1]) ** 2 > 36.0]
+            for v in (a, b):
+                _cx, _cy, _hw, _hh = boxes[v]
+                _dmin = min((dist_point_rect(q[0], q[1], _cx, _cy, _hw, _hh)
+                             for q in _sp), default=1e9)
+                if _dmin < cfg.clearance:
+                    ep_body_bad += 1
+                    break
     mut_bad = 0
     for i, (a, b) in enumerate(edges):
         for j, (c, d) in enumerate(edges):
@@ -1674,9 +1757,27 @@ def _reposition_gate_eval(router, routes, nodes_px, edges, cfg):
             if g < cfg.min_gap - 2:
                 gap_bad += 1
     snap_fail = _off_standard_anchors(nodes_px, routes, edges)
+    # wedge mutual pairs (gate blind spot B/C caliber, owner ruling
+    # 2026-12-05): the two delivered chords of a mutual pair must be
+    # parallel within 1 deg
+    wedge_bad = 0
+    for i, (a, b) in enumerate(edges):
+        for j, (c, d) in enumerate(edges):
+            if j <= i or (a, b) != (d, c):
+                continue
+            pa, pb = routes[i]["points"][0], routes[i]["points"][-1]
+            pc, pd = routes[j]["points"][0], routes[j]["points"][-1]
+
+            def _tilt(u, v):
+                return math.degrees(math.atan2(abs(v[1] - u[1]),
+                                               abs(v[0] - u[0])))
+            if abs(_tilt(pa, pb) - _tilt(pc, pd)) > 1.0 + 1e-9:
+                wedge_bad += 1
     return {"pairs": int(pairs), "vis": int(vis), "coincide": int(coincide),
             "clr_bad": clr_bad, "own_press": own_press, "ang_bad": ang_bad,
             "mut_bad": mut_bad, "gap_bad": gap_bad, "snap_fail": snap_fail,
+            "corner_hit": int(corner_hit), "ep_body_bad": int(ep_body_bad),
+            "wedge_bad": int(wedge_bad),
             "min_clear": (round(min_clear, 3)
                           if min_clear is not None else 0.0),
             "min_gap": (round(min_gap, 3) if min_gap is not None else 0.0)}
@@ -1688,6 +1789,153 @@ def _reposition_clean(g):
     return (g["coincide"] == 0 and g["clr_bad"] == 0 and g["own_press"] == 0
             and g["ang_bad"] == 0 and g["mut_bad"] == 0 and g["gap_bad"] == 0
             and g["snap_fail"] == 0)
+
+
+def _refine_clean(g):
+    """Residual-refine cleanliness: the hard gates above plus the gate
+    blind-spot calibers (corner-hit A1 / endpoint-box body clearance A2 /
+    wedge mutual pairs B-C) -- a candidate must be clean on all of them."""
+    return (_reposition_clean(g) and g.get("corner_hit", 0) == 0
+            and g.get("ep_body_bad", 0) == 0 and g.get("wedge_bad", 0) == 0)
+
+
+RING_GLOBAL_CV_TRIGGER = 0.35   # the retired global gate value: hard breach signal
+RESIDUAL_CV_SEEK = 0.15         # manual-baseline caliber (card corpus gate): seek a better pick below it
+RESIDUAL_DETOUR_TRIGGER = 1.25
+RESIDUAL_REFINE_MAX_COMBOS = 25
+
+
+def _global_nn_cv(nodes_px):
+    """Global nearest-neighbour-centre CV over the delivered slots --
+    a thin wrapper over ``metrics.nn_center_cv`` (the certificate
+    ``spacing_cv`` single source, ADR-0022): the refine pass must measure
+    the same number the certificate reports.
+
+    The regularity caliber the ring equal-spacing CV cannot see (gate
+    blind spot A3, owner ruling 2026-12-05): an on-ring residual stranded
+    far from every neighbour reads CV 0.0023 on the ring while the global
+    figure is 0.382."""
+    from . import metrics as _metrics
+    return _metrics.nn_center_cv(
+        {v: (nodes_px[v][0], nodes_px[v][1]) for v in nodes_px})
+
+
+def _worst_detour(routes):
+    """Worst delivered detour ratio: polyline length over the endpoint
+    chord (gate blind spot A4: a detour is a placement failure's
+    compensation -- measured after routing, fed back to the placement,
+    since the x,y layer cannot predict the anchor choice)."""
+    worst = 1.0
+    for i in sorted(routes):
+        pts = routes[i]["points"]
+        length = sum(math.hypot(pts[k + 1][0] - pts[k][0],
+                                pts[k + 1][1] - pts[k][1])
+                     for k in range(len(pts) - 1))
+        chord = math.hypot(pts[-1][0] - pts[0][0], pts[-1][1] - pts[0][1])
+        if chord > 1e-9:
+            worst = max(worst, length / chord)
+    return worst
+
+
+def _residual_refine(nodes, edges, widths, card_h, cfg, adj, ring_plan,
+                     pos, y):
+    """Delivery-aware residual re-pick post-processing (ring-cycle).
+
+    Gate blind spots A3/A4 (owner ruling 2026-12-05): the placement-layer
+    proxy scores (straight-proxy crossings + global-CV isolation +
+    corridor occupancy) cannot see the delivered route forms -- an arc
+    bulge coincidence, a residual stranded from every neighbour, or a
+    wrapped detour appear only after routing. This pass measures the
+    routed delivery of the trial-passed placement; when it shows a hard
+    breach, a stranded morphology (global NN CV above the 0.35 gate the
+    ring equal-spacing CV replaced -- here it acts on the placement, not
+    only on the report) or a detour above RESIDUAL_DETOUR_TRIGGER, it
+    re-runs place_ring over the deterministic residual candidate
+    combinations and adopts the first fully clean candidate that improves
+    the (global NN CV, worst detour, clearance) key. An already clean,
+    compact, direct delivery is a no-op by construction.
+
+    Returns (pos, y, meta, record) for the adopted candidate, or None.
+    Deterministic: fixed candidate order, fixed combination budget.
+    """
+    from . import ringlayout
+    from .ringlayout import InfeasibleRing
+
+    def _probe(posx, yx):
+        npx = {v: (posx[v], yx[v], widths[v], card_h) for v in nodes}
+        router, routes, _ = _delivery_chain_probe(npx, edges, cfg)
+        g = _reposition_gate_eval(router, routes, npx, edges, cfg)
+        return g, _global_nn_cv(npx), _worst_detour(routes)
+
+    g0, cv0, det0 = _probe(pos, y)
+    clean0 = (g0["pairs"] == 0 and g0["vis"] == 0 and _refine_clean(g0))
+    # Default OFF (measured this card): with the pass on, the two
+    # burden-shift test files alone ran past 12 minutes (each triggered
+    # figure pays the residual re-pick combinatorics -- up to
+    # RESIDUAL_REFINE_MAX_COMBOS full-chain probes), which would blow the
+    # full-suite and sweep budgets several times over.  The probe DOES
+    # replicate the full delivery chain (parity), and the v4-level final
+    # nudge + corner-hit repair heal residual probe-invisible artifacts
+    # on every delivery regardless.  STDRAW_REFINE=1 enables the pass
+    # (diagnosis / acceptance-band work).
+    if not os.environ.get("STDRAW_REFINE"):
+        return None
+    if os.environ.get("STDRAW_REFINE_DEBUG"):
+        print(f"[refine] baseline clean={clean0} cv={cv0:.4f} det={det0:.3f} "
+              f"gates={ {k: g0[k] for k in ('pairs','vis','coincide','clr_bad','own_press','ang_bad','mut_bad','gap_bad','snap_fail','corner_hit','ep_body_bad','wedge_bad')} }",
+              file=sys.stderr)
+    if (clean0 and cv0 <= RESIDUAL_CV_SEEK
+            and det0 <= RESIDUAL_DETOUR_TRIGGER):
+        return None
+    trials = {}
+    try:
+        ringlayout.place_ring(ring_plan, widths, card_h, cfg, adj, edges,
+                              residual_candidates_out=trials)
+    except InfeasibleRing:
+        return None
+    if not trials:
+        return None
+    combos = [[]]
+    for v in sorted(trials):
+        combos = [c + [k] for c in combos for k in range(len(trials[v]))]
+    combos = combos[:RESIDUAL_REFINE_MAX_COMBOS]
+    best = None
+    for combo in combos:
+        if all(k == 0 for k in combo):
+            continue        # the delivered default pick, already measured
+        try:
+            pos2, y2, meta2 = ringlayout.place_ring(
+                ring_plan, widths, card_h, cfg, adj, edges,
+                forced_residual_picks=combo)
+        except InfeasibleRing:
+            continue
+        g2, cv2, det2 = _probe(pos2, y2)
+        if not (g2["pairs"] == 0 and g2["vis"] == 0
+                and _refine_clean(g2)):
+            continue
+        key = (round(cv2, 4), round(det2, 3), -g2["min_clear"], combo)
+        if best is None or key < best[0]:
+            best = (key, pos2, y2, meta2, combo, g2, cv2, det2)
+    if best is None:
+        return None
+    _, pos2, y2, meta2, combo, g2, cv2, det2 = best
+    if clean0 and not (round(cv2, 4) < round(cv0, 4)
+                       or round(det2, 3) < round(det0, 3)):
+        return None
+    rec = {
+        "triggered": True,
+        "baseline": {"global_nn_cv": round(cv0, 4),
+                     "worst_detour": round(det0, 3),
+                     "clean": clean0,
+                     "breaches": {k: g0[k] for k in
+                                  ("pairs", "vis", "coincide", "clr_bad",
+                                   "own_press", "ang_bad", "mut_bad",
+                                   "gap_bad", "snap_fail") if g0[k]}},
+        "picks": combo,
+        "global_nn_cv": round(cv2, 4),
+        "worst_detour": round(det2, 3),
+    }
+    return pos2, y2, meta2, rec
 
 
 def _ring_reposition(nodes, edges, widths, card_h, cfg, adj, ring_plan,
@@ -2413,6 +2661,7 @@ def _layout_candidates(graph, cfg, edges, linestyle, manual):
                                      min_w=cfg.card_min_w,
                                      value_pad=cfg.value_pad_extra)
         widths[v], heights[v] = w, h
+    widths = textmetrics.uniform_card_widths(widths)
     card_h = max(heights.values()) if heights else cfg.card_h
     _timing.mark("card_metrics")
 
@@ -2441,6 +2690,7 @@ def _layout_candidates(graph, cfg, edges, linestyle, manual):
     _routes_final = None
     _ring_fb_rots = []   # delivery-level rot candidates (auto path only)
     _reposition_rec = None
+    _residual_refine_rec = None
     constructed = {}
     from_meta = None
     # ref-scrubbed mode decision trace: every rule evaluation in the deterministic
@@ -2621,11 +2871,27 @@ def _layout_candidates(graph, cfg, edges, linestyle, manual):
                 rows = [[v for v in nodes if y[v] == yy]
                         for yy in sorted({y[v] for v in nodes})]
                 _timing.mark("ring_reposition")
+        # gate blind spots A3/A4 (owner ruling 2026-12-05): delivery-aware
+        # residual re-pick -- global NN CV / detour act on the placement
+        # after routing, not only on the report. Free trigger: an already
+        # clean, compact, direct delivery is a no-op by construction.
+        if (engine == "ring-construct" and ring_plan is not None
+                and ring_plan.get("residuals")):
+            _rr = _residual_refine(nodes, edges, widths, card_h, cfg, adj,
+                                   ring_plan, pos, y)
+            if _rr is not None:
+                pos, y = _rr[0], _rr[1]
+                pos_meta = _rr[2]
+                _residual_refine_rec = _rr[3]
+                rows = [[v for v in nodes if y[v] == yy]
+                        for yy in sorted({y[v] for v in nodes})]
+                _timing.mark("residual_refine")
     return None, {
         "nodes": nodes, "deg0": deg0, "widths": widths, "card_h": card_h,
         "_pl_defer": _pl_defer, "_dense_hub": _dense_hub,
         "_dense_deg_max": _dense_deg_max, "_routes_final": _routes_final,
-        "_reposition_rec": _reposition_rec, "constructed": constructed,
+        "_reposition_rec": _reposition_rec, "_residual_refine_rec": _residual_refine_rec,
+        "constructed": constructed,
         "from_meta": from_meta, "engine": engine, "pos_meta": pos_meta,
         "pos": pos, "y": y, "rows": rows,
         "_mode_rules": _mode_rules, "_form_fallbacks": _form_fallbacks,
@@ -3582,6 +3848,7 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
     _mode_rules = cand["_mode_rules"]
     _form_fallbacks = cand["_form_fallbacks"]
     _reposition_rec = cand["_reposition_rec"]
+    _residual_refine_rec = cand.get("_residual_refine_rec")
     from_meta = cand["from_meta"]
     _pl_defer = cand["_pl_defer"]
     _dense_hub = cand["_dense_hub"]
@@ -3788,8 +4055,17 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
     xs_all = [pos[v] - widths[v] / 2 for v in nodes] + [pos[v] + widths[v] / 2 for v in nodes]
     ys_all = [y[v] - card_h / 2 for v in nodes] + [y[v] + card_h / 2 for v in nodes]
     exs1, eys1 = _edge_geom_bounds()
-    W = int(math.ceil(max(xs_all + exs1))) + cfg.margin
-    H = int(math.ceil(max(ys_all + eys1))) + cfg.margin
+    # gate blind spot D (owner ruling 2026-12-05): uniform padding -- the
+    # viewBox fits the CONTENT bounding box with equal padding on all four
+    # sides (historically the left/top side kept whatever min_x/min_y the
+    # placement produced -- measured 12/12 left/top vs 44/50 right/bottom).
+    # The dx/dy shift above stays alignment-locked (24px / 8px, column snap
+    # and grid untouched); the canvas edge is then set symmetrically to the
+    # actual left/top pad, so right/bottom match within the 8px rounding.
+    _left_pad = min(xs_all + exs1)          # post-shift: distance from x=0
+    _top_pad = min(ys_all + eys1)
+    W = int(math.ceil(max(xs_all + exs1) + _left_pad))
+    H = int(math.ceil(max(ys_all + eys1) + _top_pad))
     W = ((W + 7) // 8) * 8
     H = ((H + 7) // 8) * 8
 
@@ -3884,6 +4160,8 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
         # stay identical to the pre-feature engine -- a no-op never writes.
         if _reposition_rec is not None:
             _mode_trace["post_layout_reposition"] = _reposition_rec
+        if _residual_refine_rec is not None:
+            _mode_trace["post_residual_refine"] = _residual_refine_rec
     # corner legend (single source stdraw/legend.py): the two-entry loop-kind
     # key that replaced the per-loop pills.  Its rect is computed ONCE here on
     # the delivered geometry and shipped in layout.json under
@@ -4075,6 +4353,303 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
         return _layout_pipeline(graph, cfg, linestyle, manual)
 
 
+def _nudge_v4_body(v4, cfg, graph=None):
+    """Final-delivery corridor coordination + corner-hit re-anchor
+    (gate blind spots 5 / A1, meter-homogeneity card).
+
+    Runs ONCE on the final delivery -- every candidate / rotation
+    comparison upstream measures the un-nudged routes, so the selection
+    semantics (ring ladder, ring-vs-layered guard tuples) stay coherent;
+    this is pure delivered-geometry healing.
+
+    Two repair families, applied move-batch then accepted at
+    CERTIFICATE level (the delivered certificate is recomputed; the
+    family is rolled back unless the fail set does not grow -- measured:
+    a naive corner-hit re-anchor healed anchors_standard but tripped
+    mutual_pairs_separated / lines_no_coincidence / delay_marks_clear):
+      1. corridor nudge: a multi-segment (poly / wrap) route whose
+         MIDDLE segment hugs an endpoint box closer than CLEARANCE has
+         its bounding via corners moved along the segment normal away
+         from the box by the deficit + 2px;
+      2. corner-hit re-anchor: a 2-point line end whose arrival tip
+         lands on the rounded corner arc of its target box is re-anchored
+         onto standard anchors of the same box (joint both-end candidates
+         when both ends are implicated).
+    Safety pre-checks per family: no new crossing, no box press,
+    attachment angles >= ANCHOR_MIN_DEG, A2 endpoint-body clean,
+    endpoints only land on standard anchors / never move (anchor
+    membership preserved by construction).  Routes without breaches are
+    byte-for-byte untouched.  Deterministic: fixed order, fixed rules,
+    no RNG."""
+    from .routing import (dist_point_rect, seg_cross, sample_polyline,
+                          ANCHOR_MIN_DEG)
+    from .anchors import rounded_tip as _rtip, standard_anchors as _std
+    nodes = v4.get("nodes") or {}
+    edges = v4.get("edges") or ()
+    if not nodes or not edges:
+        return v4
+    cl = float(cfg.clearance)
+    _ch = float((v4.get("meta") or {}).get("cardH", 44))
+    card_r = 14.0
+    dense = {}
+    for i, e in enumerate(edges):
+        dense[i] = sample_polyline([tuple(p) for p in e["route"]["points"]],
+                                   step=4.0)
+
+    def _count_cross(pa, pb):
+        c = 0
+        for s1 in zip(pa[:-1], pa[1:]):
+            for s2 in zip(pb[:-1], pb[1:]):
+                if seg_cross(s1[0], s1[1], s2[0], s2[1]):
+                    c += 1
+        return c
+
+    def _angle_ok(pts_, e_):
+        for (end_idx, v) in ((0, e_["a"]), (len(pts_) - 1, e_["b"])):
+            n = nodes.get(v)
+            if not n:
+                continue
+            end = pts_[end_idx]
+            via = pts_[1] if end_idx == 0 else pts_[-2]
+            dx0, dy0 = via[0] - end[0], via[1] - end[1]
+            Ln = math.hypot(dx0, dy0)
+            if Ln <= 1e-6:
+                return False
+            on_x = (abs(abs(end[0] - n["x"]) - n["w"] / 2)
+                    <= abs(abs(end[1] - n["y"]) - _ch / 2))
+            tx, ty = (0.0, 1.0) if on_x else (1.0, 0.0)
+            c = abs((dx0 / Ln) * tx + (dy0 / Ln) * ty)
+            if math.degrees(math.acos(max(0.0, min(1.0, c)))) < ANCHOR_MIN_DEG - 1e-9:
+                return False
+        return True
+
+    def _body_ok(pts_, e_):
+        """A2 endpoint-body caliber on MIDDLE segments only (the
+        departure / approach segments are the attachment; 3px-inset
+        anchors make every exit cross the box face)."""
+        q0, q1 = pts_[0], pts_[-1]
+        for vv in (e_["a"], e_["b"]):
+            p = nodes[vv]
+            for k in range(1, len(pts_) - 2):
+                sa, sb = pts_[k], pts_[k + 1]
+                L = math.hypot(sb[0] - sa[0], sb[1] - sa[1])
+                nn = max(2, int(L / 4.0) + 1)
+                smp = [(sa[0] + (sb[0] - sa[0]) * t / nn,
+                        sa[1] + (sb[1] - sa[1]) * t / nn)
+                       for t in range(nn + 1)]
+                smp = [q for q in smp
+                       if math.hypot(q[0] - q0[0], q[1] - q0[1]) > 6.0
+                       and math.hypot(q[0] - q1[0], q[1] - q1[1]) > 6.0]
+                d = min((dist_point_rect(q[0], q[1], p["x"], p["y"],
+                                         p["w"] / 2, _ch / 2)
+                         for q in smp), default=1e9)
+                if d < cl - 1e-6:
+                    return False
+        return True
+
+    def _cross_ok(i_, trial_dense):
+        before = sum(_count_cross(dense[i_], dense[j])
+                     for j in dense if j != i_)
+        after = sum(_count_cross(trial_dense, dense[j])
+                    for j in dense if j != i_)
+        return after <= before
+
+    def _press_ok(trial_dense, e_):
+        for q in trial_dense:
+            for vv, p in nodes.items():
+                if vv in (e_["a"], e_["b"]):
+                    continue
+                if dist_point_rect(q[0], q[1], p["x"], p["y"],
+                                   p["w"] / 2, _ch / 2) <= 0:
+                    return False
+        return True
+
+    _cert_budget = {"n": 0}
+    _CERT_MAX = 8       # bounded runtime: beyond 8 certificate evaluations
+                        # in one delivery the remaining families roll back
+
+    def _gate_key(v4_):
+        _cert_budget["n"] += 1
+        if _cert_budget["n"] > _CERT_MAX:
+            return (1, 999, frozenset(("__budget__",)))
+        from .metrics import certificate_auto as _cert, scene_from_auto as _scene
+        _c = _cert(_scene(v4_), graph_name="", graph=graph)
+        _fails = frozenset(k for k, v in (_c.get("gates") or {}).items()
+                           if v is False)
+        return (1 if _c.get("grade") != "best" else 0, len(_fails), _fails)
+
+    base_key = _gate_key(v4)
+
+    def _family_accept():
+        return _gate_key(v4) <= base_key
+
+    # ---- family 1: corridor nudge ------------------------------------
+    batch = []       # (route, old_points, old_via_or_None)
+    nudged = 0
+    for i, e in enumerate(edges):
+        r = e["route"]
+        if r.get("ctrl") is not None or r.get("ua_ends"):
+            continue
+        if r.get("kind") not in ("poly", "wrap"):
+            continue            # vg needs a path_d regeneration
+        corners = [list(q) for q in r["points"]]
+        if len(corners) < 4:
+            continue
+        a, b = e["a"], e["b"]
+        na, nb = nodes.get(a), nodes.get(b)
+        if not na or not nb:
+            continue
+        q0, q1 = corners[0], corners[-1]
+        breaches = []
+        for k in range(1, len(corners) - 2):
+            sa, sb = corners[k], corners[k + 1]
+            L = math.hypot(sb[0] - sa[0], sb[1] - sa[1])
+            if L <= 1e-6:
+                continue
+            nn = max(2, int(L / 4.0) + 1)
+            pts = [(sa[0] + (sb[0] - sa[0]) * t / nn,
+                    sa[1] + (sb[1] - sa[1]) * t / nn) for t in range(nn + 1)]
+            pts = [q for q in pts
+                   if math.hypot(q[0] - q0[0], q[1] - q0[1]) > 6.0
+                   and math.hypot(q[0] - q1[0], q[1] - q1[1]) > 6.0]
+            for v in (a, b):
+                p = nodes[v]
+                d = min((dist_point_rect(q[0], q[1], p["x"], p["y"],
+                                         p["w"] / 2, _ch / 2)
+                         for q in pts), default=1e9)
+                if d < cl - 1e-6:
+                    nx, ny = -(sb[1] - sa[1]) / L, (sb[0] - sa[0]) / L
+                    mx, my = (sa[0] + sb[0]) / 2.0, (sa[1] + sb[1]) / 2.0
+                    if nx * (p["x"] - mx) + ny * (p["y"] - my) > 0:
+                        nx, ny = -nx, -ny     # point away from the box
+                    breaches.append((k, nx, ny, cl + 2.0 - d))
+        if not breaches:
+            continue
+        disp = {}
+        for (k, nx, ny, dk) in breaches:
+            for idx in (k, k + 1):
+                disp[idx] = (disp.get(idx, (0.0, 0.0))[0] + nx * dk,
+                             disp.get(idx, (0.0, 0.0))[1] + ny * dk)
+        newc = [list(q) for q in corners]
+        for idx, (ddx, ddy) in disp.items():
+            newc[idx] = [newc[idx][0] + ddx, newc[idx][1] + ddy]
+        trial_pts = [tuple(q) for q in newc]
+        tdense = sample_polyline(trial_pts, step=4.0)
+        if not _cross_ok(i, tdense) or not _press_ok(tdense, e) \
+                or not _angle_ok(newc, e) or not _body_ok(newc, e):
+            continue
+        batch.append((r, [list(q) for q in r["points"]],
+                      [list(q) for q in r["via"]] if r.get("via") else None))
+        r["points"] = [list(q) for q in newc]
+        if r.get("via"):
+            r["via"] = [list(q) for q in newc]
+        dense[i] = tdense
+        nudged += 1
+    if batch and not _family_accept():
+        for (r_b, old_pts, old_via) in batch:
+            r_b["points"] = old_pts
+            if old_via is not None:
+                r_b["via"] = old_via
+        nudged -= len(batch)
+
+    # ---- family 2: corner-hit re-anchor -------------------------------
+    _occ = []
+    for j, e2 in enumerate(edges):
+        p2 = e2["route"]["points"]
+        _occ.append((tuple(p2[0]), j, 0))
+        _occ.append((tuple(p2[-1]), j, 1))
+
+    def _corner_hit(end, via, n):
+        hw, hh = n["w"] / 2.0, _ch / 2.0
+        tip = _rtip(via, end, n["x"], n["y"], hw, hh, card_r)
+        dx, dy = abs(tip[0] - n["x"]), abs(tip[1] - n["y"])
+        if not (dx > hw - card_r and dy > hh - card_r
+                and dist_point_rect(tip[0], tip[1], n["x"], n["y"],
+                                    hw, hh) <= 0.5):
+            return False
+        ccx = n["x"] + (hw - card_r) * (1.0 if tip[0] >= n["x"] else -1.0)
+        ccy = n["y"] + (hh - card_r) * (1.0 if tip[1] >= n["y"] else -1.0)
+        return math.hypot(tip[0] - ccx, tip[1] - ccy) <= card_r + 0.5
+
+    batch2 = []
+    for i, e in enumerate(edges):
+        r = e["route"]
+        if r.get("ctrl") is not None or r.get("kind") not in ("line", None):
+            continue
+        pts = [list(q) for q in r["points"]]
+        if len(pts) != 2:
+            continue
+        ends = [(0, e["a"]), (1, e["b"])]
+        if not all(nodes.get(vv) for (_ei, vv) in ends):
+            continue
+        hits = [(ei, vv) for (ei, vv) in ends
+                if _corner_hit(pts[ei], pts[1 - ei], nodes[vv])]
+        if not hits:
+            continue
+        dense_i0 = dense[i]
+        cand_map = {}
+        for (end_idx, v) in hits:
+            n = nodes[v]
+            hw, hh = n["w"] / 2.0, _ch / 2.0
+            lst = [(pts[end_idx][0], pts[end_idx][1])]
+            for (aid, ax, ay) in _std(n["x"], n["y"], hw, hh):
+                if aid in ("ne", "se", "sw", "nw"):
+                    continue
+                if any(abs(ax - o[0]) < 1.0 and abs(ay - o[1]) < 1.0
+                       for (o, jj, ee) in _occ
+                       if not (jj == i and ee == end_idx)):
+                    continue
+                lst.append((ax, ay))
+            lst.sort(key=lambda q: math.hypot(q[0] - pts[end_idx][0],
+                                              q[1] - pts[end_idx][1]))
+            cand_map[end_idx] = lst[:5]
+        trials = []
+        if len(cand_map) == 2:
+            for q in cand_map[1][1:]:
+                trials.append({1: q})
+            for q in cand_map[0][1:]:
+                trials.append({0: q})
+            for bq in cand_map[1][1:4]:
+                for aq in cand_map[0][1:4]:
+                    trials.append({0: aq, 1: bq})
+        else:
+            (end_idx, _v) = hits[0]
+            for q in cand_map[end_idx][1:]:
+                trials.append({end_idx: q})
+        for moves in trials:
+            trial_pts = [list(q) for q in pts]
+            for end_idx, q in moves.items():
+                trial_pts[end_idx] = [q[0], q[1]]
+            if any(_corner_hit(trial_pts[ei], trial_pts[1 - ei], nodes[vv])
+                   for (ei, vv) in ends):
+                continue
+            tdense = sample_polyline([tuple(q) for q in trial_pts], step=4.0)
+            if not _cross_ok(i, tdense) or not _press_ok(tdense, e) \
+                    or not _angle_ok(trial_pts, e) or not _body_ok(trial_pts, e):
+                continue
+            batch2.append((r, [list(q) for q in r["points"]]))
+            r["points"] = [list(q) for q in trial_pts]
+            dense[i] = tdense
+            for k2, (o, jj, ee) in enumerate(_occ):
+                if jj == i:
+                    _occ[k2] = (tuple(trial_pts[ee]), jj, ee)
+            nudged += 1
+            break
+    if batch2 and not _family_accept():
+        for (r_b, old_pts) in batch2:
+            r_b["points"] = old_pts
+        nudged -= len(batch2)
+
+    if nudged:
+        v4.setdefault("meta", {})["final_delivery_repair"] = {
+            "nudged": nudged,
+            "note": "corridor coordination + corner-hit re-anchor on the "
+                    "final delivery; candidate comparisons measured the "
+                    "un-nudged routes; certificate fail set verified "
+                    "non-growing"}
+    return v4
+
+
 def _v4_detour_worst(v4):
     """Worst routed-detour ratio on DELIVERED coordinates (same caliber
     as the trial measure: polyline length / direct endpoint distance)."""
@@ -4102,19 +4677,25 @@ def _ring_feedback_delivery(graph, cfg, linestyle, manual, v4, rots):
     best_v4 = v4
     best_key = (_cg(v4, cfg)[0], round(_v4_detour_worst(v4), 4))
     adopted = None
-    for _rot in rots:
-        _t1 = _RING_ROT_CTX.set(_rot)
-        _t2 = _RING_LADDER_CTX.set(False)
-        try:
-            _v4 = _layout_pipeline(graph, cfg, linestyle, manual)
-        except Exception:
-            continue        # a candidate that cannot deliver is skipped
-        finally:
-            _RING_ROT_CTX.reset(_t1)
-            _RING_LADDER_CTX.reset(_t2)
-        _key = (_cg(_v4, cfg)[0], round(_v4_detour_worst(_v4), 4))
-        if _key < best_key:
-            best_v4, best_key, adopted = _v4, _key, _rot
+    _t3 = _NUDGE_CTX.set(False)
+    try:
+        for _rot in rots:
+            _t1 = _RING_ROT_CTX.set(_rot)
+            _t2 = _RING_LADDER_CTX.set(False)
+            try:
+                _v4 = _layout_pipeline(graph, cfg, linestyle, manual)
+            except Exception:
+                continue        # a candidate that cannot deliver is skipped
+            finally:
+                _RING_ROT_CTX.reset(_t1)
+                _RING_LADDER_CTX.reset(_t2)
+            _key = (_cg(_v4, cfg)[0], round(_v4_detour_worst(_v4), 4))
+            if _key < best_key:
+                best_v4, best_key, adopted = _v4, _key, _rot
+    finally:
+        _NUDGE_CTX.reset(_t3)
+    # the winner is repaired exactly once, here (post-selection)
+    best_v4 = _nudge_v4_body(best_v4, cfg, graph)
     if adopted is not None:
         best_v4.setdefault("meta", {})[
             "placement_penalty_feedback"] = {
@@ -4179,4 +4760,6 @@ def _layout_pipeline(graph, cfg, linestyle, manual):
     if _rots:
         v4 = _ring_feedback_delivery(graph, cfg, linestyle, manual,
                                      v4, _rots)
+    if _NUDGE_CTX.get():
+        v4 = _nudge_v4_body(v4, cfg, graph)
     return v4

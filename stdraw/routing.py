@@ -24,6 +24,15 @@ from . import visibility as _vis
 from . import gates as _gates
 from .anchors import standard_anchors as _std_anchors
 
+# Corner-slot anchor ids (gate blind spot A1, owner ruling 2026-12-05):
+# a delivered corner-slot endpoint projects the arrowhead tip onto the
+# rounded corner arc (tip-to-corner-centre distance = card radius), the
+# "arrow stabbing the corner point" morphology. The engine no longer
+# proposes them: snap / repair ladders and the lens / rail corner
+# batteries skip this set; user-designated anchors (ua_ends) are
+# untouched and stay honestly deliverable.
+_CORNER_IDS = frozenset(("ne", "se", "sw", "nw"))
+
 CLEARANCE = 16          # minimum edge-box clearance (v0.2 hard-gate accounting)
 PRESS_MARGIN = 1        # box-press detection margin px
 ANCHOR_MIN_DEG = 20     # minimum angle between the departure direction and the box-border tangent
@@ -286,7 +295,8 @@ def loop_arc_audit(nodes, edges, loops, routes, clearance=CLEARANCE, pitch=80,
             # conforming: the straight chord IS the default (owner ruling
             # 2026-11-30, rules-v1 sections 21.4 / 21.8)
             straight_n += 1
-            if i in straightened:
+            if (i in straightened
+                    and straightened[i] != "steal-holder-recheck"):
                 # informational only: an arc WAS requested here (template /
                 # B rule / a mid-pipeline forced arc) and the straight chord
                 # replaced it at the exit (gates.STRAIGHTEN recheck).  Under
@@ -3642,6 +3652,241 @@ class Router:
                     slim = dev is not None and dev <= ARRIVAL_TARGET_DEG + 1e-6
         return closed, sep, slim
 
+    def _endpoint_body_min(self, j, corners):
+        """Endpoint-box body distance of a trial route (gate blind spot
+        A2 caliber, corner-derived MIDDLE segments, 6px attachment zones
+        exempt -- same source as metrics._cert_press_clear_scan), plus
+        the own-box skim distance over ALL segments (the general
+        clearance metric includes the endpoint boxes).  The steal ladder
+        must not adopt a re-anchor the NEW delivery gate would flag.
+        Returns (body_min, skim_min)."""
+        a, b = self.edges[j]
+        q0, q1 = corners[0], corners[-1]
+        body = None
+        for k in range(1, len(corners) - 2):
+            sa, sb = corners[k], corners[k + 1]
+            seglen = math.hypot(sb[0] - sa[0], sb[1] - sa[1])
+            n = max(2, int(seglen / 4.0) + 1)
+            pts = [(sa[0] + (sb[0] - sa[0]) * t / n,
+                    sa[1] + (sb[1] - sa[1]) * t / n) for t in range(n + 1)]
+            pts = [q for q in pts
+                   if math.hypot(q[0] - q0[0], q[1] - q0[1]) > 6.0
+                   and math.hypot(q[0] - q1[0], q[1] - q1[1]) > 6.0]
+            for v in (a, b):
+                cx, cy, hw, hh = self.N[v]
+                d = min((dist_point_rect(q[0], q[1], cx, cy, hw, hh)
+                         for q in pts), default=1e9)
+                body = d if body is None else min(body, d)
+        skim = None
+        for k in range(len(corners) - 1):
+            sa, sb = corners[k], corners[k + 1]
+            seglen = math.hypot(sb[0] - sa[0], sb[1] - sa[1])
+            n = max(2, int(seglen / 4.0) + 1)
+            pts = [(sa[0] + (sb[0] - sa[0]) * t / n,
+                    sa[1] + (sb[1] - sa[1]) * t / n) for t in range(n + 1)]
+            pts = [q for q in pts
+                   if math.hypot(q[0] - q0[0], q[1] - q0[1]) > 6.0
+                   and math.hypot(q[0] - q1[0], q[1] - q1[1]) > 6.0]
+            for v in (a, b):
+                cx, cy, hw, hh = self.N[v]
+                d = min((dist_point_rect(q[0], q[1], cx, cy, hw, hh)
+                         for q in pts), default=1e9)
+                skim = d if skim is None else min(skim, d)
+        return body, skim
+
+    def _lens_claim_steal(self, routes, required, i1, i2):
+        """Deterministic claim steal-back for the constructed-lens battery.
+
+        The corner-anchor retirement displaced endpoint claims onto the
+        lens pairs' golden anchors (measured: limits-to-growth
+        limit->action re-anchored onto action.s-g1 once the snap ladders
+        stopped proposing corner anchors, and the action<->state pair
+        lost every variant to "claimed").  When a variant's required
+        anchors are free EXCEPT claims held by simple straight-line
+        edges, the holder is re-anchored deterministically: the claimed
+        end moves to its nearest alternative free non-corner standard
+        anchor and -- when that straight approach alone presses a box or
+        adds a crossing -- the holder's FAR end joins the re-anchor scan
+        (nearest-first, same filters), all inside the plain line family.
+        A combo is kept only when the holder's delivery gates do not
+        degrade (crossings / clearance / angle / own-box / siblings /
+        certificate angle) -- the same refusal battery the lens arcs
+        themselves face.
+
+        Returns (undo, record) on success -- undo restores the saved
+        holder routes if the lens build later fails -- or None when no
+        deterministic re-anchor exists.
+        """
+        held = {}
+        for j in sorted(routes):
+            if j in (i1, i2):
+                continue
+            pj = routes[j]["points"]
+            for end, (v, p) in enumerate(((self.edges[j][0], pj[0]),
+                                          (self.edges[j][1], pj[-1]))):
+                aid = self._anchor_at(v, p)
+                if aid is not None:
+                    held.setdefault((v, aid), []).append((j, end))
+        missing = sorted(r for r in required if r in held)
+        if not missing:
+            return None
+        undo, rec = [], []
+        for (v, aid) in missing:
+            j, end = sorted(held[(v, aid)])[0]
+            r = routes[j]
+            if (r.get("kind") not in (None, "line")
+                    or r.get("ctrl") is not None or len(r["points"]) != 2):
+                for jj, c in undo:
+                    routes[jj] = c
+                return None
+            oend = 1 - end
+            ow = self.edges[j][oend]
+            p = r["points"][end]
+            hbase = self._edge_stats(j, routes)
+            hown = self._own_press(j, routes)
+            hsib = self._sibling_cross(j, routes)
+            # skim baseline: the delivered route's own endpoint-box
+            # proximity (all segments, 6px attachment zones exempt) --
+            # the re-anchor must not come closer to either endpoint box
+            # than the state it replaces (comparative guard; the
+            # certificate's A2 caliber governs middle segments only)
+            _bskim = self._endpoint_body_min(j, [tuple(q) for q in r["points"]])[1]
+
+            def _free(bx, exclude_end):
+                """Free non-corner anchors of box bx, nearest to that
+                box's current endpoint first (deterministic)."""
+                cur = routes[j]["points"][exclude_end]
+                occ = {(vv, aa) for (vv, aa), lst in held.items()
+                       if any(jj != j for jj, _e in lst)}
+                return sorted(
+                    (q for q in self._box_anchors(bx)
+                     if q[0] not in _CORNER_IDS
+                     and (bx, q[0]) not in required
+                     and (bx, q[0]) not in occ),
+                    key=lambda q: (math.hypot(q[1] - cur[0], q[2] - cur[1]),
+                                   q[0]))
+
+            def _try(pts, check_angle=True):
+                trial = dict(r)
+                trial["points"] = [list(q) for q in pts]
+                routes[j] = trial
+                st = self._edge_stats(j, routes)
+                ok = (st[0] <= hbase[0]
+                      and (st[1] is None or hbase[1] is None
+                           or st[1] >= hbase[1] - 1e-6)
+                      and st[2] >= ANCHOR_MIN_DEG
+                      and self._own_press(j, routes) <= hown
+                      and self._sibling_cross(j, routes) <= hsib)
+                if ok and len(pts) >= 3:
+                    _body, _skim = self._endpoint_body_min(j, pts)
+                    ok = ((_body if _body is not None else 1e9)
+                          >= self.cl - PRESS_MARGIN - 1e-6
+                          and (_skim if _skim is not None else 1e9)
+                          >= (_bskim if _bskim is not None else 1e9) - 1e-6)
+                if ok and check_angle:
+                    ok = self._cert_angle_ok(j, routes)
+                return ok
+
+            def _try_vg(far_pt, near_pt, via):
+                """A wrap approach in the established vg family: corners
+                [far, via, anchor], fillets re-derived by
+                smooth_corners (same construction as the snap ladder's
+                vg branch); gates re-checked on the dense geometry."""
+                corners = [list(far_pt), list(via), list(near_pt)]
+                rects = [n for vv, n in self.N.items()
+                         if vv not in tuple(self.edges[j])]
+                fillets, _cp = _vis.smooth_corners(corners, rects,
+                                                   self.cl + VG_PAD)
+                trial = dict(r)
+                trial["kind"] = "vg"
+                # provenance for the terminal recheck: this holder was
+                # displaced by the lens claim steal into the vg family;
+                # straighten_degenerate_arcs re-checks its plain chord on
+                # the final routes (row-3.0 caliber, straighten branch 1)
+                trial["steal_holder"] = True
+                trial["vg_corners"] = corners
+                trial["vg_fillets"] = fillets
+                trial["points"] = [[px, py] for px, py in
+                                   _vis.dense_geometry(corners, fillets)]
+                trial.pop("ctrl", None)
+                routes[j] = trial
+                st = self._edge_stats(j, routes)
+                _body, _skim = self._endpoint_body_min(j, corners)
+                ok = (st[0] <= hbase[0]
+                      and (st[1] is None or hbase[1] is None
+                           or st[1] >= hbase[1] - 1e-6)
+                      and st[2] >= ANCHOR_MIN_DEG
+                      and self._own_press(j, routes) <= hown
+                      and self._sibling_cross(j, routes) <= hsib
+                      and ((_body if _body is not None else 1e9)
+                           >= self.cl - PRESS_MARGIN - 1e-6)
+                      and ((_skim if _skim is not None else 1e9)
+                           >= (_bskim if _bskim is not None else 1e9) - 1e-6)
+                      and self._cert_angle_ok(j, routes))
+                return ok
+
+            _VIA_LADDER = (24.0, 32.0, 40.0, 48.0)
+
+            def _norm(aid):
+                side = "n" if aid[0] == "n" else ("s" if aid[0] == "s"
+                                                  else ("e" if aid[0] == "e" else "w"))
+                return {"n": (0.0, -1.0), "s": (0.0, 1.0),
+                        "e": (1.0, 0.0), "w": (-1.0, 0.0)}[side]
+
+            near_end = _free(v, end)[:6]
+            far_cands = ([None] + [(q[0], q[1], q[2]) for q in
+                                   _free(ow, oend)[:4]])
+            placed = False
+            for aid2, ax, ay in near_end:
+                for far in far_cands:
+                    pts = [list(q) for q in r["points"]]
+                    pts[end] = [ax, ay]
+                    if far is not None:
+                        pts[oend] = [far[1], far[2]]
+                    if _try(pts, check_angle=True):
+                        undo.append((j, r))
+                        move = {"freed": "%s.%s" % (v, aid),
+                                "end%d_to" % end: aid2}
+                        if far is not None:
+                            move["end%d_to" % oend] = far[0]
+                        rec.append({"edge": "%s->%s" % (self.edges[j][0],
+                                                        self.edges[j][1]),
+                                    **move})
+                        placed = True
+                        break
+                    # wrap ladder: the straight approach presses a box or
+                    # crosses a sibling -- approach the anchor along its
+                    # border normal instead (vg family)
+                    far_pt = pts[oend]
+                    nx, ny = _norm(aid2)
+                    ok_vg = False
+                    for k in _VIA_LADDER:
+                        via = [ax + nx * k, ay + ny * k]
+                        if _try_vg(far_pt, [ax, ay], via):
+                            undo.append((j, r))     # restore the ORIGINAL on lens failure; trial stays in place
+                            move = {"freed": "%s.%s" % (v, aid),
+                                    "end%d_to" % end: aid2,
+                                    "wrap_via": [round(via[0], 1),
+                                                 round(via[1], 1)]}
+                            if far is not None:
+                                move["end%d_to" % oend] = far[0]
+                            rec.append({"edge": "%s->%s" % (self.edges[j][0],
+                                                            self.edges[j][1]),
+                                        **move})
+                            placed = True
+                            ok_vg = True
+                            break
+                        routes[j] = r
+                    if ok_vg:
+                        break
+                if placed:
+                    break
+            if not placed:
+                for jj, c in undo:
+                    routes[jj] = c
+                return None
+        return undo, rec
+
     def mutual_lens_construct(self, routes, frozen=()):
         """Rebuild non-lens mutual pairs as the constructed lens-chain double arc.
 
@@ -3759,6 +4004,18 @@ class Router:
                                if tg[0] is not None and tg[1] is not None else 0.0)
                 if corner_chord >= LENS_CORNER_MIN_CHORD or golden_tips < LENS_PAIR_MIN_SEP:
                     variants = ["corner", "golden"]
+            # gate blind spot A1 (owner ruling 2026-12-05), reconciled
+            # 2026-12-05 (lens-geometry restore): corner anchors stay
+            # retired from EVERY deliverable path EXCEPT the constructed
+            # mutual-lens battery -- a built closed lens is the documented
+            # corner-anchor design and the certificate's corner-hit
+            # criterion exempts closed-pair members explicitly
+            # (metrics._closed_pair_edges / _lens_chain_edges).  Retiring
+            # the variant here as well measured as a lens-geometry
+            # regression: golden mutual pairs delivered as straight
+            # independent lines (bulge 0.0014/0.0/0.0357 vs the >= 0.15
+            # gate).  The snap / repair ladders keep the blanket corner
+            # filter -- only this battery may propose corner anchors.
             # anchors held by OTHER edges keep their claims
             held = set()
             for j in sorted(routes):
@@ -3801,9 +4058,19 @@ class Router:
                     attempts.append("%s:tilt:%.1f" % (variant, tilt))
                     continue
                 if any((v, aid) in held for v, aid in ((A, la), (B, lb), (A, ra), (B, rb))):
-                    claimed += 1
-                    attempts.append(variant + ":claimed")
-                    continue
+                    # claim steal-back (lens-geometry restore): the holder
+                    # endpoint is re-anchored deterministically when that
+                    # keeps every delivery gate intact; otherwise the
+                    # variant hands over as before
+                    _steal = self._lens_claim_steal(
+                        routes, [(A, la), (B, lb), (A, ra), (B, rb)], i1, i2)
+                    if _steal is None:
+                        claimed += 1
+                        attempts.append(variant + ":claimed")
+                        continue
+                    steal_undo, steal_rec = _steal
+                else:
+                    steal_undo, steal_rec = None, None
                 pb_, pa_ = _pt(B, rb), _pt(A, ra)
                 chord2 = math.hypot(pa_[0] - pb_[0], pa_[1] - pb_[1])
                 cmean = (chord + chord2) / 2.0
@@ -3826,6 +4093,8 @@ class Router:
                                chord_tilt_deg=round(tilt, 1), chord=round(chord, 1),
                                anchors=[variant, [la, lb], [ra, rb]],
                                width_over_chord=round((tips + LENS_K * chord) / chord, 3))
+                    if steal_rec:
+                        row["steal"] = steal_rec      # honest accounting
                     break
                 reasons = []
                 for i in (i1, i2):
@@ -3850,6 +4119,9 @@ class Router:
                 attempts.append(variant + ":" + ",".join(reasons))
                 for i in (i1, i2):
                     routes[i] = saved[i]
+                if steal_undo is not None:
+                    for j, c in steal_undo:
+                        routes[j] = c
             else:
                 # every variant refused: tilt-only -> honest tilt exemption;
                 # otherwise the gate-checked reasons travel on the row
@@ -4284,7 +4556,79 @@ class Router:
             if i in frozen:
                 continue
             r = routes[i]
+            # claim-steal holder (lens claim steal-back far-end family): a
+            # plain line displaced into the vg family at decision time; the
+            # row-3.0 caliber applies verbatim -- once every route is final
+            # and the plain chord is gate-clean it has no reader-visible
+            # reason to stay a detour (measured: limits-to-growth
+            # limit->action, claim-steal restore card)
+            steal_vg = (bool(r.get("steal_holder"))
+                        and r.get("kind") == "vg"
+                        and r.get("ctrl") is None)
             if r.get("kind") != "arc" or r.get("ctrl") is None:
+                if not steal_vg:
+                    continue
+                a, b = self.edges[i]
+                if (b, a) in self.eidx:
+                    continue                 # mutual pair: lens contract
+                pts = r["points"]
+                pa, pb = list(pts[0]), list(pts[-1])
+                before_kind = r["kind"]
+                before_pts = [list(p) for p in pts]
+                before_keys = set(r.keys())
+                before = self._edge_stats(i, routes)
+                own_before = self._own_press(i, routes)
+                sib_before = self._sibling_cross(i, routes)
+                coi_before = self._coincide_max_span(i, routes)
+                base = _gates.GateBaseline(stats={i: before},
+                                           own={i: own_before},
+                                           sib={i: sib_before},
+                                           coi={i: coi_before})
+
+                def _gate_ok():
+                    return _gates.edge_gate_check(
+                        self, i, routes, base, _gates.STRAIGHTEN,
+                        stats=self._edge_stats(i, routes))
+
+                # the plain-chord ladder over the standard anchor variants
+                # (same fixed order as _candidates_linearc; the holder was
+                # re-anchored at decision time, so the gate-clean chord may
+                # sit on a DIFFERENT anchor pair than the displaced one --
+                # measured: limits-to-growth limit->action, the golden
+                # pair freed once the lens took the disputed anchors)
+                chosen = None
+                for c in self._candidates_linearc(a, b):
+                    if c[0] != "line":
+                        continue
+                    r["kind"] = "line"
+                    r["points"] = [list(c[2]), list(c[3])]
+                    r.pop("steal_holder", None)
+                    if _gate_ok():
+                        chosen = (list(c[2]), list(c[3]))
+                        break
+                if chosen is not None:
+                    r["straightened_from"] = "steal-holder-recheck"
+                    r["straightened_sag"] = 0.0
+                    # the by_index value carries the recheck reason: the
+                    # audit treats a steal-holder recheck as conforming
+                    # delivery (no arc was ever requested here) while the
+                    # edge record keeps the straightened_from provenance
+                    report["by_index"][i] = "steal-holder-recheck"
+                    report["straightened"].append(
+                        {"edge": "%s->%s" % (a, b), "sag": 0.0,
+                         "chord": round(math.hypot(chosen[1][0] - chosen[0][0],
+                                                   chosen[1][1] - chosen[0][1]), 1),
+                         "reason": r["straightened_from"]})
+                else:
+                    # no plain chord clears the gates on the final routes:
+                    # the vg detour stays verbatim (honest fallback;
+                    # loop_arc_audit measures the straight-chord defects)
+                    r["kind"] = before_kind
+                    r["points"] = before_pts
+                    r["steal_holder"] = True
+                    for k in (set(r.keys()) - before_keys
+                              - {"steal_holder"}):
+                        del r[k]
                 continue
             a, b = self.edges[i]
             if (b, a) in self.eidx:
@@ -4773,10 +5117,18 @@ class Router:
         return 0.0
 
     def _corner_pair(self, v, s):
-        """Low/high corner anchor ids on border side s of box v (or (None, None))."""
+        """Low/high corner anchor ids on border side s of box v (or (None, None)).
+
+        Corner anchors are retired from the deliverable vocabulary (gate
+        blind spot A1, owner ruling 2026-12-05): a corner-slot endpoint
+        projects the arrowhead tip onto the rounded corner arc (the "arrow
+        stabbing the corner" morphology), so the lens / rail batteries no
+        longer propose corner pairs -- the scan below sees no corner
+        anchors and honestly returns (None, None), keeping the golden
+        anchor pair instead."""
         cx, cy, hw, hh = self.N[v]
         horiz = s in ("t", "b")
-        ancs = self._box_anchors(v)
+        ancs = [q for q in self._box_anchors(v) if q[0] not in _CORNER_IDS]
         low = high = None
         best_lo = best_hi = None
         for aid, ax, ay in ancs:
@@ -4911,7 +5263,8 @@ class Router:
                     sib_before = self._sibling_cross(i, routes)
                     before_coi = self._coincide_max_span(i, routes)
                     applied = False
-                    cands = sorted(self._box_anchors(v),
+                    cands = sorted((q for q in self._box_anchors(v)
+                                    if q[0] not in _CORNER_IDS),
                                    key=lambda q: (math.hypot(q[1] - p[0],
                                                              q[2] - p[1]), q[0]))
                     for aid, ax, ay in cands:
@@ -5188,10 +5541,12 @@ class Router:
         sib_before = self._sibling_cross(i, routes)
         before_coi = self._coincide_max_span(i, routes)
         rects = [n for vv, n in self.N.items() if vv not in (a, b)]
-        near = sorted(self._box_anchors(v),
+        near = sorted((q for q in self._box_anchors(v)
+                       if q[0] not in _CORNER_IDS),
                       key=lambda q2: (math.hypot(q2[1] - p[0], q2[2] - p[1]),
                                       q2[0]))
-        far = sorted(self._box_anchors(w),
+        far = sorted((q for q in self._box_anchors(w)
+                      if q[0] not in _CORNER_IDS),
                      key=lambda q2: (math.hypot(q2[1] - q[0], q2[2] - q[1]),
                                      q2[0]))
         if not rects:
@@ -5344,7 +5699,8 @@ class Router:
                 jocc_key = (v, jaid)
                 claimants = occ.get(jocc_key, set())
                 occ.pop(jocc_key, None)     # release j's claim for the retry
-                cands_i = sorted(self._box_anchors(v),
+                cands_i = sorted((q for q in self._box_anchors(v)
+                                  if q[0] not in _CORNER_IDS),
                                  key=lambda q: (math.hypot(q[1] - p[0],
                                                            q[2] - p[1]), q[0]))
                 for aid, ax, ay in cands_i:
@@ -5364,7 +5720,8 @@ class Router:
                     jsibb = self._sibling_cross(j, routes)
                     jalt = None
                     jcands = sorted(
-                        (q for q in self._box_anchors(v) if q[0] != aid),
+                        (q for q in self._box_anchors(v)
+                         if q[0] != aid and q[0] not in _CORNER_IDS),
                         key=lambda q: (math.hypot(q[1] - jp0[0],
                                                   q[2] - jp0[1]), q[0]))
                     for jaid2, jax, jay in jcands:

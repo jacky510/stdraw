@@ -1,0 +1,107 @@
+{
+ "tool": "stdraw",
+ "kind": "manual-layout",
+ "graph": "转嫁负担·语义提示",
+ "viewBox": [
+  0,
+  0,
+  616,
+  488
+ ],
+ "nodes": {
+  "symptom": {
+   "x": 313,
+   "y": 258
+  },
+  "quick": {
+   "x": 314,
+   "y": 389
+  },
+  "fundamental": {
+   "x": 314,
+   "y": 129
+  },
+  "sideeffect": {
+   "x": 178,
+   "y": 324
+  },
+  "dependence": {
+   "x": 466,
+   "y": 256
+  }
+ },
+ "edges": [
+  {
+   "a": "symptom",
+   "b": "quick",
+   "style": "auto",
+   "anchors": {
+    "src": "s-g1",
+    "dst": "n-g2"
+   }
+  },
+  {
+   "a": "quick",
+   "b": "symptom",
+   "style": "free",
+   "anchors": {
+    "src": "n-g1",
+    "dst": "s-g2"
+   }
+  },
+  {
+   "a": "symptom",
+   "b": "fundamental",
+   "style": "auto",
+   "anchors": {
+    "src": "n-g2",
+    "dst": "s-g1"
+   }
+  },
+  {
+   "a": "fundamental",
+   "b": "symptom",
+   "style": "auto",
+   "anchors": {
+    "src": "s-g2",
+    "dst": "n-g1"
+   }
+  },
+  {
+   "a": "quick",
+   "b": "sideeffect",
+   "style": "arc",
+   "anchors": {
+    "src": "w",
+    "dst": "s"
+   }
+  },
+  {
+   "a": "sideeffect",
+   "b": "symptom",
+   "style": "arc",
+   "anchors": {
+    "src": "n",
+    "dst": "w"
+   }
+  },
+  {
+   "a": "quick",
+   "b": "dependence",
+   "style": "arc",
+   "anchors": {
+    "src": "e-g1",
+    "dst": "s"
+   }
+  },
+  {
+   "a": "dependence",
+   "b": "fundamental",
+   "style": "arc",
+   "anchors": {
+    "src": "n",
+    "dst": "e"
+   }
+  }
+ ]
+}
