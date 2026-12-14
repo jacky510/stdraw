@@ -4842,8 +4842,8 @@ def _layout_pipeline(graph, cfg, linestyle, manual):
                                      v4, _rots)
     if _NUDGE_CTX.get():
         v4 = _nudge_v4_body(v4, cfg, graph)
-    # arrow pose re-derived on the FINAL delivered geometry (量到的=画出的;
-    # placement-balance caliber): post-assembly mutators (the corridor
+    # arrow pose re-derived on the FINAL delivered geometry (measured ==
+    # drawn; placement-balance caliber): post-assembly mutators (the corridor
     # nudge / corner-hit re-anchor above, the §21.11 loop-member vg
     # terminal recheck's re-anchored chords) change route points without
     # touching the pose computed at first derivation -- a stale midpath
