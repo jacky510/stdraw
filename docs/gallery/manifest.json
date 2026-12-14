@@ -6,27 +6,27 @@
  "images": [
   {
    "png": "classic-cld-2d.png",
-   "sha256": "ffd9364d0d62ab41dc0ed6bfc4932a632fc44f6cfedaef41e9986ae827620e03",
+   "sha256": "af21cd66b229e56784a0766b915272c1b473ea52d604df996d1fd1b350637efa",
    "source": "demos/classic-cld-2d.html",
-   "source_sha256": "32f5b4804e9064baccb62ace9d4c60cebce1a2af2fccedde36365db336177c7b"
+   "source_sha256": "1991daa270e89a1fc93f0ba5aac4b29fe6477323e4246ff64eb3d162adf3ec6a"
   },
   {
    "png": "debt-spiral-2d.png",
-   "sha256": "5cc16659880b5296daa86b74b9e75a9cbce205293429b63f1f6e25c6ba1c7b94",
+   "sha256": "2a9586747a6eccaf506d3ceaf2ab9438fbbe058eb17808fe3a489c23fc4fd687",
    "source": "demos/debt-spiral-2d.html",
-   "source_sha256": "89b9f0de90f1c830c22b8a6fe93dbe9f83ac403776b2104773003b4f180e1f83"
+   "source_sha256": "bd40b7d96fddb9453f8ab863ab7cdf3f5db189af823aa64687b50d24bc5ef53f"
   },
   {
    "png": "debt-spiral-2d-en.png",
-   "sha256": "4282190d7ddb24ea0f8d754f94f6b8e0287074ba74ad7fbe2a4c347f329681c5",
+   "sha256": "838f1648d2e84edec7d0b0ff7765f1fd4069bf8b0d9fa4d4f7972d8f540ef36b",
    "source": "demos/debt-spiral-2d-en.html",
-   "source_sha256": "deb675308b4528384150db7013a5ec6d71bb2f2160d00b93c362953a06fd53d3"
+   "source_sha256": "3435ff23a19c815f7afb355efd473ef3605d7230513ce6f42bceeb1149ad3a4c"
   },
   {
    "png": "certificate.png",
-   "sha256": "dd8255b939e759d8ab526a3c38169c50e31da01319725d45e98006920e3eebd7",
+   "sha256": "24ba93a5f934282d2eb7931d85206f9ca87342a189435d1422ab3f568c9e829a",
    "source": "demos/classic-certificate.json",
-   "source_sha256": "89532682fb0430b4e6fadefd236c3ac49c071eeb329f32f5e08c4385b4d5a5bf"
+   "source_sha256": "2e8705bbd730909b8c47dbc5ae65f23acea4e104088439ac9b845f36f1f5bd7a"
   }
  ]
-}
+}
