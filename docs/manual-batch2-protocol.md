@@ -69,6 +69,12 @@
 - 每份 `<graph>-jacky.json` 可用 `--from-layout` 重放复核：
   `stdraw layout <sources>/<graph>.cld --outdir <检查目录> --from-layout <graph>-jacky.json`
   （人工口径下自动管线的结构门读 N/A，其余门如实评级，见
-  docs/grading-contract.md §3.1）。
+  docs/grading-contract.md §3.1）。**回退知情人注**：几何上会让路线压到
+  节点自己框的锚位指定（违 H 硬门）会被引擎按 §21.4 行 0.1
+  「anchor-rejected」回退到引擎自送路线，并在
+  `certificate.json` 的 `from_layout.manual_fallback` 里如实记账
+  （含 edge / reason / user_anchors）；stderr 不打印、layout.json
+  `anchor_ids` 不带该端——这是设计内回退，不是丢失；重放渲染可能与
+  预览不同，先查该账本再定性。
 - 后续消费：偏好对进入人工锚点库（第一批先例 =
   `benchmarks/manual/`，PROVENANCE 记来源与日期）。

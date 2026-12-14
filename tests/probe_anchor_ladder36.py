@@ -73,14 +73,19 @@ ANCHOR_CLICK_TOL = 10.0
 # g1/g7 near the corners. g5 is covered by the G 200% zoom leg.
 CLICK_SLOTS = ["g1", "g4", "g6", "g7"]
 
-# Documented --from-layout silent-drop defect edges (pre-existing engine
-# behavior on main b011b5e, isolated via manual JSON replay on 2026-12-13 by
-# the reviewer; follow-up card spawned). A designation on such an edge is
-# dropped for ANY slot (e-g1/e-g3/e-g7 measured, src and dst ends) while the
-# same slot on sibling edges replays fine. Kept as data so the F2 tripwire
-# can tell this measured edge-specific signature apart from the same-side
-# competition drop (outer slots g5/g7 only).
-DEFECT_EDGE_KEYS = {("N00", "N02")}
+# Replay drop accounting (rewritten 2026-12-13, round 2, per the
+# reviewer's independent measurement on the delivered tree): a
+# --from-layout designation drop is NOT a defect when the engine's H hard
+# gate rejects the route (the designated anchor would press the node's OWN
+# box; docs section 21.4 row 0.1 "anchor-rejected" fallback, measured:
+# isolated src=e-g1 drops on 7/16 i10 edges -- geometry, not edges).
+# Such reverts are ACCOUNTED in certificate.from_layout.manual_fallback
+# (edge + reason + user_anchors); the stderr channel does not print them
+# and layout.json anchor_ids omit reverted ends -- both by design, not
+# silence. The F2 tripwire below therefore checks the LEDGER, not slot
+# signatures: every drop must have a manual_fallback record for the same
+# edge carrying the dropped user_anchors; an unaccounted drop is a real
+# engine defect (follow-up card spawned).
 
 # JS ANCHOR_IDS order mirror (legacy 16 first, then g3..g7 per side)
 LADDER_36 = ("n", "e", "s", "w", "ne", "se", "sw", "nw",
@@ -556,57 +561,70 @@ def main():
                                 and abs(pe[1] - exp[1]) <= 0.05)
                         acc_ok = acc_ok and ok_a
                         acc_detail.append([aid, ok_a])
-                    chk("[%s] F1 replay reproduces %d/%d designations: "
-                        "anchor_ids carried + endpoints exactly on the "
-                        "designated slots" % (gname, len(accepted),
-                                              len(pairing)),
+                    chk("[%s] F1 replay reproduces %d/%d designations "
+                        "(acceptance rate %d/%d): anchor_ids carried + "
+                        "endpoints exactly on the designated slots"
+                        % (gname, len(accepted), len(pairing),
+                           len(accepted), len(pairing)),
                         acc_ok and bool(accepted), json.dumps(acc_detail))
-                    # F2 defect tripwire (rewritten 2026-12-13 per the
-                    # reviewer's independent measurement on main b011b5e;
-                    # pre-existing engine defects, out of scope here --
-                    # method B: engine untouched; follow-up card spawned).
-                    # The --from-layout channel silently drops user
-                    # designations under TWO measured signatures:
-                    #   (1) edge-specific silent drop: an ISOLATED single
-                    #       designation on the N00->N02 edge is dropped for
-                    #       ANY slot (measured e-g1/e-g3/e-g7, src and dst
-                    #       ends; no anchor_ids carried, no fallback
-                    #       report), while the same slot on the sibling
-                    #       edges N00->N04/N05/N08 replays fine;
-                    #   (2) same-side competition drop: with >=4 designated
-                    #       ends competing on one box side, the OUTER slots
-                    #       (g5/g7) are dropped while inner g1/g3 survive.
-                    # Every observed drop must match one of these
-                    # signatures; an inner-slot drop on any other edge (or
-                    # any change in the signature set) trips this wire. If
-                    # an engine fix lands, the drops disappear and F1
-                    # already covers full acceptance.
-                    dropped_aids = [aid for aid, _tag in dropped]
-                    accepted_aids = [aid for aid, _i, _e, _k, _e2 in accepted]
+                    print("F1 acceptance rate [%s]: %d/%d designations "
+                          "carried by the replay channel"
+                          % (gname, len(accepted), len(pairing)))
+                    # F2 fallback-ledger tripwire (rewritten 2026-12-13
+                    # round 2 per the reviewer's independent measurement
+                    # on the delivered tree bc39878; the round-1 slot
+                    # signatures -- edge-specific N00->N02, outer-slot
+                    # competition -- were both falsified: an isolated
+                    # src=e-g1 drops on 7/16 i10 edges (geometry, not
+                    # edges), and outer slots carry fine under same-side
+                    # competition. Real mechanism: a designation whose
+                    # route would press the node's OWN box violates the H
+                    # hard gate; the engine reverts that edge to engine
+                    # delivery per docs section 21.4 row 0.1 and ACCOUNTS
+                    # for it in certificate.from_layout.manual_fallback
+                    # (edge + reason + user_anchors). stderr does not
+                    # print fallbacks and anchor_ids omit reverted ends --
+                    # both by design, not silence. Tripwire = the ledger:
+                    # every drop must have a manual_fallback record for
+                    # the same edge carrying the dropped user_anchors; an
+                    # unaccounted drop is a real engine defect. If an
+                    # engine fix lands, the drops disappear and F1
+                    # already covers full acceptance.)
+                    with open(os.path.join(out_r, "certificate.json"),
+                              encoding="utf-8") as f:
+                        cert_r = json.load(f)
+                    fb = (cert_r.get("from_layout") or {}).get(
+                        "manual_fallback") or []
+                    fb_map = {}
+                    for rec in fb:
+                        fb_map.setdefault(
+                            tuple(str(rec.get("edge", "")).split("->")),
+                            []).append(rec)
                     bad_drops = []
                     for aid, tag in dropped:
-                        slot = aid.rsplit("-", 1)[-1]
                         ekey = tuple(tag.rsplit(".", 1)[0].split("->"))
-                        if slot in ("g5", "g7"):
-                            continue          # signature (2): competition
-                        if ekey in DEFECT_EDGE_KEYS:
-                            continue          # signature (1): edge-specific
-                        bad_drops.append([aid, tag])
-                    inner_kept = any(a.rsplit("-", 1)[-1] in ("g1", "g3")
-                                     for a in accepted_aids)
-                    chk("[%s] F2 drops match a documented defect signature "
-                        "(outer-slot competition, or the edge-specific "
-                        "N00->N02 silent drop; inner slots survive "
-                        "competition)" % gname,
-                        not bad_drops and inner_kept,
-                        "dropped=%s accepted=%s unmatched=%s"
-                        % (json.dumps(dropped), json.dumps(accepted_aids),
-                           json.dumps(bad_drops)))
+                        endk = tag.rsplit(".", 1)[-1]
+                        hit = any((rec.get("user_anchors") or {}).get(endk)
+                                  == aid for rec in fb_map.get(ekey, []))
+                        if not hit:
+                            bad_drops.append([aid, tag])
+                    chk("[%s] F2 every designation drop is accounted in "
+                        "certificate.from_layout.manual_fallback (same "
+                        "edge + the dropped user_anchors; H hard-gate "
+                        "box-press reverts are by-design); an "
+                        "unaccounted drop is a real defect" % gname,
+                        not bad_drops,
+                        "dropped=%s bad_drops=%s fallback_edges=%s"
+                        % (json.dumps(dropped), json.dumps(bad_drops),
+                           json.dumps(sorted(str(rec.get("edge"))
+                                             for rec in fb))))
                     if dropped:
-                        print("ENGINE-BUG evidence [%s]: designations "
-                              "silently dropped by --from-layout: %s -- "
-                              "pre-existing on main, reported to card"
-                              % (gname, json.dumps(dropped)))
+                        print("FALLBACK evidence [%s]: %d/%d designations "
+                              "reverted by the H hard gate, accounted in "
+                              "certificate.from_layout.manual_fallback: %s"
+                              % (gname, len(dropped), len(pairing),
+                                 json.dumps(sorted(rec.get("edge")
+                                                   for rec in fb))))
                     if gi == 0:
                         replay_evidence = {
                             "manual_json": mp, "replay_dir": out_r,

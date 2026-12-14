@@ -65,6 +65,15 @@ figures and their exported layouts).
   the CLI rerender byte-for-byte. Loading a figure never force-snaps
   engine fan endpoints onto the vocabulary: endpoints land on ladder
   slots only after an explicit designation or an interactive drag.
+  Replay accounting (2026-12-13, round 2): a designation whose route
+  would press the node's OWN box violates the H hard gate; the engine
+  reverts that edge to engine delivery (docs section 21.4 row 0.1
+  "anchor-rejected") and ACCOUNTS for it in
+  ``certificate.from_layout.manual_fallback`` (edge + reason +
+  ``user_anchors``). The stderr channel does not print the fallback and
+  ``layout.json`` ``anchor_ids`` omit the reverted ends -- both by
+  design, not silence. Measured: an isolated ``src=e-g1`` designation
+  is reverted on 7/16 i10 edges (geometry, not a specific edge).
 
 ## Original code annotations (verbatim, pre-migration)
 
