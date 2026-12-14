@@ -109,6 +109,11 @@ def _cert_guard(v4, cfg):
         int(m.get("anchor_standard_violations") or 0),
         int(m["visual_crossings"]),
         int(m.get("line_line_coincident_pairs") or 0),
+        # mutual-pair wedge (placement-balance caliber): a candidate that
+        # delivers a twisted pair loses to a wedge-free one -- the guard is
+        # how the delivery ladder reaches a side-matched joint-snap delivery
+        # when the incumbent's mutual pair tilted apart
+        int(m.get("mutual_wedge_pairs") or 0),
         gap_deficit,
         mutual_deficit,
         int(m["crossings"]),

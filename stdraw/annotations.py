@@ -43,6 +43,36 @@ def midpoint_tangent(pts):
     return (x2, y2, (x2 - x1) / d, (y2 - y1) / d)
 
 
+def edge_arrow_pose(pts, ctrl=None):
+    """Arrowhead pose on the delivered route: the PATH MIDPOINT (owner rule
+    2026-12-06 -- the arrow tip can no longer be buried in / dragged over by
+    the card body, which the old arrival-end tip suffered; direction is
+    carried by the heading alone).
+
+    Single source for the static export and the interactive layer (the JS
+    port mirrors this function).  Arcs are quadratic Beziers (route points
+    [p0, p1] + ctrl): the t=0.5 point is (p0 + 2c + p1) / 4 and the tangent
+    there is (p1 - p0).  Everything else is the polyline arc-length midpoint
+    (``midpoint_tangent``).  Returns (mx, my, angle_deg) or None when the
+    route is degenerate.
+    """
+    pts = [(float(p[0]), float(p[1])) for p in pts]
+    if ctrl is not None and len(pts) >= 2:
+        (x0, y0), (x1, y1) = pts[0], pts[-1]
+        cx, cy = float(ctrl[0]), float(ctrl[1])
+        mx = 0.25 * x0 + 0.5 * cx + 0.25 * x1
+        my = 0.25 * y0 + 0.5 * cy + 0.25 * y1
+        dx, dy = x1 - x0, y1 - y0
+        if abs(dx) < 1e-9 and abs(dy) < 1e-9:
+            return None
+        return (mx, my, math.degrees(math.atan2(dy, dx)))
+    mt = midpoint_tangent(pts)
+    if mt is None:
+        return None
+    mx, my, tx, ty = mt
+    return (mx, my, math.degrees(math.atan2(ty, tx)))
+
+
 def delay_mark(points):
     """The two tick segments of a delay mark on a delivered polyline:
     [(x1, y1, x2, y2), (x1, y1, x2, y2)], or None when the route is degenerate."""

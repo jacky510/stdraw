@@ -3421,7 +3421,16 @@ class Router:
             s3 = self._side_of(key[0], routes[i2]["points"][pidx[(i2, key[0])]])
             s4 = self._side_of(key[1], routes[i2]["points"][pidx[(i2, key[1])]])
             if s1 != s3 or s2 != s4:
-                continue
+                # Side-mismatched attachments (each arc arrives on a
+                # different border-side pair): the two chords tilt apart --
+                # the wedge morphology the manual house baseline measures 0
+                # (placement-balance acceptance: mutual-pair wedge <= 1 deg).
+                # The joint search below re-assigns ALL FOUR ends onto the
+                # shared borders read from the a->b arc (s1/s2), putting
+                # both chords in one family; the post-flip arrival-deviation
+                # score plus the delivery-gate battery still decide --
+                # nothing is forced through (no threshold relaxed).
+                pass
             # trigger: simulate the caller's post-snap enhanced flip; pairs it
             # already fixes are left untouched (zero drift)
             sim = {j: {"points": [list(p) for p in routes[j]["points"]],
@@ -3734,8 +3743,16 @@ class Router:
         for (v, aid) in missing:
             j, end = sorted(held[(v, aid)])[0]
             r = routes[j]
-            if (r.get("kind") not in (None, "line")
-                    or r.get("ctrl") is not None or len(r["points"]) != 2):
+            # arc holders are admissible (placement-balance caliber): a
+            # mutual pair whose lens anchors are claimed by an independent
+            # arc used to be unfixable -- the steal refused every non-line
+            # holder and the pair stayed wedge-tilted.  The arc's ctrl
+            # translates in lockstep with the endpoint deltas and the dense
+            # points re-discretize (same caliber as the snap's arc branch).
+            _holder_arc = (r.get("kind") == "arc" and r.get("ctrl") is not None)
+            if not (_holder_arc
+                    or (r.get("kind") in (None, "line")
+                        and r.get("ctrl") is None and len(r["points"]) == 2)):
                 for jj, c in undo:
                     routes[jj] = c
                 return None
@@ -3766,14 +3783,16 @@ class Router:
                     key=lambda q: (math.hypot(q[1] - cur[0], q[2] - cur[1]),
                                    q[0]))
 
-            def _try(pts, check_angle=True):
+            def _try(pts, check_angle=True, ctrl=None):
                 trial = dict(r)
                 trial["points"] = [list(q) for q in pts]
+                if ctrl is not None:
+                    trial["ctrl"] = list(ctrl)
                 routes[j] = trial
                 st = self._edge_stats(j, routes)
                 ok = (st[0] <= hbase[0]
                       and (st[1] is None or hbase[1] is None
-                           or st[1] >= hbase[1] - 1e-6)
+                           or st[1] >= hbase[1] - 0.5)
                       and st[2] >= ANCHOR_MIN_DEG
                       and self._own_press(j, routes) <= hown
                       and self._sibling_cross(j, routes) <= hsib)
@@ -3782,7 +3801,7 @@ class Router:
                     ok = ((_body if _body is not None else 1e9)
                           >= self.cl - PRESS_MARGIN - 1e-6
                           and (_skim if _skim is not None else 1e9)
-                          >= (_bskim if _bskim is not None else 1e9) - 1e-6)
+                          >= (_bskim if _bskim is not None else 1e9) - 0.5)
                 if ok and check_angle:
                     ok = self._cert_angle_ok(j, routes)
                 return ok
@@ -3843,7 +3862,40 @@ class Router:
                     pts[end] = [ax, ay]
                     if far is not None:
                         pts[oend] = [far[1], far[2]]
-                    if _try(pts, check_angle=True):
+                    _trial_ctrl = None
+                    _arc_mid = None
+                    if _holder_arc:
+                        # ctrl translates in lockstep with BOTH endpoint
+                        # deltas; the dense body re-discretizes on the same
+                        # sample count (arc routes are dense samples)
+                        _old0, _old1 = list(r["points"][0]), list(r["points"][-1])
+                        _ctrl = list(r["ctrl"])
+                        _trial_ctrl = [
+                            _ctrl[0] + (pts[0][0] - _old0[0])
+                            + (pts[-1][0] - _old1[0]),
+                            _ctrl[1] + (pts[0][1] - _old0[1])
+                            + (pts[-1][1] - _old1[1])]
+                        _arc_mid = [(pts[0][0] + pts[-1][0]) / 2.0,
+                                    (pts[0][1] + pts[-1][1]) / 2.0]
+                    # arc holder: the lockstep-translated body may dip into
+                    # its own box (same failure the snap's arc branch solves
+                    # with the ctrl-rescale ladder) -- try the ladder before
+                    # refusing the candidate
+                    _ladder = ((None,),) if not _holder_arc else \
+                        tuple((f,) for f in ARC_CTRL_SCALE_LADDER)
+                    _tok = False
+                    for (_f,) in _ladder:
+                        _pts_try = pts
+                        _ctrl_try = _trial_ctrl
+                        if _holder_arc and _f is not None and _f != 1.0:
+                            _ctrl_try = [_arc_mid[0] + (_trial_ctrl[0] - _arc_mid[0]) * _f,
+                                         _arc_mid[1] + (_trial_ctrl[1] - _arc_mid[1]) * _f]
+                            _pts_try = quad_points(pts[0], _ctrl_try, pts[-1],
+                                                   max(len(r["points"]) - 1, 2))
+                        if _try(_pts_try, check_angle=True, ctrl=_ctrl_try):
+                            _tok = True
+                            break
+                    if _tok:
                         undo.append((j, r))
                         move = {"freed": "%s.%s" % (v, aid),
                                 "end%d_to" % end: aid2}
@@ -4539,6 +4591,16 @@ class Router:
         ``loop_arc_audit`` measures the straight-chord defects for the
         certificate) -- no raise, no blocked entry.
 
+        The same terminal recheck covers a declared-loop member delivered as
+        a visibility/detour polyline (kind vg / poly / lane / detour, no
+        ctrl -- the §21.11 internal-line default): the plain-chord ladder
+        over the standard anchor variants runs exactly as for the
+        steal-holder family below, the conversion carries
+        ``straightened_from = "loop-member-recheck"`` + sag 0.0, and a
+        member whose chord is NOT gate-clean keeps its polyline verbatim.
+        Non-loop vg detours are out of scope (their reason rides the
+        certificate's own blocks).
+
         Mutual pairs are exempt: their lens contract (two visibly bowing
         arcs, gates.arc_bulge) is not this pass's business.  Frozen edges
         (user waypoints / anchors / forced styles) are skipped.  A route
@@ -4565,8 +4627,21 @@ class Router:
             steal_vg = (bool(r.get("steal_holder"))
                         and r.get("kind") == "vg"
                         and r.get("ctrl") is None)
+            # §21.11 internal-line default (placement-balance caliber): a
+            # declared-loop member delivered as a visibility/detour polyline
+            # gets the same terminal plain-chord recheck as the steal holder
+            # -- row-3.0 caliber extended from arc kind to the vg family.
+            # Once every route is final, a loop member whose chord is
+            # gate-clean has no reader-visible reason to stay a detour; a
+            # member whose chord is NOT gate-clean keeps its delivered
+            # polyline verbatim (loop_arc_audit measures the straight-chord
+            # defects).  Non-loop vg detours are out of scope here.
+            member_vg = (i in members
+                         and not steal_vg
+                         and r.get("kind") in ("vg", "poly", "lane", "detour")
+                         and r.get("ctrl") is None)
             if r.get("kind") != "arc" or r.get("ctrl") is None:
-                if not steal_vg:
+                if not (steal_vg or member_vg):
                     continue
                 a, b = self.edges[i]
                 if (b, a) in self.eidx:
@@ -4607,13 +4682,18 @@ class Router:
                         chosen = (list(c[2]), list(c[3]))
                         break
                 if chosen is not None:
-                    r["straightened_from"] = "steal-holder-recheck"
+                    r["straightened_from"] = ("steal-holder-recheck"
+                                              if steal_vg else
+                                              "loop-member-recheck")
                     r["straightened_sag"] = 0.0
                     # the by_index value carries the recheck reason: the
                     # audit treats a steal-holder recheck as conforming
                     # delivery (no arc was ever requested here) while the
-                    # edge record keeps the straightened_from provenance
-                    report["by_index"][i] = "steal-holder-recheck"
+                    # edge record keeps the straightened_from provenance;
+                    # a loop-member vg recheck reports sag 0.0 (chord
+                    # delivered) like the arc-side row-3.0 recheck
+                    report["by_index"][i] = ("steal-holder-recheck"
+                                             if steal_vg else 0.0)
                     report["straightened"].append(
                         {"edge": "%s->%s" % (a, b), "sag": 0.0,
                          "chord": round(math.hypot(chosen[1][0] - chosen[0][0],
@@ -4621,14 +4701,14 @@ class Router:
                          "reason": r["straightened_from"]})
                 else:
                     # no plain chord clears the gates on the final routes:
-                    # the vg detour stays verbatim (honest fallback;
+                    # the detour stays verbatim (honest fallback;
                     # loop_arc_audit measures the straight-chord defects)
                     r["kind"] = before_kind
                     r["points"] = before_pts
-                    r["steal_holder"] = True
-                    for k in (set(r.keys()) - before_keys
-                              - {"steal_holder"}):
+                    for k in (set(r.keys()) - before_keys):
                         del r[k]
+                    if "steal_holder" in before_keys:
+                        r["steal_holder"] = True
                 continue
             a, b = self.edges[i]
             if (b, a) in self.eidx:
@@ -4925,7 +5005,16 @@ class Router:
                          f"p1={routes[i1]['points'][pidx[(i1, key[0])]]} "
                          f"p3={routes[i2]['points'][pidx[(i2, key[0])]]}")
             if s1 != s3 or s2 != s4:
-                continue
+                # Side-mismatched attachments: each arc arrives on a
+                # different border-side pair, so the two chords tilt apart
+                # (the wedge morphology the manual house baseline measures
+                # 0; placement-balance acceptance: mutual-pair wedge <= 1
+                # deg).  The joint search below re-assigns ALL FOUR ends
+                # onto the shared borders read from the a->b arc (s1/s2),
+                # putting both chords in one family; the post-flip
+                # arrival-deviation score plus the delivery-gate battery
+                # still decide -- nothing is forced through.
+                pass
             sep_ok_floor = 12.0
             before_sep = min_pair_dist(
                 sample_polyline(r1["points"], step=4),
@@ -5010,12 +5099,41 @@ class Router:
                           (arc_low, key[1], end_of[(arc_low, key[1])], lo2),
                           (arc_high, key[0], end_of[(arc_high, key[0])], hi1),
                           (arc_high, key[1], end_of[(arc_high, key[1])], hi2)]
+                _steal_undo = None
                 # occupancy: mirrored pair must be free for this pair
                 if any(occ_local.get((v, aid)) for _i, v, _e, aid in assign):
-                    if golden:
-                        golden = False
-                        continue
-                    break
+                    # claim steal-back (placement-balance caliber): the
+                    # blocking claims are re-anchored deterministically --
+                    # arc holders admissible (see _lens_claim_steal, which
+                    # now translates the arc ctrl in lockstep with a rescale
+                    # ladder).  On success the local occupancy is recomputed
+                    # and this assign proceeds; on failure the corner
+                    # fallback / break stands.  A steal is rolled back if
+                    # the ladder below refuses the mirrored pair.
+                    _blocked = [(v, aid) for _i, v, _e, aid in assign
+                                if occ_local.get((v, aid))]
+                    _steal_undo = None
+                    _steal = self._lens_claim_steal(routes, _blocked, i1, i2)
+                    if _steal is not None:
+                        _steal_undo = _steal[0]
+                        occ_local = {}
+                        for j3 in sorted(routes):
+                            if j3 in (i1, i2):
+                                continue
+                            pj3 = routes[j3]["points"]
+                            for end3, v3, p3 in ((0, self.edges[j3][0], pj3[0]),
+                                                 (1, self.edges[j3][1], pj3[-1])):
+                                aid3 = self._anchor_at(v3, p3)
+                                if aid3 is not None:
+                                    occ_local.setdefault((v3, aid3), set()).add((j3, end3))
+                    if any(occ_local.get((v, aid)) for _i, v, _e, aid in assign):
+                        if _steal_undo:
+                            for jj, c in _steal_undo:
+                                routes[jj] = c
+                        if golden:
+                            golden = False
+                            continue
+                        break
                 # apply: endpoint + ctrl lockstep per arc, then a ctrl-rescale
                 # ladder around the new chord midpoint (same caliber as the
                 # per-endpoint snap): the lockstep-translated arc body may dip
@@ -5104,6 +5222,11 @@ class Router:
                 for i in (i1, i2):
                     routes[i]["points"] = [list(q) for q in saved[i][0]]
                     routes[i]["ctrl"] = list(saved[i][1])
+                if _steal_undo:
+                    # the steal is rolled back with the refused mirrored pair:
+                    # the holders' re-anchors only survive an ADOPTED assign
+                    for jj, c in _steal_undo:
+                        routes[jj] = c
                 if golden:
                     golden = False    # next: corner mirror pair
                     continue
