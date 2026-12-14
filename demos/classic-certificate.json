@@ -206,7 +206,7 @@
   "arced": 0,
   "opposite_side_arcs": 0,
   "templated": 0,
-  "mutual_pair_non_arc": 2,
+  "mutual_pair_non_arc": 4,
   "fallbacks": [
    {
     "edge": "potential->rate",
@@ -220,6 +220,16 @@
    },
    {
     "edge": "quickfix->crowding",
+    "delivered": "line",
+    "preferred_arc": "not scored: mutual pair -- its geometry belongs to the lens / rule-8 contract"
+   },
+   {
+    "edge": "crowding->fundamental",
+    "delivered": "line",
+    "preferred_arc": "not scored: mutual pair -- its geometry belongs to the lens / rule-8 contract"
+   },
+   {
+    "edge": "fundamental->crowding",
     "delivered": "line",
     "preferred_arc": "not scored: mutual pair -- its geometry belongs to the lens / rule-8 contract"
    },
@@ -278,8 +288,7 @@
   },
   "center_offset_x": 7.0,
   "line_kind_counts": {
-   "line": 11,
-   "arc": 2
+   "line": 13
   },
   "mutual_wedge_pairs": 1,
   "mutual_wedge_details": [
@@ -293,6 +302,38 @@
    364
   ],
   "mutual_pairs_closed_count": 2,
+  "mutual_pairs_closed": [
+   {
+    "pair": [
+     "crowding",
+     "fundamental"
+    ],
+    "status": "slim",
+    "variant": "offset-pair",
+    "sep": 12.0,
+    "delivered_form": "straight-rail",
+    "reason": "offset-pair rail (axis-parallel)",
+    "sag": [
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "pair": [
+     "crowding",
+     "quickfix"
+    ],
+    "status": "blocked",
+    "variant": "offset-pair",
+    "sep": 50.7,
+    "delivered_form": "straight-rail",
+    "reason": "offset-pair rail (axis-parallel)",
+    "sag": [
+     0.0,
+     0.0
+    ]
+   }
+  ],
   "mutual_pairs_exempt": [],
   "mutual_pairs_open": [],
   "symmetry_mirror_err": 0,
@@ -333,7 +374,7 @@
   "row_align_ge_060": true,
   "row_align_note": "report item: row alignment is no longer a veto (hand-pulled samples show row_align delta ~= 0)",
   "loop_lines_straight": true,
-  "loop_lines_note": "report item: 9/9 loop-member lines delivered as straight chords (owner ruling 2026-11-30), 0 by the placement mode's constructed template; 0 forced arc(s) (0 bulging into the loop) and 2 other non-straight delivery(ies) with measured reasons in loop_arcs.fallbacks; 2 mutual-pair loop member(s) delivered as a non-arc (lens / rule-8 contract, not scored)",
+  "loop_lines_note": "report item: 9/9 loop-member lines delivered as straight chords (owner ruling 2026-11-30), 0 by the placement mode's constructed template; 0 forced arc(s) (0 bulging into the loop) and 2 other non-straight delivery(ies) with measured reasons in loop_arcs.fallbacks; 4 mutual-pair loop member(s) delivered as a non-arc (lens / rule-8 contract, not scored)",
   "arrows_at_midpoint": true,
   "arrows_midpoint_note": "report item (owner rule 2026-12-06): all delivered arrowheads sit on the path midpoint with the heading carrying direction; 0 edge(s) off-pose: none"
  },
