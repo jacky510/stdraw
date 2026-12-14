@@ -20,6 +20,9 @@ from typing import Dict, List, Optional
 from . import __version__ as _PKG_VERSION
 from .gates import LENS_BULGE_MIN, arc_bulge
 from .anchors import rounded_tip as _rounded_tip
+# mutual-pair wedge tolerance (placement-balance acceptance band: wedge 0;
+# the corpus fixture measures chord tilt diff <= 1 deg as wedge-free)
+MUTUAL_WEDGE_DEG = 1.0
 from .themes import DEFAULT_STATIC_THEME as _CERT_THEME, get as _cert_theme_get
 from .repair import certificate_repair_hints, hints_block
 from .anchor_designations import designations_block as _designations_block
@@ -228,6 +231,12 @@ def scene_from_auto(v4: dict) -> dict:
             "from_layout": v4["meta"].get("from_layout"),
             # line-kind statistics (arc > straight > polyline hierarchy report)
             "line_kinds": [e["route"].get("kind") for e in v4["edges"]],
+            # delivered arrowhead poses (edge.arrow / edge.arrow_angle):
+            # the certificate re-verifies each pose against the route's
+            # midpoint (owner rule 2026-12-06, report item below); legacy
+            # layouts without arrow_angle keep their bytes (absent row)
+            "arrow_poses": [(e.get("arrow"), e.get("arrow_angle"))
+                            for e in v4["edges"]],
             # annotation pass-through: the corner legend rect shipped in
             # layout.json (re-verified in certificate_auto; always present),
             # the canvas it must sit inside, and the indices of the @delay
@@ -1383,6 +1392,25 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
                min(px for pl in polys.values() for px, _ in pl)) / 2
               if polys else nodes_cx)
     center_offset = round(abs(nodes_cx - all_cx), 1)
+    # mutual-pair wedge accounting (placement-balance caliber): a mutual
+    # pair whose two delivered chords tilt apart by more than WEDGE_DEG
+    # reads as a twisted pair (the manual house baseline measures 0; the
+    # corpus fixture acceptance band is wedge == 0).  Measured on the
+    # delivered anchors -- the same polylines the renderer draws.
+    _mut = {}
+    for i, e in enumerate(scene["edges"]):
+        _mut.setdefault(tuple(sorted((e["a"], e["b"]))), []).append(i)
+    mutual_wedge = []
+    for _k, _idx in sorted(_mut.items()):
+        if len(_idx) < 2:
+            continue
+        _tilts = []
+        for _i in _idx:
+            _a, _b = scene["anchors"][_i]["a"], scene["anchors"][_i]["b"]
+            _tilts.append(math.degrees(math.atan2(abs(_b[1] - _a[1]),
+                                                  abs(_b[0] - _a[0]))))
+        if abs(_tilts[0] - _tilts[1]) > MUTUAL_WEDGE_DEG:
+            mutual_wedge.append(list(_k))
     line_kind_counts = {}
     for k in scene.get("line_kinds") or []:
         line_kind_counts[k] = line_kind_counts.get(k, 0) + 1
@@ -1425,6 +1453,11 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
         "loop_cohesion_spread": loop_cohesion,
         "center_offset_x": center_offset,
         "line_kind_counts": line_kind_counts,
+        # mutual-pair wedge count (placement-balance caliber; report metric
+        # AND candidate-guard element -- the delivery ladder prefers a
+        # wedge-free candidate when one exists)
+        "mutual_wedge_pairs": len(mutual_wedge),
+        "mutual_wedge_details": mutual_wedge[:5],
         "bbox": [round(W), round(H)],
     }
     _cert_metrics_extensions(
@@ -1544,6 +1577,40 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
                "(lens / rule-8 contract, not scored)"
                % _la.get("mutual_pair_non_arc", 0)
                if _la.get("mutual_pair_non_arc", 0) else ""))
+    _ap = scene.get("arrow_poses")
+    if _ap and any(arr is not None for arr, _a in _ap):
+        # arrows on the segment midpoint (owner rule 2026-12-06; report
+        # item, not a gate): every delivered arrow pose is re-measured
+        # against the route's midpoint with the SAME single source the
+        # delivery layer used (annotations.edge_arrow_pose) -- the drawn
+        # arrowhead and the checked number cannot disagree.  Occlusion
+        # semantics: with the pose off the border there is no "tip buried
+        # in the card body" face anymore; direction is carried by the
+        # heading alone.
+        from .annotations import edge_arrow_pose as _eap
+        _bad = []
+        for _i, (arr, _ang) in enumerate(_ap):
+            if arr is None:
+                continue
+            # rail-form edges draw the offset rail, not the centre chord --
+            # the re-measure reads the DRAWN polyline (same source rule)
+            _rail = (scene.get("rail_polys") or {}).get(_i)
+            _poly = _rail if _rail is not None else scene["polylines"][_i]
+            _ctrl = None if _rail is not None else \
+                scene.get("ctrls", {}).get(_i)
+            _pose = _eap(_poly, _ctrl)
+            if _pose is None:
+                continue
+            if (math.hypot(_pose[0] - arr[0], _pose[1] - arr[1]) > 1.0
+                    or abs((_pose[2] - (_ang or 0.0) + 180.0) % 360.0
+                           - 180.0) > 1.0):
+                _bad.append(scene["edges"][_i]["a"] + "->"
+                            + scene["edges"][_i]["b"])
+        reports["arrows_at_midpoint"] = (not _bad)
+        reports["arrows_midpoint_note"] = (
+            "report item (owner rule 2026-12-06): all delivered arrowheads "
+            "sit on the path midpoint with the heading carrying direction; "
+            "%d edge(s) off-pose: %s" % (len(_bad), ", ".join(_bad[:5]) or "none"))
 
     if ring_mode:
         hard_ok = (g["box_press_zero"] and g["edge_box_clear_ge_16"] and

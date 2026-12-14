@@ -306,12 +306,18 @@ def test_layout_integration_and_determinism():
     b = layout(parse(open(CLASSIC, encoding="utf-8").read()))
     assert a == b                      # deterministic, same bytes
     edges = a["edges"]
-    # loop-member straight default (owner ruling 2026-11-30): no arc is
-    # requested for the loop members of this figure, so nothing can flatten
-    # below the readable floor here -- the degenerate machinery's corpus
-    # coverage moved to the template-arc figures (fixes-that-fail below).
+    # loop-member straight default (owner ruling 2026-11-30) x the 16-anchor
+    # default attachment caliber (owner ruling 2026-11-09): loop-member vg
+    # members whose midline chord is gate-dirty now get the 16-anchor
+    # straight-chord search in the terminal recheck (section 21.11) -- their
+    # marker is "loop-member-recheck", NOT "degenerate-arc": the degenerate
+    # floor machinery must stay silent on this figure (its corpus coverage
+    # lives in the template-arc figures, fixes-that-fail below).
     marked = [e for e in edges if e["route"].get("straightened_from")]
-    assert marked == []
+    for e in marked:
+        assert e["route"]["straightened_from"] == "loop-member-recheck", \
+            (e["a"], e["b"], e["route"]["straightened_from"])
+        assert e["route"]["kind"] == "line"
     fixes = os.path.join(ROOT, "benchmarks", "corpus", "classic",
                          "fixes-that-fail.cld")
     v4 = layout(parse(open(fixes, encoding="utf-8").read()))

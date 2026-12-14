@@ -298,10 +298,12 @@ function updateEdge(i) {
   var paths = g.querySelectorAll('path');
   if (paths[0]) paths[0].setAttribute('d', edgeD(e.pts));
   if (paths[1]) {
-    var n = e.pts.length, a = e.pts[n - 2], b = e.pts[n - 1];
-    var ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
-    var tip = roundedTip(a, b, e.b);   // corner anchors: tip on the rounded frame
-    paths[1].setAttribute('transform', 'translate(' + tip[0].toFixed(1) + ' ' + tip[1].toFixed(1) + ') rotate(' + ang.toFixed(1) + ')');
+    var pose = edgeArrowPose(e);   // midpoint pose (owner rule 2026-12-06)
+    if (!pose) {
+      var n = e.pts.length, a = e.pts[n - 2], b = e.pts[n - 1];
+      pose = [b[0], b[1], Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI];
+    }
+    paths[1].setAttribute('transform', 'translate(' + pose[0].toFixed(1) + ' ' + pose[1].toFixed(1) + ') rotate(' + pose[2].toFixed(1) + ')');
   }
   if (e.delay && e.dm) e.dm.setAttribute('d', annDelayMarkD(e.pts));   // @delay mark follows the route
   updateEndpointHandles(i);   // ref-scrubbed: endpoint handles track every redraw
@@ -361,6 +363,41 @@ function roundedTip(a, b, v) {
   return [ccx + (x - ccx) * r / d, ccy + (y - ccy) * r / d];
 }
 function anchor(n, toward) { return borderPoint([n.x, n.y], n.w / 2, nHH(n), toward); }
+// ── arrow midpoint pose (owner rule 2026-12-06) ──
+// The arrowhead rides the PATH MIDPOINT, direction by heading alone (the
+// arrival-end tip buried in the card body and stayed occluded during drags).
+// JS port of stdraw.annotations.edge_arrow_pose: arcs use the exact quadratic
+// midpoint/tangent; every other route is the polyline arc-length midpoint.
+function edgeArrowPose(e) {
+  if (e.arc && e.ctrl && e.pts.length >= 2) {
+    var p0 = e.pts[0], p1 = e.pts[e.pts.length - 1], c = e.ctrl;
+    var mx = 0.25 * p0[0] + 0.5 * c[0] + 0.25 * p1[0];
+    var my = 0.25 * p0[1] + 0.5 * c[1] + 0.25 * p1[1];
+    var ang = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) * 180 / Math.PI;
+    return [mx, my, ang];
+  }
+  var pts = e.pts, segs = [], total = 0, k;
+  for (k = 0; k + 1 < pts.length; k++) {
+    var dd = Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
+    if (dd > 1e-9) { segs.push([pts[k], pts[k + 1], dd]); total += dd; }
+  }
+  if (!segs.length) return null;
+  var half = total / 2, acc = 0;
+  for (k = 0; k < segs.length; k++) {
+    var s = segs[k];
+    if (acc + s[2] >= half - 1e-12) {
+      var t = (half - acc) / s[2];
+      var mx2 = s[0][0] + (s[1][0] - s[0][0]) * t;
+      var my2 = s[0][1] + (s[1][1] - s[0][1]) * t;
+      var ang2 = Math.atan2(s[1][1] - s[0][1], s[1][0] - s[0][0]) * 180 / Math.PI;
+      return [mx2, my2, ang2];
+    }
+    acc += s[2];
+  }
+  var sl = segs[segs.length - 1];
+  return [sl[1][0], sl[1][1],
+          Math.atan2(sl[1][1] - sl[0][1], sl[1][0] - sl[0][0]) * 180 / Math.PI];
+}
 // ── ref-scrubbed standard per-box anchor set (16 points) ──
 // Mirror of stdraw/anchors.py (authoritative Python caliber; the probe
 // cross-checks JS vs Python equality). All 16 points sit on the border
@@ -2191,10 +2228,12 @@ function reset() {
     else if (paths[0]) paths[0].setAttribute('d', edgeD(e.pts));
     if (e.delay && e.dm && e.dm0) e.dm.setAttribute('d', e.dm0);   // static @delay mark restored
     if (paths[1]) {
-      var n2 = e.pts.length, a = e.pts[n2 - 2], b = e.pts[n2 - 1];
-      var ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
-      var tip2 = roundedTip(a, b, e.b);   // corner anchors: tip on the rounded frame
-      paths[1].setAttribute('transform', 'translate(' + tip2[0].toFixed(1) + ' ' + tip2[1].toFixed(1) + ') rotate(' + ang.toFixed(1) + ')');
+      var pose2 = edgeArrowPose(e);   // midpoint pose (owner rule 2026-12-06)
+      if (!pose2) {
+        var n2 = e.pts.length, a2 = e.pts[n2 - 2], b2 = e.pts[n2 - 1];
+        pose2 = [b2[0], b2[1], Math.atan2(b2[1] - a2[1], b2[0] - a2[0]) * 180 / Math.PI];
+      }
+      paths[1].setAttribute('transform', 'translate(' + pose2[0].toFixed(1) + ' ' + pose2[1].toFixed(1) + ') rotate(' + pose2[2].toFixed(1) + ')');
     }
     var h = hitP(i);
     if (h) h.setAttribute('d', edgeD(e.pts));

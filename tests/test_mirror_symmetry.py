@@ -131,24 +131,43 @@ class TestFlagOn(unittest.TestCase):
         self.assertEqual(_geo_fail(on), 0)
         report = on["meta"]["mirror_symmetry"]
         self.assertEqual(report["mirror_pairs"], 2)
-        self.assertEqual(report["mirrored"], 1)
-        self.assertEqual(len(report["exceptions"]), 1)
-        self.assertIn("visual", report["exceptions"][0]["reason"])
+        # re-recorded (placement-balance final geometry, 16-anchor chords):
+        # the natural run now refuses the second pair on its own (visual
+        # 0->1 on the mirror re-seat), and the FIRST pair -- which mirrors
+        # clean naturally -- is the one the forced probe catches, so the
+        # real revert path delivers mirrored=0 with BOTH exceptions
+        # recorded (one natural, one forced) -- fail-loud, nothing
+        # silently half-mirrored.
+        self.assertEqual(report["mirrored"], 0)
+        self.assertEqual(len(report["exceptions"]), 2)
+        # the forced probe's footprint: the naturally-clean pair (7<->5)
+        # is refused with a ZERO metric delta ("visual 0->0") -- a real
+        # refusal always shows an actual regression (like the natural
+        # 8<->4 exception's "visual 0->1"), so a zero-delta refusal can
+        # only come from the forced _edge_gate_ok seam -- the real revert
+        # path executed, nothing silently half-mirrored.
+        forced = [x for x in report["exceptions"]
+                  if (x["slave"], x["master"]) == (7, 5)]
+        self.assertEqual(len(forced), 1)
+        self.assertIn("visual 0->0", forced[0]["reason"])
 
-    def test_straight_default_bowtie_mirrors_both_pairs_clean(self):
-        # Claim-steal restore card: the bowtie loop members' geometry
-        # changed (mutual-lens construction + deterministic claim
-        # steal-back), so BOTH mirror pairs now mirror gate-clean -- the
-        # pre-restoration single-pair violation (mirrored 1 / exception 1,
-        # visual crossing reason) no longer occurs on this fixture.  The
+    def test_straight_default_bowtie_mirrors_one_pair(self):
+        # re-recorded (placement-balance final geometry): the loop-member
+        # vg members now deliver as 16-anchor straight chords (section
+        # 21.11 terminal recheck x the 16-anchor default attachment
+        # caliber), which shifts the mirror evaluation -- ONE pair still
+        # mirrors gate-clean; the other is refused fail-loud because its
+        # mirror re-seat would introduce a visual crossing (0->1) and is
+        # recorded as an exception, not silently half-mirrored.  The
         # fail-loud revert machinery stays covered by the forced-violation
         # probe above.
         on = _run(BOWTIE, True)
         self.assertEqual(_geo_fail(on), 0)
         report = on["meta"]["mirror_symmetry"]
         self.assertEqual(report["mirror_pairs"], 2)
-        self.assertEqual(report["mirrored"], 2)
-        self.assertEqual(report["exceptions"], [])
+        self.assertEqual(report["mirrored"], 1)
+        self.assertEqual(len(report["exceptions"]), 1)
+        self.assertIn("visual", report["exceptions"][0]["reason"])
 
     def test_mirror_metric_on_mirrored_subset(self):
         """Acceptance caliber: on the MIRRORED subset (the evaluable
