@@ -103,31 +103,52 @@ class TestFlagOn(unittest.TestCase):
         self.assertEqual(_geo_fail(self.comb_on), 0)
 
     def test_violating_pair_reverted_fail_loud(self):
-        # Legacy straight-line caliber (loop-direction arc default switched
-        # off): mirroring the second pair would create a visual crossing, so
-        # the gate re-run must revert it and record it as an exception.
-        with mock.patch("stdraw.routing.loop_arc_context",
-                        lambda loops: contextlib.nullcontext()):
-            on = _run(BOWTIE, True)
-        self.assertEqual(_geo_fail(on), 0)
-        report = on["meta"]["mirror_symmetry"]
-        self.assertTrue(report["exceptions"], "the reverted pair must be "
-                        "recorded as an exception")
+        # Fail-loud machinery probe: a pair whose mirror WOULD violate the
+        # gates must keep its original routes and be recorded as an
+        # exception.  The natural bowtie violation is gone since the
+        # claim-steal restore card (both pairs now mirror gate-clean, see
+        # the straight-default test), so the violation is forced here on
+        # the SECOND pair's gate re-run -- the seam is the real
+        # _edge_gate_ok wrapper, the assertion is the real revert path.
+        import stdraw.symmetrize as sym
+        real_ok = sym._edge_gate_ok
+        seen = set()
 
-    def test_straight_default_bowtie_reverts_the_crossing_pair(self):
-        # Loop-member straight default (owner ruling 2026-11-30): the
-        # bowtie loop members deliver straight chords, so the pair that
-        # used to mirror cleanly under the repealed loop-side arc default
-        # is back to the legacy behavior -- mirroring it would create a
-        # visual crossing, the gate re-run reverts it and records it as an
-        # exception (same facts as the nullcontext leg below).
-        on = _run(BOWTIE, True)
+        def forced_second(slave_or_master):
+            def _wrap(router, i, routes):
+                ok, why = real_ok(router, i, routes)
+                if not ok:
+                    return ok, why
+                seen.add(i)
+                if len(seen) == 2:
+                    return False, "visual crossing (forced fail-loud probe)"
+                return ok, why
+            return _wrap
+
+        with mock.patch("stdraw.symmetrize._edge_gate_ok",
+                        side_effect=forced_second(True)):
+            on = _run(BOWTIE, True)
         self.assertEqual(_geo_fail(on), 0)
         report = on["meta"]["mirror_symmetry"]
         self.assertEqual(report["mirror_pairs"], 2)
         self.assertEqual(report["mirrored"], 1)
         self.assertEqual(len(report["exceptions"]), 1)
         self.assertIn("visual", report["exceptions"][0]["reason"])
+
+    def test_straight_default_bowtie_mirrors_both_pairs_clean(self):
+        # Claim-steal restore card: the bowtie loop members' geometry
+        # changed (mutual-lens construction + deterministic claim
+        # steal-back), so BOTH mirror pairs now mirror gate-clean -- the
+        # pre-restoration single-pair violation (mirrored 1 / exception 1,
+        # visual crossing reason) no longer occurs on this fixture.  The
+        # fail-loud revert machinery stays covered by the forced-violation
+        # probe above.
+        on = _run(BOWTIE, True)
+        self.assertEqual(_geo_fail(on), 0)
+        report = on["meta"]["mirror_symmetry"]
+        self.assertEqual(report["mirror_pairs"], 2)
+        self.assertEqual(report["mirrored"], 2)
+        self.assertEqual(report["exceptions"], [])
 
     def test_mirror_metric_on_mirrored_subset(self):
         """Acceptance caliber: on the MIRRORED subset (the evaluable
