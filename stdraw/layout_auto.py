@@ -1609,6 +1609,13 @@ def _residual_refine(nodes, edges, widths, card_h, cfg, adj, ring_plan,
 
     g0, cv0, det0 = _probe(pos, y)
     clean0 = (g0["pairs"] == 0 and g0["vis"] == 0 and _refine_clean(g0))
+    # Default OFF pending probe-delivery parity (measured on the burden-shift
+    # figure: the probe's wedge verdict disagrees with the delivered
+    # geometry, so an adoption that is probe-clean can still deliver a
+    # lines_no_coincidence breach). STDRAW_REFINE=1 enables the pass for
+    # diagnosis and for the parity work.
+    if not os.environ.get("STDRAW_REFINE"):
+        return None
     if os.environ.get("STDRAW_REFINE_DEBUG"):
         print(f"[refine] baseline clean={clean0} cv={cv0:.4f} det={det0:.3f} "
               f"gates={ {k: g0[k] for k in ('pairs','vis','coincide','clr_bad','own_press','ang_bad','mut_bad','gap_bad','snap_fail','corner_hit','ep_body_bad','wedge_bad')} }",
