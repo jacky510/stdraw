@@ -136,6 +136,13 @@ class AutoConfig:
     manual_anchor_language: bool = False
     target_h: int = 680
     aspect_min: float = 1.5
+    # same_rank hints (GLM-5.4 closure-verdict card, 2026-12-13 approved with
+    # modifications): declarative horizontal-chain groups.  Each inner list
+    # is one group; list order = left-to-right placement order (hard
+    # constraint, m4); group members share one row (rank pin); non-members
+    # are unconstrained.  None = no hints (byte-for-byte historical path).
+    # Validation fails fast on unknown ids and overlapping groups (m2).
+    same_rank: list = None
 
 
 def _cycle_break(nodes, edges):
@@ -190,7 +197,8 @@ def _has_solver():
         return False
 
 
-def _solve_positions(nodes, rows, widths, cfg: AutoConfig, linestyle, edges):
+def _solve_positions(nodes, rows, widths, cfg: AutoConfig, linestyle, edges,
+                     same_rank_chains=None):
     """Placement solver: CP-SAT available -> crossing-count + edge-length + regularity objective; otherwise the constructive method.
 
     Returns ({v: x_px}, engine, extra_meta) (box centers). y is decided by rows.
@@ -216,12 +224,12 @@ def _solve_positions(nodes, rows, widths, cfg: AutoConfig, linestyle, edges):
     det_budget = CP_SAT_DET_BUDGET if len(nodes) > 10 else None
 
     if _has_solver():
-        snap = cfg.snap_regular if len(nodes) <= 10 else cfg.grid
+        snap = cfg.snap_regular
         res, status = _cpsat_positions(nodes, rows, widths, cfg, einfo, max_x, snap,
-                                       det_budget)
+                                       det_budget, same_rank_chains)
         if res is None and snap != cfg.grid:      # 24px snap infeasible -> fall back to the 8px grid
             res, status = _cpsat_positions(nodes, rows, widths, cfg, einfo, max_x,
-                                           cfg.grid, det_budget)
+                                           cfg.grid, det_budget, same_rank_chains)
         if res is not None:
             extra = {}
             if det_budget is not None:
@@ -237,13 +245,18 @@ CP_SAT_DET_BUDGET = 8.0   # deterministic time budget (det units; measured on n2
 
 
 
-def _cpsat_positions(nodes, rows, widths, cfg, einfo, max_x, grid, det_budget=None):
+def _cpsat_positions(nodes, rows, widths, cfg, einfo, max_x, grid,
+                     det_budget=None, same_rank_chains=None):
     """CP-SAT: decision variables = box-center x; objective = crossing count + sum(|dx|); constraints = clearance/grid/bounds.
 
     det_budget: deterministic time budget (max_deterministic_time, the
     operation-count caliber) - past budget, take the current best incumbent
     (FEASIBLE) and stop proving optimality. None = no budget (the historical
     behavior: solve to optimality). Returns (solution or None, "optimal"/"feasible").
+    same_rank_chains: consecutive member pairs of each same_rank hint group
+    (card m4): list order = left-to-right within the shared row (directed;
+    implied by the unordered clearance constraints below, which it must
+    additionally satisfy).
     """
     try:
         from ortools.sat.python import cp_model
@@ -263,6 +276,13 @@ def _cpsat_positions(nodes, rows, widths, cfg, einfo, max_x, grid, det_budget=No
                 d = m.NewIntVar(0, max_x, "")
                 m.AddAbsEquality(d, xs[u] - xs[w])
                 m.Add(d >= need)
+    # same_rank order chains (card m4): list order = left-to-right within
+    # the shared row (directed clearance; implies the unordered constraint)
+    if same_rank_chains:
+        for (u, v) in same_rank_chains:
+            need = int(math.ceil((widths[u] + widths[v]) / 2.0)
+                       + cfg.min_gap)
+            m.Add(xs[u] + need <= xs[v])
     # crossing objective: two independent edges with interleaved row intervals -> reversed endpoint order means a crossing (conservative: close proximity not counted)
     cross_vars = []
     for i in range(len(einfo)):
@@ -2414,19 +2434,24 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                 cands = [{"name": "layered-cpsat",
                           "pos": dict(pos), "y": dict(y),
                           "rows": [list(r) for r in rows]}]
-                _gv_dot = graphviz_candidate(graph, nodes, widths, cfg, card_h,
-                                             "dot")
-                if _gv_dot:
-                    cands.append(dict(_gv_dot, name="graphviz-dot"))
-                _gv_neato = graphviz_candidate(graph, nodes, widths, cfg,
-                                               card_h, "neato")
-                if _gv_neato:
-                    cands.append(dict(_gv_neato, name="graphviz-neato"))
-                if topo_candidate is not None:
-                    cands.append(dict(topo_candidate, name="topology"))
-                _stress = stress_candidate(graph, nodes, widths, cfg, card_h)
-                if _stress:
-                    cands.append(dict(_stress, name="stress"))
+                # card m6: with same_rank hints present, only the CP-SAT
+                # layered path honors them (m1 v1 scope) -- the hint-blind
+                # challenger engines are disabled so the delivered winner
+                # cannot violate user hints.
+                if not cfg.same_rank:
+                    _gv_dot = graphviz_candidate(graph, nodes, widths, cfg, card_h,
+                                                 "dot")
+                    if _gv_dot:
+                        cands.append(dict(_gv_dot, name="graphviz-dot"))
+                    _gv_neato = graphviz_candidate(graph, nodes, widths, cfg,
+                                                   card_h, "neato")
+                    if _gv_neato:
+                        cands.append(dict(_gv_neato, name="graphviz-neato"))
+                    if topo_candidate is not None:
+                        cands.append(dict(topo_candidate, name="topology"))
+                    _stress = stress_candidate(graph, nodes, widths, cfg, card_h)
+                    if _stress:
+                        cands.append(dict(_stress, name="stress"))
                 # sweep-hybrid candidate REMOVED from the portfolio (measured:
                 # it won the quick-score on 4 graphs but delivered WORSE
                 # final grades -- groundwater best->uncertified, healthcare
@@ -2854,19 +2879,115 @@ def _card_metrics(graph, nodes, cfg: AutoConfig):
     return widths, card_h
 
 
+def _validate_same_rank(nodes, edges, deg0, same_rank):
+    """same_rank hint validation (card m2, fail fast): unknown ids,
+    overlapping groups, members without edges (the parking strip cannot
+    honor a rank pin).  Raises ValueError with the conflict path."""
+    known = set(nodes)
+    owner = {}
+    for gi, grp in enumerate(same_rank):
+        if not grp:
+            raise ValueError(f"same_rank group #{gi} is empty")
+        for v in grp:
+            if v not in known:
+                raise ValueError(f"same_rank group #{gi}: unknown node id "
+                                 f"{v!r}")
+            if v in deg0:
+                raise ValueError(f"same_rank group #{gi}: node {v!r} has no "
+                                 f"edges (parking-strip nodes cannot take a "
+                                 f"rank pin)")
+            if v in owner:
+                raise ValueError(
+                    f"same_rank group #{gi}: node {v!r} is already in group "
+                    f"#{owner[v]} (overlapping groups); conflict path: "
+                    f"{same_rank[owner[v]]} vs {grp}")
+            owner[v] = gi
+
+
+def _same_rank_contract(core, edges, same_rank):
+    """Contract same_rank groups for layering (card m1): each group is
+    represented by its first member; intra-group edges are dropped (they
+    become flat same-row edges at routing, which the router handles);
+    cross-group edges redirect to representatives.  Returns
+    (core2, edges2, rep_of, order_chains) where order_chains are the
+    consecutive member pairs encoding left-to-right placement (m4)."""
+    rep_of = {}
+    order_chains = []
+    members_of = {}
+    for grp in same_rank:
+        rep = grp[0]
+        members_of[rep] = list(grp)
+        for v in grp:
+            rep_of[v] = rep
+        for i in range(len(grp) - 1):
+            order_chains.append((grp[i], grp[i + 1]))
+    seen = set()
+    core2 = []
+    for v in core:
+        r = rep_of.get(v, v)
+        if r not in seen:
+            seen.add(r)
+            core2.append(r)
+    edges2 = []
+    seen_e = set()
+    for (a, b) in edges:
+        ra, rb = rep_of.get(a, a), rep_of.get(b, b)
+        if ra == rb:
+            continue          # intra-group flat edge: layering drops it
+        if (ra, rb) in seen_e:
+            continue          # parallel redirects collapse (deterministic)
+        seen_e.add((ra, rb))
+        edges2.append((ra, rb))
+    # expand representatives back into core list position order
+    core2 = []
+    seen = set()
+    for v in core:
+        r = rep_of.get(v, v)
+        if r in seen:
+            continue
+        seen.add(r)
+        core2.append(r)
+        for m in members_of.get(r, []):
+            if m != r and m not in seen:
+                seen.add(m)
+                core2.append(m)
+    return core2, edges2, rep_of, order_chains, members_of
+
+
 def _layered_placement(core, nodes, edges, deg0, widths, cfg: AutoConfig,
                        linestyle):
     """② layering (cycle breaking + longest path + empty-layer compression)
     + ③ placement (CP-SAT/construct x positions + even-row y + the isolated
     node parking strip).  The default layered path of the mode chain."""
-    _, dag = _cycle_break(core, edges)
-    layer = _layers(core, dag)
-    nrow = max(layer.values()) + 1 if core else 1
-    rows = [[v for v in core if layer[v] == r] for r in range(nrow)]
+    chains = None
+    members_of = None
+    if cfg.same_rank:
+        # same_rank hints (card m1/m2): contract groups for layering, then
+        # expand members back at their representative's layer.  Intra-group
+        # edges drop out of the layering (they become flat same-row edges
+        # at routing).
+        _validate_same_rank(nodes, edges, deg0, cfg.same_rank)
+        core_l, edges_l, rep_of, chains, members_of = _same_rank_contract(
+            core, edges, cfg.same_rank)
+        _, dag = _cycle_break(core_l, edges_l)
+        layer = _layers(core_l, dag)
+        for rep, ms in members_of.items():
+            for m in ms:
+                layer[m] = layer[rep]
+        nrow = max(layer.values()) + 1 if core_l else 1
+        rows = [[v for v in core if layer.get(v, 0) == r]
+                for r in range(nrow)]
+    else:
+        _, dag = _cycle_break(core, edges)
+        layer = _layers(core, dag)
+        nrow = max(layer.values()) + 1 if core else 1
+        rows = [[v for v in core if layer[v] == r] for r in range(nrow)]
     rows = [r for r in rows if r]
     _timing.mark("layering")
 
-    pos, engine, pos_meta = _solve_positions(core, rows, widths, cfg, linestyle, edges)
+    pos, engine, pos_meta = _solve_positions(core, rows, widths, cfg,
+                                             linestyle, edges,
+                                             same_rank_chains=chains)
 
     # y coordinates (even rows -> the foundation of the regularity gate)
     y = {v: cfg.top + r * cfg.pitch for r, vs in enumerate(rows) for v in vs}

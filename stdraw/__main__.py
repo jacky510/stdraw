@@ -106,6 +106,11 @@ def main(argv=None):
     ap.add_argument("--hub-side", default=None, metavar="NODE=left|right,...",
                     help="v0.7.11 deterministic constraint (comb layouts): explicit "
                          "hub side assignment, e.g. wdc=left,stx=right")
+    ap.add_argument("--same-rank", default=None, metavar="G1A,G1B,...;G2A,...",
+                    help="same_rank hints (2026-12-13 card): semicolon-separated "
+                         "groups of nodes pinned to one row, comma order = "
+                         "left-to-right within the group (hard constraint; "
+                         "certification fails if the delivery violates it)")
     ap.add_argument("--name", default="", help="graph name (default: the DSL graph name)")
     ap.add_argument("--theme", default=DEFAULT_STATIC_THEME, choices=sorted(THEMES),
                     help="2D demo HTML theme (default: light = the current production face)")
@@ -210,6 +215,12 @@ def main(argv=None):
                 _v = _v.strip().lower()
                 if _v in ("left", "right"):
                     cfg.hub_side[_k.strip()] = _v
+    if a.same_rank:
+        cfg.same_rank = []
+        for _grp in a.same_rank.split(";"):
+            members = [v.strip() for v in _grp.split(",") if v.strip()]
+            if members:
+                cfg.same_rank.append(members)
     if a.anchor_language == "off":
         cfg.manual_anchor_language = False
     if a.from_layout and a.solve_grid:
