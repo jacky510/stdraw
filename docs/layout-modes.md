@@ -532,9 +532,12 @@ id 顺序）驱动；同构图的对应节点同色 → 对应槽位。已验证
   3D）**不显示锚点圆点与端点把手圆圈**；交互层锚点圆点 hover 才显示且
   **缺省关闭**（工具栏开关保留，probe hook `__stdrawSetAnchorToggle`）；
   端点把手圆圈缺省隐藏，边 hover 或端点拖拽中才淡入（`.stdraw-ep.vis`）。
-- **交互语义**：hover 方框显示 16 锚点（工具栏可关）；边端点（起点+箭头
-  端）可单独拖动，松手吸附到**端点所属框**的最近标准锚点（并列取
-  ANCHOR_IDS 序靠前者）；点击可见锚点 = 显式指派（最近落点端点胜出）。
+- **交互语义**：hover 方框显示 36 锚位词表（g1–g7 梯 + 四角 + 四中点，
+  ADR-0018；工具栏可关）；边端点（起点+箭头端）可单独拖动，松手吸附到
+  **端点所属框**的 36 梯最近梯位（≤10 viewBox 单位容差，tie 取
+  ANCHOR_IDS 序靠前者）；点击可见锚点 = 显式指派（同 36 梯最近胜）；
+  `stdAnchorToward`（waypoint / 未指定兄弟端）仍取旧 16 集保 CLI 回放
+  一致。
 - **user-anchored 重投影**：显式指派（拖拽吸附/点击/`__stdrawApplyLayout`
   `edge_anchors`）后，节点拖动只把端点**重投影到同一锚位**（按 live 几何
   重算坐标），不漂移；导出 layout 的 `edges[].anchors {src,dst}` 随
@@ -577,8 +580,10 @@ id 顺序）驱动；同构图的对应节点同色 → 对应槽位。已验证
    映射与 k 无关**——id 在 DSL（`@anchors src=..,dst=..`，规范序
    `@loops → @anchors → @delay`，parse(dumps(g)) == g 保持）、layout.json
    （`edges[].anchor_ids`，仅实际按指定交付的边携带）、交互层 manual-layout
-   导出与 `--from-layout` 回放之间无歧义；旧 16 锚集是词汇子集，交互层
-   hover/吸附不动。
+   导出与 `--from-layout` 回放之间无歧义；旧 16 锚集是词汇子集；交互层
+   hover 圆点与显式指定面（点击指派 / 端点拖拽释放 / `__stdrawApplyLayout`）
+   已同批扩到 36 词表——按 36 梯最近梯位吸附（tie→低 ANCHOR_IDS 序号），
+   `stdAnchorToward`（waypoint / 未指定兄弟端）仍留 16 集保 CLI 回放一致。
 2. **判据**：`anchors_standard` = 端点在框上（≤0.75px，原容差）+ 出/入角
    ≥ 角度地板（ANCHOR_MIN_DEG；dense hub 保留宽容地板）。成员制与 dense
    槽格豁免退役；无任何阈值放宽（两腿都是既有记账）。DSL/回放指定锚走

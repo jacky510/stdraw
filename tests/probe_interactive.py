@@ -44,6 +44,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EX = os.path.join(ROOT, "examples", "classic-cld-growth-and-burden.cld")
 PY = sys.executable
 
+# 36-ladder card: JS ANCHOR_IDS order mirror (legacy 16 first, then g3..g7
+# per side) — identical to the interactive layer's stdAnchors order, so the
+# endpoint-release expectation recomputed over this ladder uses the same
+# tie-break (lower index wins) as the JS nearest-anchor scan.
+_ANCHOR_IDS_36 = ("n", "e", "s", "w", "ne", "se", "sw", "nw",
+                  "n-g1", "n-g2", "e-g1", "e-g2", "s-g1", "s-g2", "w-g1", "w-g2",
+                  "n-g3", "n-g4", "n-g5", "n-g6", "n-g7",
+                  "e-g3", "e-g4", "e-g5", "e-g6", "e-g7",
+                  "s-g3", "s-g4", "s-g5", "s-g6", "s-g7",
+                  "w-g3", "w-g4", "w-g5", "w-g6", "w-g7")
+
 
 def _pin_local_stdraw():
     """ref-scrubbed same-tree self-check (same as probe_drag_follow): when running
@@ -1162,12 +1173,13 @@ def main():
                 "preserved)", ok_c and fl2 is not None and len(w5) == 2,
                [fl2, json.dumps(w5)])
 
-            # ══ ref-scrubbed: 16 standard anchors + endpoint drag/snap/assign ══
+            # ══ ref-scrubbed: 36-anchor vocabulary + endpoint drag/snap/assign ══
             # Fresh page load: the sections above intentionally leave pins /
             # free fold points / seeded layouts behind; the anchor probes need
             # the pristine engine-default geometry.
             from stdraw.anchors import nearest_anchor as _py_nearest
             from stdraw.anchors import standard_anchors as _py_anchors
+            from stdraw.anchors import anchor_point as _py_anchor_point
             pg.goto("file://" + demo.replace("\\", "/"))
             pg.wait_for_timeout(400)
             lay_a = json.loads(pg.evaluate(
@@ -1205,31 +1217,43 @@ def main():
             chk("mouse leave hides all endpoint handle dots again",
                 all(v[2] == "0" for v in ep_left), f"vis={ep_left[:4]}")
 
-            # A1. hover shows the 16 standard anchor dots (toggle explicitly
+            # A1. hover shows the 36-anchor vocabulary dots (toggle explicitly
             # on -- default caliber is off since ref-scrubbed)
             pg.evaluate("window.__stdrawSetAnchorToggle(true)")
             pg.locator(f'g[data-node="{vid_a}"]').hover()
             pg.wait_for_timeout(100)
             dots = pg.evaluate("window.__stdrawAnchorDots()")
-            chk("hover shows 16 standard anchor dots",
-                len(dots) == 16 and all(d[0] == vid_a for d in dots),
+            chk("hover shows the 36-anchor vocabulary dots",
+                len(dots) == 36 and all(d[0] == vid_a for d in dots),
                 f"node={vid_a} dots={len(dots)}")
 
-            # A2. JS anchor coordinates == stdraw.anchors Python caliber
-            # (live geometry — h already synced to the rendered card)
+            # A2. JS anchor vocabulary == stdraw.anchors Python caliber
+            # (live geometry — h already synced to the rendered card).
+            # 36-ladder card: the first 16 entries stay byte-stable with
+            # standard_anchors; ALL 36 ids are checked per id against
+            # anchors.anchor_point (g1..g7 included).
             geom_a = pg.evaluate(f"window.__stdrawNodeGeom('{vid_a}')")
             js_a = pg.evaluate(f"window.__stdrawAnchors('{vid_a}')")
             py_a = _py_anchors(geom_a["x"], geom_a["y"],
                                geom_a["w"] / 2.0, geom_a["h"] / 2.0)
             mism = [[j[0], j[1], j[2], p[1], p[2]]
-                    for j, p in zip(js_a, py_a)
+                    for j, p in zip(js_a[:16], py_a)
                     if j[0] != p[0]
                     or abs(j[1] - p[1]) > 0.02 or abs(j[2] - p[2]) > 0.02]
-            chk("JS anchor coords == stdraw.anchors caliber (16/16)",
-                len(js_a) == 16 and not mism, f"mismatch={mism[:3]}")
-            chk("anchor dots carry the fixed ANCHOR_IDS order",
-                [d[1] for d in dots] == [p[0] for p in py_a],
-                f"dots={[d[1] for d in dots]}")
+            chk("JS first-16 anchor coords == anchors.standard_anchors (16/16)",
+                len(js_a) == 36 and not mism, f"mismatch={mism[:3]}")
+            mism36 = []
+            for j in js_a:
+                pp = _py_anchor_point(geom_a["x"], geom_a["y"],
+                                      geom_a["w"] / 2.0, geom_a["h"] / 2.0,
+                                      j[0])
+                if pp is None or abs(pp[0] - j[1]) > 0.02 or abs(pp[1] - j[2]) > 0.02:
+                    mism36.append([j[0], j[1], j[2], pp])
+            chk("JS 36-anchor vocabulary == anchors.anchor_point per id (36/36)",
+                len(js_a) == 36 and not mism36, f"mismatch={mism36[:3]}")
+            chk("anchor dots carry the fixed stdAnchors order",
+                [d[1] for d in dots] == [p[0] for p in js_a],
+                f"dots={[d[1] for d in dots][:6]}...")
 
             # A3. the toggle hides / restores the dots (asserted under an
             # ACTIVE hover — dots vanishing because the hover was lost would
@@ -1249,7 +1273,7 @@ def main():
             pg.wait_for_timeout(80)
             dots_on = pg.evaluate("window.__stdrawAnchorDots()")
             chk("anchor toggle on restores dots under active hover",
-                len(dots_on) == 16 and
+                len(dots_on) == 36 and
                 pg.evaluate("window.__stdrawAnchorToggleState()") is True,
                 f"dots={len(dots_on)}")
             pg.evaluate("window.__stdrawSetAnchorToggle(false)")
@@ -1275,12 +1299,21 @@ def main():
             edge_a = lay_a["edges"][ei_t]
             geom_e0 = pg.evaluate(
                 f"window.__stdrawNodeGeom('{edge_a['a'] if end_t == 0 else edge_a['b']}')")
-            # release 12px below-left of the start endpoint: the Python
-            # nearest-anchor caliber must predict the snapped anchor id
+            # release 12px below-left of the start endpoint: the nearest-
+            # anchor caliber must predict the snapped anchor id. 36-ladder
+            # card: the JS release snap resolves over the 36 vocabulary, so
+            # the expectation is recomputed over the same ladder (nearest
+            # anchor_point coordinate, tie -> lower ladder order).
             rel_vx, rel_vy = tgt[2] - 12.0, tgt[3] + 12.0
-            exp_aid, exp_x, exp_y = _py_nearest(
-                geom_e0["x"], geom_e0["y"], geom_e0["w"] / 2.0,
-                geom_e0["h"] / 2.0, rel_vx, rel_vy)
+            _best36 = None
+            for _aid in _ANCHOR_IDS_36:
+                _p = _py_anchor_point(geom_e0["x"], geom_e0["y"],
+                                      geom_e0["w"] / 2.0, geom_e0["h"] / 2.0,
+                                      _aid)
+                _d = math.hypot(_p[0] - rel_vx, _p[1] - rel_vy)
+                if _best36 is None or _d < _best36[0] - 1e-9:
+                    _best36 = (_d, _aid, _p[0], _p[1])
+            exp_aid, exp_x, exp_y = _best36[1], _best36[2], _best36[3]
             sx0, sy0 = _to_screen(pg, tgt[2], tgt[3])
             rx0, ry0 = _to_screen(pg, rel_vx, rel_vy)
             _drag(pg, sx0, sy0, rx0 - sx0, ry0 - sy0, steps=4, settle=30)

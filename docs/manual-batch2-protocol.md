@@ -43,10 +43,11 @@
 - **节点**：直接拖卡片。
 - **边样式**：双击一条边循环切换 `auto → straight → arc → free`；
   `free` 后拖边可插入折点手柄（每条边最多 3 个折点），拖折点即钉住该边。
-- **边锚点**：鼠标悬停在某张卡片上会显示它的 16 个标准锚点
-  （n / s / e / w / 四角 / 黄金分割点等）；点击一个可见锚点，就把它
+- **边锚点**：鼠标悬停在某张卡片上会显示它的 36 锚位词表
+  （n / s / e / w / 四角 + 每边 g1..g7 梯位：黄金位 g1/g2、中点 g3、
+  1/4–3/4 位 g4/g5、近角位 g6/g7，ADR-0018 口径）；点击一个可见锚点，就把它
   显式指定给最近的那条连边端点（导出为 `edges[].anchors.src/dst`，
-  形如 `n` / `se` / `g1` 等）。同侧多条边的锚点想怎么分组就怎么点。
+  形如 `n` / `se` / `s-g2` 等）。同侧多条边的锚点想怎么分组就怎么点。
 - 弧线的弯向/弧度也可以通过锚点+样式的组合随意调。
 
 ## 3. 「都不满意」也如实导出
@@ -68,6 +69,12 @@
 - 每份 `<graph>-jacky.json` 可用 `--from-layout` 重放复核：
   `stdraw layout <sources>/<graph>.cld --outdir <检查目录> --from-layout <graph>-jacky.json`
   （人工口径下自动管线的结构门读 N/A，其余门如实评级，见
-  docs/grading-contract.md §3.1）。
+  docs/grading-contract.md §3.1）。**回退知情人注**：几何上会让路线压到
+  节点自己框的锚位指定（违 H 硬门）会被引擎按 §21.4 行 0.1
+  「anchor-rejected」回退到引擎自送路线，并在
+  `certificate.json` 的 `from_layout.manual_fallback` 里如实记账
+  （含 edge / reason / user_anchors）；stderr 不打印、layout.json
+  `anchor_ids` 不带该端——这是设计内回退，不是丢失；重放渲染可能与
+  预览不同，先查该账本再定性。
 - 后续消费：偏好对进入人工锚点库（第一批先例 =
   `benchmarks/manual/`，PROVENANCE 记来源与日期）。
