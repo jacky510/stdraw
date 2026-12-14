@@ -43,6 +43,8 @@ meta.placement == "ring-cycle".
 import math
 from collections import defaultdict
 
+from .routing import CLEARANCE as _CLEARANCE
+
 MAX_RING_N = 12            # trigger upper bound: small graphs
 
 # Ring form battery manual band (2026-11-16 recalibration, kanban task on
@@ -477,6 +479,55 @@ def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0):
                 seen_e.add(p)
                 segs.append((rpos[a], rpos[b], frozenset((a, b))))
 
+    def _seg_rect_dist(seg, rect):
+        """Minimum distance between a segment and an axis-aligned rect
+        (0 when they intersect).  Used by the residual scan's corridor
+        penalty: a placed chord passing within CLEARANCE of a candidate
+        rect means that chord would have to detour around the card."""
+        (q1, q2) = seg
+        rx0, ry0, rx1, ry1 = rect
+
+        def _pt_seg(p, a, b):
+            ax, ay = a; bx, by = b; px, py = p
+            dx, dy = bx - ax, by - ay
+            L2 = dx * dx + dy * dy
+            t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / L2))
+            return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+        def _seg_seg(a1, b1, a2, b2):
+            d1 = (b1[0] - a1[0], b1[1] - a1[1])
+            d2 = (b2[0] - a2[0], b2[1] - a2[1])
+            denom = d1[0] * d2[1] - d1[1] * d2[0]
+            if denom != 0:
+                s = ((a2[0] - a1[0]) * d2[1] - (a2[1] - a1[1]) * d2[0]) / denom
+                t = ((a2[0] - a1[0]) * d1[1] - (a2[1] - a1[1]) * d1[0]) / denom
+                if 0 <= s <= 1 and 0 <= t <= 1:
+                    return 0.0
+            return min(_pt_seg(a1, a2, b2), _pt_seg(b1, a2, b2),
+                       _pt_seg(a2, a1, b1), _pt_seg(b2, a1, b1))
+
+        if (rx0 <= q1[0] <= rx1 and ry0 <= q1[1] <= ry1) or \
+           (rx0 <= q2[0] <= rx1 and ry0 <= q2[1] <= ry1):
+            return 0.0
+        corners = ((rx0, ry0), (rx1, ry0), (rx1, ry1), (rx0, ry1))
+        return min(_seg_seg(q1, q2, corners[i], corners[(i + 1) % 4])
+                   for i in range(4))
+
+    def _add_blocked(px, py, v):
+        """Corridor penalty (placement-side detour feedback): how many
+        already-placed chords pass within CLEARANCE of the candidate
+        rect -- each one is an edge the router would have to bend around
+        this card (detour = placement failure compensation).  Chords
+        incident to v are excluded (they terminate at v anyway)."""
+        rect = _rect(v, px, py)
+        c = 0
+        for q1, q2, eids in segs:
+            if v in eids:
+                continue
+            if _seg_rect_dist((q1, q2), rect) < _CLEARANCE:
+                c += 1
+        return c
+
     def _add_cross(px, py, v):
         """New straight-proxy crossings added by placing v at candidate (px,py) (against placed neighbors)."""
         c = 0
@@ -508,12 +559,15 @@ def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0):
                     if not _free(v, px, py):
                         continue
                     cross = _add_cross(px, py, v)
-                    key = (cross, abs(d), abs(f - 0.42) if zone == "inner" else 1.0 + abs(f - 1.3),
+                    blocked = _add_blocked(px, py, v)
+                    key = (cross, blocked, abs(d),
+                           abs(f - 0.42) if zone == "inner" else 1.0 + abs(f - 1.3),
                            px, py)
                     if best is None or key < best[0]:
                         best = (key, px, py, zone, f)
-                if best is not None and best[0][0] == 0 and zone == "inner":
-                    break       # zero crossings inside the ring already; no need to scan further
+                if (best is not None and best[0][0] == 0 and best[0][1] == 0
+                        and zone == "inner"):
+                    break       # zero crossings + zero blocked corridors inside the ring; no need to scan further
             if best is not None:
                 break
         if best is None:

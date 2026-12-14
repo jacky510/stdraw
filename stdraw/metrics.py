@@ -669,6 +669,23 @@ def _cert_distribution(polys, nodes, ids, ring_mode, radial_mode):
     return avg_len, row_rate, min_gap, cv
 
 
+def nn_center_cv(cen):
+    """Global nearest-center-distance CV over node centers -- the
+    certificate ``spacing_cv`` caliber, exposed as a single source so the
+    layout-layer regularity penalty (ring family, ADR-0022 fix 3)
+    measures the SAME number the certificate reports.  ``cen`` maps node
+    id -> (x, y) center."""
+    ids = list(cen)
+    nn = []
+    for a in ids:
+        dists = [math.dist(cen[a], cen[b]) for b in ids if b != a]
+        if dists:
+            nn.append(min(dists))
+    mean_nn = sum(nn) / len(nn) if nn else 0.0
+    return (math.sqrt(sum((d - mean_nn) ** 2 for d in nn) / len(nn)) / mean_nn) \
+        if nn and mean_nn else 0.0
+
+
 def _cert_regularity(scene, nodes, ids, ring_mode, radial_mode, ring_nodes,
                      radial, column_mode, column_spine, comb_mode, comb,
                      sym_mode, bowtie_mode, spine_mode, spine_wing, symmetry):
