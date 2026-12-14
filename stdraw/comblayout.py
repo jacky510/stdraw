@@ -30,6 +30,8 @@ Geometry (all coordinates on the 2px grid):
 """
 import math
 
+from .themes import DEFAULT_STATIC_THEME, get as _theme_get
+
 
 class InfeasibleComb(Exception):
     """Raised when the comb template cannot be realized (e.g. deg0 strip)."""
@@ -39,6 +41,9 @@ MAX_COMB_N = 12   # trigger upper bound, same caliber as the other small-graph m
 MIN_SOURCES = 3   # K_{3,2} minimum: below this the pair is not a bilateral hub pair
 HUB_CORRIDOR = 110    # extra corridor px beyond the clearance reserve in hub_dx
 HUB_DX_MIN = 200      # aesthetic floor for the hub half-span
+# rounded-card corner radius (same source the renderer draws and the
+# certificate's corner-hit meter measures with: themes DEFAULT_STATIC_THEME)
+CARD_CORNER_R = float(_theme_get(DEFAULT_STATIC_THEME)["card_radius"])
 
 
 def _adjacency(edges):
@@ -304,17 +309,84 @@ def _spread_border_ys(desired, lo, hi, sep=FAN_SEP_MIN):
     return {k: v for k, v in zip(order, vals)}
 
 
+def _joint_hub_slots(boxes, h, sources, desired):
+    """Corner-safe joint slot allocation for one hub's facing border.
+
+    The registry-24 mechanism (placement-residual card): the full-border
+    spread of the tier-1 fan can push slots into the rounded-corner arc
+    zones (a 44px hub border offers only ~3 corner-arc-safe slots: the
+    straight span is ``2 * (hh - R)``) -- the delivered tips then stab the
+    corner arc and the anchors_standard gate reads corner-hit.  The joint
+    allocation re-distributes the fan over the hub's WHOLE facing outline:
+
+      1. full-band spread (today's behavior) when every slot already sits
+         in the corner-safe band -- byte-identical passthrough;
+      2. safe-band-only spread when every source fits the corner-safe band;
+      3. joint side allocation: the extreme-row sources overflow onto the
+         hub's horizontal (top/bottom) border slots near the facing corner
+         (corner-safe x, mirrored across the two hubs by construction), the
+         middle rows keep the facing-border safe band.  Slot order follows
+         the source row order (the fan's non-crossing condition).
+
+    Returns ``{source: ("v", y) | ("p", [x, y])}`` or None when nothing
+    fits (the caller widens the hub span and retries, as before).
+    """
+    cx, cy, hw, hh = boxes[h]
+    lo_full = cy - (hh - 3)
+    hi_full = cy + (hh - 3)
+    spread = _spread_border_ys(desired, lo_full, hi_full)
+    if spread is None:
+        return None
+    if all(abs(v - cy) <= hh - CARD_CORNER_R + 1e-9 for v in spread.values()):
+        return {s: ("v", spread[s]) for s in spread}
+    lo_safe = cy - (hh - CARD_CORNER_R)
+    hi_safe = cy + (hh - CARD_CORNER_R)
+    safe = _spread_border_ys(desired, lo_safe, hi_safe)
+    if safe is not None:
+        return {s: ("v", safe[s]) for s in safe}
+    cap = int((hi_safe - lo_safe) // FAN_SEP_MIN) + 1
+    k_overflow = len(spread) - cap
+    if cap <= 0 or k_overflow < 1:
+        return None
+    order = sorted(sources, key=lambda s: (boxes[s][1], s))
+    k_top = (k_overflow + 1) // 2
+    k_bot = k_overflow - k_top
+    top_srcs = order[:k_top]
+    bot_srcs = order[len(order) - k_bot:] if k_bot else []
+    mid = [s for s in order if s not in set(top_srcs) | set(bot_srcs)]
+    safe_mid = _spread_border_ys({s: desired[s] for s in mid}, lo_safe, hi_safe)
+    if safe_mid is None:
+        return None
+    out = {s: ("v", safe_mid[s]) for s in safe_mid}
+    # horizontal-border overflow slots: on the inset border plane nearest
+    # the sources' side, stepping away from the corner-safe edge; the slot
+    # x stays inside the corner-arc-safe span (|x - cx| <= hw - R - 2)
+    sgn = 1.0 if boxes[order[0]][0] > cx else -1.0
+    for i, s in enumerate(top_srcs):
+        xoff = hw - CARD_CORNER_R - 2 - i * FAN_SEP_MIN
+        out[s] = ("p", [int(round((cx + sgn * xoff) / 2.0) * 2),
+                        int(cy - hh)])
+    for i, s in enumerate(bot_srcs):
+        xoff = hw - CARD_CORNER_R - 2 - i * FAN_SEP_MIN
+        out[s] = ("p", [int(round((cx + sgn * xoff) / 2.0) * 2),
+                        int(cy + hh)])
+    return out
+
+
 def _side_fan_lines(pos, y, widths, card_h, plan, cfg, margin=4.0,
                     ang_margin=2.0):
     """Tier-1 straight-fan construction: every hub edge as the segment
     between the two facing-border anchors (_side_anchor on both boxes), with
     hub-side anchor slots spread along the border (no stacking).
 
-    Acceptance (analytic self-checks, same caliber as _hub_fan_clear):
-      - anchors exist and sit on the facing vertical border planes with a
-        non-negative corridor between them (no own-box re-entry);
+    Registry-24: hub-side slots come from ``_joint_hub_slots`` -- the
+    corner-safe joint allocation (facing-border safe band, overflow rows on
+    the hub's horizontal borders).  Acceptance (analytic self-checks, same
+    caliber as _hub_fan_clear):
+      - anchors exist and sit on their border planes with a non-negative
+        corridor between them (no own-box re-entry);
       - dense clearance vs every unrelated box >= clearance + margin;
-      - both departure angles vs the vertical border tangent
+      - both departure angles vs the local border tangent
         >= ANCHOR_MIN_DEG + ang_margin.
     Returns {(a, b): {"kind": "line", "points": [pa, pb]}} for the directed
     hub edges (both declaration directions), or None when any check fails
@@ -323,9 +395,8 @@ def _side_fan_lines(pos, y, widths, card_h, plan, cfg, margin=4.0,
     from .routing import ANCHOR_MIN_DEG
     from .visibility import seg_rect_distance
     boxes = {v: (pos[v], y[v], widths[v] / 2.0, card_h / 2.0) for v in pos}
-    # hub-side anchor slots: raw crossing y per (hub, source), then a
-    # deterministic spread inside the hub's facing border segment
-    hub_ys = {}
+    # hub-side anchor slots: corner-safe joint allocation per hub
+    hub_slots = {}
     for h in plan["hubs"]:
         desired = {}
         for s in plan["sources"]:
@@ -333,17 +404,21 @@ def _side_fan_lines(pos, y, widths, card_h, plan, cfg, margin=4.0,
             ox = boxes[s][0]
             t = hw / abs(ox - cx)
             desired[s] = cy + (boxes[s][1] - cy) * t
-        spread = _spread_border_ys(desired, boxes[h][1] - (boxes[h][3] - 3),
-                                   boxes[h][1] + (boxes[h][3] - 3))
-        if spread is None:
+        slots = _joint_hub_slots(boxes, h, plan["sources"], desired)
+        if slots is None:
             return None
-        hub_ys.update({(h, s): v for s, v in spread.items()})
+        hub_slots.update({(h, s): v for s, v in slots.items()})
     out = {}
     for s in plan["sources"]:
         for h in plan["hubs"]:
             pa = _side_anchor(boxes[s], boxes[h])
-            pb = _side_anchor(boxes[h], boxes[s],
-                              y_override=hub_ys.get((h, s)))
+            slot = hub_slots.get((h, s))
+            if pa is None or slot is None:
+                return None
+            if slot[0] == "v":
+                pb = _side_anchor(boxes[h], boxes[s], y_override=slot[1])
+            else:
+                pb = [int(slot[1][0]), int(slot[1][1])]
             if pa is None or pb is None:
                 return None
             # corridor sanity: both anchors sit on their facing border
@@ -363,9 +438,12 @@ def _side_fan_lines(pos, y, widths, card_h, plan, cfg, margin=4.0,
             n = _m.hypot(dx, dy)
             if n < 1e-9:
                 return None
-            # both borders are vertical (tangent (0,1)): one check covers
-            # both departure angles
-            c = abs(dy) / n
+            # departure angles vs the LOCAL border tangent: vertical for
+            # facing-border slots (tangent (0,1)), horizontal for the
+            # top/bottom overflow slots (tangent (1,0))
+            on_x = (abs(abs(pb[0] - boxes[h][0]) - boxes[h][2])
+                    <= abs(abs(pb[1] - boxes[h][1]) - boxes[h][3]))
+            c = abs(dy) / n if on_x else abs(dx) / n
             if _m.degrees(_m.acos(max(0.0, min(1.0, c)))) \
                     < ANCHOR_MIN_DEG + ang_margin:
                 return None

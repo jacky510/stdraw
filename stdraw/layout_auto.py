@@ -2978,9 +2978,13 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
     routes, _frozen = _route_stage_repair(
         engine, edges, routes, router, constructed, er_presets,
         manual_wps, manual_styles, manual_anchors)
+    # registry-24 (constructed-route freeze): on the comb engine the
+    # tier-1 fan edges are delivered with the constructed geometry the
+    # trial gate rechecked -- the snap must not re-seat their endpoints
+    _snap_skip = _frozen if engine == "comb-construct" else ()
     routes, _snap_report, _snap_deferred, _snap_reverted = \
         _route_stage_anchor_snap(router, routes, engine, er_presets,
-                                 edges, nodes)
+                                 edges, nodes, skip_edges=_snap_skip)
     routes, router_pairs = _route_stage_lens_post(
         router, routes, engine, er_presets, _snap_report, _snap_deferred,
         _snap_reverted, _frozen)
@@ -3634,9 +3638,13 @@ def _route_stage_repair(engine, edges, routes, router, constructed,
 
 
 def _route_stage_anchor_snap(router, routes, engine, er_presets, edges,
-                             nodes):
+                             nodes, skip_edges=()):
     """Stage 2e -- endpoint snap to the standard anchor vocabulary with
     the density-gated probe / revert accounting.
+
+    ``skip_edges`` (registry-24): edge indexes the snap must not touch --
+    the comb engine's constructed tier-1 fan (frozen-route caliber; the
+    trial gate already rechecked the injected geometry).
 
     Returns `(routes, _snap_report, _snap_deferred, _snap_reverted)`.
     """
@@ -3694,7 +3702,7 @@ def _route_stage_anchor_snap(router, routes, engine, er_presets, edges,
         _pre_coincide = len(router._route_coincide_pairs(routes))
         _pre_routes = {i: _clone_route(routes[i]) for i in routes}
         _timing.mark("anchor_snap.gate_eval_pre")
-        _snap_report = router.anchor_snap(routes)
+        _snap_report = router.anchor_snap(routes, skip=skip_edges)
         _timing.mark("anchor_snap.snap")
         # gate regressions = crossings / line-line coincidence worsening
         # ONLY (placement-balance caliber, aligned with the low-density
@@ -3749,7 +3757,7 @@ def _route_stage_anchor_snap(router, routes, engine, er_presets, edges,
         _pre_coincide = len(router._route_coincide_pairs(routes))
         _pre_routes = {i: _clone_route(routes[i]) for i in routes}
         _timing.mark("anchor_snap.gate_eval_pre")
-        _snap_report = router.anchor_snap(routes)
+        _snap_report = router.anchor_snap(routes, skip=skip_edges)
         _timing.mark("anchor_snap.snap")
         _regress = []
         _post_pairs = router.final_crossing_pairs(routes)
