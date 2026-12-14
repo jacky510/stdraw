@@ -47,6 +47,20 @@ figures and their exported layouts).
   are excluded from `gates_passed` / `blocking_gates` and never press the
   grade. All other gates and the grade semantics are unchanged.
 
+- **Interactive-layer alignment (2026-12-13, method B -- interactive layer
+  only, engine untouched)**: the demo-2d interactive layer mirrors this
+  vocabulary. The hover dot set and the manual designation surfaces
+  (anchor click-to-assign / endpoint-drag release / `__stdrawSetAnchor` /
+  `__stdrawApplyLayout` edge_anchors / export `edges[].anchors`) resolve
+  the full ``g1..g7`` ladder -- 36 ids per box. The legacy 16-set prefix
+  stays byte-stable (same ids, coordinates and order). The waypoint /
+  unspecified-sibling-end resolvers (JS ``stdAnchorToward`` and the CLI
+  ``--from-layout`` unspecified-end snap) deliberately stay on the 16-set
+  ``anchors.nearest_anchor`` ladder so the preview endpoint keeps matching
+  the CLI rerender byte-for-byte. Loading a figure never force-snaps
+  engine fan endpoints onto the vocabulary: endpoints land on ladder
+  slots only after an explicit designation or an interactive drag.
+
 ## Original code annotations (verbatim, pre-migration)
 
 Source: `stdraw/anchors.py:147`
