@@ -141,6 +141,7 @@ def _card_metrics(graph, cfg):
                                      cfg.fs_value, min_w=cfg.card_min_w,
                                      value_pad=cfg.value_pad_extra)
         widths[v], heights[v] = w, h
+    widths = textmetrics.uniform_card_widths(widths)
     card_h = max(heights.values()) if heights else cfg.card_h
     return widths, heights, card_h
 

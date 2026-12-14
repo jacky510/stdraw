@@ -413,9 +413,14 @@ def _ring_radius(k, ring_widths, n_residuals=0):
 # Deterministic residual candidate family: in-ring fractions x angle offsets (fixed order: near-center first, zero offset first)
 _INNER_FS = (0.42, 0.34, 0.50, 0.26, 0.58, 0.18, 0.66)
 _ANGLE_DS = (0.0, 20.0, -20.0, 40.0, -40.0, 60.0, -60.0, 90.0, -90.0, 120.0, -120.0)
+# cap on the per-residual feasible candidate list handed to the
+# delivery-aware residual refine (layout_auto._residual_refine); bounds the
+# re-pick combinatorics deterministically
+RESIDUAL_TRIAL_CAP = 5
 
 
-def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0):
+def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0,
+               residual_candidates_out=None, forced_residual_picks=None):
     """Ring placement -> ({v: x}, {v: y}, meta). All-integer 2px grid,
     deterministic.
 
@@ -424,6 +429,16 @@ def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0):
     0.0 = historical behavior, byte-for-byte identical). The regularity
     calibers (equal-spacing CV / template fit) are rotation invariant, so
     trial rotations only reshape the routing geometry, never the ring gates.
+
+    residual_candidates_out: optional dict; when given it receives, per
+    residual id, the feasible candidate list (proxy-key sorted, capped at
+    RESIDUAL_TRIAL_CAP) -- the enumeration the delivery-aware residual
+    refine pass re-picks from (layout_auto._residual_refine). The default
+    pick is unchanged: index 0 of the same ordering.
+
+    forced_residual_picks: optional list of ints, one per residual in
+    sorted(plan['residuals']) order; residual i takes candidate
+    forced[i] of its feasible list instead of index 0. Deterministic.
 
     Residual assignment: candidates = in-ring fraction x angle offset
     (ring-neighbor centroid at 0°); each residual (id order) takes the
@@ -491,13 +506,78 @@ def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0):
                     c += 1
         return c
 
+    def _iso_penalty(px, py):
+        """Isolation penalty of a candidate: global nearest-neighbour CV
+        over every placed node plus the candidate position.
+
+        Owner ruling 2026-12-05 (gate blind spot A3): under the ring /
+        circular placement family the on-ring equal-spacing CV no longer
+        sees an in-ring residual stranded far from every other node
+        (measured: on-ring CV 0.0023 while the global NN CV is 0.382 with
+        one node 291px from its nearest neighbour). The global CV
+        therefore ranks the placement candidates here -- a stranded
+        morphology loses to a compact one instead of merely being
+        reported. Deterministic: pure arithmetic on delivered slots.
+        """
+        pts = [(pos[u], y[u]) for u in pos] + [(px, py)]
+        n = len(pts)
+        if n < 2:
+            return 0.0
+        nns = []
+        for i in range(n):
+            best = None
+            for j in range(n):
+                if i == j:
+                    continue
+                d = math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1])
+                if best is None or d < best:
+                    best = d
+            nns.append(best)
+        mean = sum(nns) / n
+        if mean <= 1e-9:
+            return 0.0
+        var = sum((d - mean) ** 2 for d in nns) / n
+        return math.sqrt(var) / mean
+
+    def _corridor_penalty(px, py, v):
+        """Corridor-occupation penalty of a candidate.
+
+        A residual parked on an already-placed edge's straight corridor
+        forces its own incident lines to share that corridor (measured on
+        the burden-shift figure: two delivered arcs coincided over a 16px
+        span and the coincidence gate failed). Counts placed-edge proxies
+        the candidate sits close to, unless the residual connects to BOTH
+        endpoints of that proxy (a triangle corner is a legitimate parking
+        spot). Deterministic; runs on the same straight-proxy segments as
+        the crossing score.
+        """
+        c = 0
+        for q1, q2, eids in segs:
+            u = sorted(eids)
+            if len(u) != 2:
+                continue
+            if u[0] in adj[v] and u[1] in adj[v]:
+                continue
+            ex, ey = q2[0] - q1[0], q2[1] - q1[1]
+            L2 = ex * ex + ey * ey
+            if L2 <= 1e-9:
+                continue
+            t = ((px - q1[0]) * ex + (py - q1[1]) * ey) / L2
+            if t < 0.15 or t > 0.85:
+                continue
+            d = math.hypot(px - (q1[0] + t * ex), py - (q1[1] + t * ey))
+            if d < 36.0:
+                c += 1
+        return c
+
     residual_pos = {}
-    for v in sorted(plan["residuals"]):
+    _forced = list(forced_residual_picks) if forced_residual_picks else None
+    for _depth, v in enumerate(sorted(plan["residuals"])):
         nbrs = [angles[u] for u in sorted(adj[v]) if u in angles]
         ang0 = (math.atan2(sum(math.sin(a) for a in nbrs),
                            sum(math.cos(a) for a in nbrs))
                 if nbrs else 0.0)
-        best = None
+        feasible = []
         for zone in ("inner", "outer"):
             for f in (_INNER_FS if zone == "inner"
                       else (1.0 + (card_h / 2 + 40 + 40 * i) / r for i in range(3))):
@@ -508,16 +588,32 @@ def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0):
                     if not _free(v, px, py):
                         continue
                     cross = _add_cross(px, py, v)
-                    key = (cross, abs(d), abs(f - 0.42) if zone == "inner" else 1.0 + abs(f - 1.3),
+                    # global-CV isolation penalty ranks candidates after the
+                    # hard zero-crossing requirement (owner ruling 2026-12-05)
+                    iso = _iso_penalty(px, py)
+                    corr = _corridor_penalty(px, py, v)
+                    key = (cross, round(iso, 6), corr, abs(d),
+                           abs(f - 0.42) if zone == "inner" else 1.0 + abs(f - 1.3),
                            px, py)
-                    if best is None or key < best[0]:
-                        best = (key, px, py, zone, f)
-                if best is not None and best[0][0] == 0 and zone == "inner":
-                    break       # zero crossings inside the ring already; no need to scan further
-            if best is not None:
-                break
-        if best is None:
+                    feasible.append((key, px, py, zone, f))
+        if not feasible:
             raise InfeasibleRing(f"residual node {v} has no collision-free candidate")
+        feasible.sort(key=lambda t: t[0])
+        if residual_candidates_out is not None:
+            residual_candidates_out[v] = feasible[:RESIDUAL_TRIAL_CAP]
+        # default pick = the historical scan order: inner zone fully scanned
+        # first; the outer zone was only scanned when the inner best carried
+        # a crossing, so the default is the inner best when it is
+        # crossing-free, otherwise the global best (identical result, no
+        # scan break needed).
+        inner = [t for t in feasible if t[3] == "inner"]
+        if _forced is not None and _depth < len(_forced):
+            _idx = max(0, min(int(_forced[_depth]), len(feasible) - 1))
+            best = feasible[_idx]
+        elif inner and inner[0][0][0] == 0:
+            best = inner[0]
+        else:
+            best = feasible[0]
         _, px, py, zone, f = best
         pos[v], y[v] = px, py
         placed[v] = _rect(v, px, py)
