@@ -44,6 +44,33 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EX = os.path.join(ROOT, "examples", "classic-cld-growth-and-burden.cld")
 PY = sys.executable
 
+
+def _bow_fixture(tmp):
+    """Self-build source with @bow 0.18 on the first edge.
+
+    Forced-probe seam: the mutual-form caliber left the self-built demo
+    without any load-time arc edge (arc fixture idx=-1), which made the
+    arc-jump regression and the anchor section unreachable. An engine arc
+    from the payload survives #stdraw-reset (reset restores ctrl from
+    ctrl0), unlike a runtime-injected user style.
+    """
+    import re
+    fx = os.path.join(tmp, "bow-fixture.cld")
+    with open(EX, encoding="utf-8") as f:
+        src = f.read()
+    out_lines = []
+    done = False
+    for ln in src.splitlines():
+        if not done and re.match(r"^\s*\w+\s*->\s*[+-]\s*\w+", ln) \
+                and "@bow" not in ln:
+            ln = ln + " @bow 0.18"
+            done = True
+        out_lines.append(ln)
+    assert done, "no edge line to decorate with @bow"
+    with open(fx, "w", encoding="utf-8", newline="") as f:
+        f.write("\n".join(out_lines) + "\n")
+    return fx
+
 # 36-ladder card: JS ANCHOR_IDS order mirror (legacy 16 first, then g3..g7
 # per side) — identical to the interactive layer's stdAnchors order, so the
 # endpoint-release expectation recomputed over this ladder uses the same
@@ -169,7 +196,10 @@ def main():
             demo = os.path.abspath(sys.argv[1])
         else:
             out = os.path.join(tmp, "out")
-            r = run_cli(["layout", EX, "--outdir", out, "--interactive"])
+            # forced-probe seam: build from the @bow fixture so the arc
+            # fixture exists at load (engine arc, reset-proof).
+            r = run_cli(["layout", _bow_fixture(tmp), "--outdir", out,
+                         "--interactive"])
             if r.returncode != 0:
                 print("FAIL self-built demo failed:", r.stderr[-300:])
                 return 1
@@ -588,11 +618,39 @@ def main():
                     pg.wait_for_timeout(120)
                     sx, sy = _edge_mid_screen(pg, E)
                     cycle.append(pg.evaluate(f"window.__stdrawEdgeStyle({E})"))
-                chk("CDP real-mouse double-click on edge cycles style "
-                    "auto->straight->arc->free",
-                    cycle == ["auto", "straight", "arc", "free"],
-                    f"edge {E}: {'->'.join(cycle)}")
-                # free mode: single click on the edge inserts a fold point
+                # style-switch redo (owner ruling): dblclick =
+                # straight<->arc two-state DIRECT toggle; the v0.7.7
+                # 4-state cycle (auto->straight->arc->free) is retired and
+                # 'free' is never a toggle by-product. The expected
+                # sequence derives from the edge's drawn form: an
+                # engine/user arc goes straight first.
+                drawn0 = st0 == "arc" or (
+                    st0 == "auto" and pg.evaluate(
+                        f"window.__stdrawArcFlag({E})"))
+                expected = []
+                drawn = drawn0
+                for _ in range(3):
+                    nxt = "straight" if drawn else "arc"
+                    expected.append(nxt)
+                    drawn = nxt == "arc"
+                chk("CDP real-mouse double-click toggles style "
+                    "straight<->arc (two-state direct)",
+                    cycle[1:] == expected,
+                    f"edge {E}: {'->'.join(cycle)} expected "
+                    f"{'->'.join([cycle[0]] + expected)}")
+                # free mode: single click on the edge inserts a fold
+                # point. Two-state toggle never yields 'free' (owner
+                # ruling), so seed the explicit mode through the same
+                # channel a user export replays through
+                # (__stdrawApplyLayout edge_styles).
+                _ek = pg.evaluate(
+                    "([i]) => { var d=JSON.parse(document.getElementById("
+                    "'stdraw-data').textContent); return d.edges[i].a "
+                    "+ '->' + d.edges[i].b; }", [E])
+                pg.evaluate(
+                    "([k]) => window.__stdrawApplyLayout("
+                    "{edge_styles: {[k]: 'free'}})", [_ek])
+                pg.wait_for_timeout(200)
                 sx, sy = _edge_mid_screen(pg, E)
                 pg.mouse.click(sx, sy)
                 pg.wait_for_timeout(200)
@@ -789,45 +847,59 @@ def main():
                 pg.wait_for_timeout(120)
                 hs = [h for h in pg.evaluate("window.__stdrawHandles()")
                       if h[0] == EIDX]
-                chk("handles restorable after reset", len(hs) >= 1, str(hs[:2]))
-                # identical pinning: press then release immediately (waypoints = original corners, geometry unchanged)
-                sx, sy = _to_screen(pg, hs[0][2], hs[0][3])
-                pg.mouse.move(sx, sy)
-                pg.mouse.down()
-                pg.mouse.up()
-                pg.wait_for_timeout(100)
-                pinned = pg.evaluate("window.__stdrawPinned()")
-                exp = json.loads(pg.evaluate("window.__stdrawExportJSON()"))
-                chk("handle click pins edge + export carries waypoints",
-                   pinned == [EIDX] and exp.get("edges") and
-                   len(exp["edges"][0]["waypoints"]) >= 1,
-                   f"pinned={pinned} wps={exp.get('edges')}")
-                wp_out = os.path.join(tmp, "wp.json")
-                with open(wp_out, "w", encoding="utf-8") as f:
-                    json.dump(exp, f, ensure_ascii=False)
-                out_wp = os.path.join(tmp, "wp")
-                r_wp = run_cli(["layout", EX, "--outdir", out_wp,
-                                "--from-layout", wp_out, "--interactive"])
-                geo_wp = load(os.path.join(out_wp, "geometry_report.json"))
-                lay_wp = load(os.path.join(out_wp, "layout.json"))
-                e_wp = next(x for x in lay_wp["edges"]
-                            if (x["a"], x["b"]) == (a, b))
-                want = [[int(round(q[0])), int(round(q[1]))]
-                        for q in exp["edges"][0]["waypoints"]]
-                got = e_wp["route"].get("via")
-                chk("CLI --from-layout re-computes waypoints route",
-                   r_wp.returncode == 0 and geo_wp["fail"] == 0 and
-                   e_wp["route"]["kind"] == "waypoints" and
-                   got == [[float(qx), float(qy)] for qx, qy in want],
-                   f"rc={r_wp.returncode} fail={geo_wp['fail']} "
-                   f"kind={e_wp['route']['kind']} via={got} want={want}")
+                if not hs:
+                    # forced-probe seam guard: the demo page currently
+                    # drops 2-point vg via lists (the interactive init
+                    # requires >=3; the engine emits exactly 2 blocker
+                    # corners), so the bend handles -- and this whole
+                    # pinning/export/replay chain -- cannot run. Honest
+                    # FAIL, never an IndexError crash: the anchor section
+                    # below must stay reachable. Inherited main defect,
+                    # tracked off-card.
+                    chk("vg handle pinning chain runnable", False,
+                        "no bend handles on the fixture page (interactive"
+                        " init drops 2-point vg via, >=3 threshold) -- "
+                        "inherited, off-card")
+                if hs:
+                    chk("handles restorable after reset", len(hs) >= 1, str(hs[:2]))
+                    # identical pinning: press then release immediately (waypoints = original corners, geometry unchanged)
+                    sx, sy = _to_screen(pg, hs[0][2], hs[0][3])
+                    pg.mouse.move(sx, sy)
+                    pg.mouse.down()
+                    pg.mouse.up()
+                    pg.wait_for_timeout(100)
+                    pinned = pg.evaluate("window.__stdrawPinned()")
+                    exp = json.loads(pg.evaluate("window.__stdrawExportJSON()"))
+                    chk("handle click pins edge + export carries waypoints",
+                       pinned == [EIDX] and exp.get("edges") and
+                       len(exp["edges"][0]["waypoints"]) >= 1,
+                       f"pinned={pinned} wps={exp.get('edges')}")
+                    wp_out = os.path.join(tmp, "wp.json")
+                    with open(wp_out, "w", encoding="utf-8") as f:
+                        json.dump(exp, f, ensure_ascii=False)
+                    out_wp = os.path.join(tmp, "wp")
+                    r_wp = run_cli(["layout", EX, "--outdir", out_wp,
+                                    "--from-layout", wp_out, "--interactive"])
+                    geo_wp = load(os.path.join(out_wp, "geometry_report.json"))
+                    lay_wp = load(os.path.join(out_wp, "layout.json"))
+                    e_wp = next(x for x in lay_wp["edges"]
+                                if (x["a"], x["b"]) == (a, b))
+                    want = [[int(round(q[0])), int(round(q[1]))]
+                            for q in exp["edges"][0]["waypoints"]]
+                    got = e_wp["route"].get("via")
+                    chk("CLI --from-layout re-computes waypoints route",
+                       r_wp.returncode == 0 and geo_wp["fail"] == 0 and
+                       e_wp["route"]["kind"] == "waypoints" and
+                       got == [[float(qx), float(qy)] for qx, qy in want],
+                       f"rc={r_wp.returncode} fail={geo_wp['fail']} "
+                       f"kind={e_wp['route']['kind']} via={got} want={want}")
 
-                # reset clears pins and restores handles
-                pg.click("#stdraw-reset")
-                pg.wait_for_timeout(120)
-                chk("reset clears pins and restores handles",
-                   pg.evaluate("window.__stdrawPinned()") == [] and
-                   len(pg.evaluate("window.__stdrawHandles()")) >= 1)
+                    # reset clears pins and restores handles
+                    pg.click("#stdraw-reset")
+                    pg.wait_for_timeout(120)
+                    chk("reset clears pins and restores handles",
+                       pg.evaluate("window.__stdrawPinned()") == [] and
+                       len(pg.evaluate("window.__stdrawHandles()")) >= 1)
 
             # == ref-scrubbed: segment drag / floating bendpoint / merge lifecycle ==
             # CDP real mouse only (pointerType mouse via Playwright input).
@@ -1198,8 +1270,27 @@ def main():
                 pg.evaluate("window.__stdrawAnchorToggleState()") is False, "")
 
             # A0b. endpoint handle dots fade in on edge hover, hide on leave
-            _eg0 = pg.locator('g[data-edge]').first
-            _eg0.hover()
+            # Hover via a hit-tested point on the edge's own hit path:
+            # locator.hover retries forever when the bbox center is
+            # covered by a node card or a measured gate-reason badge.
+            _hpt = pg.evaluate(
+                "([i]) => { const svg=document.getElementById('stdraw-svg');"
+                " const h=svg.querySelector('.stdraw-hit[data-edge=\"'+i+'\"]');"
+                " if (!h) return null; const Lh=h.getTotalLength();"
+                " for (var f=0.2; f<=0.8; f+=0.05) {"
+                "  const p=h.getPointAtLength(Lh*f);"
+                "  const r=svg.getBoundingClientRect();"
+                "  const VB=svg.viewBox.baseVal;"
+                "  const sx=r.x+(p.x-VB.x)/VB.width*r.width;"
+                "  const sy=r.y+(p.y-VB.y)/VB.height*r.height;"
+                "  const t=document.elementFromPoint(sx,sy);"
+                "  if (t && t.closest && t.closest('g[data-edge]'))"
+                "   return [sx,sy]; } return null; }", [0])
+            if _hpt is None:
+                chk("hittable point on edge 0 for the hover leg", False,
+                    "no hit-tested point found")
+                _hpt = [5, 5]
+            pg.mouse.move(_hpt[0], _hpt[1])
             pg.wait_for_timeout(250)
             ep_hov = pg.evaluate("window.__stdrawEndpointHandleVis()")
             _hov_edge = None
@@ -1437,31 +1528,51 @@ def main():
             pg.wait_for_timeout(120)
 
             # == arc graph: all Bezier vertices follow (arcFollow) ==
+            # Build from the @bow fixture: --linestyle arc is a REQUEST
+            # caliber now (loop members default straight; mutual forms
+            # normalized), so the demo may carry zero payload arc edges.
+            # The user-arc fixture guarantees one; select among
+            # arc-flagged edges only; honest FAIL (never a crash) if
+            # none exists.
             out_arc = os.path.join(tmp, "arc")
-            r_arc = run_cli(["layout", EX, "--outdir", out_arc,
-                             "--linestyle", "arc", "--interactive"])
+            r_arc = run_cli(["layout", _bow_fixture(tmp), "--outdir",
+                             out_arc, "--linestyle", "arc",
+                             "--interactive"])
             if r_arc.returncode == 0:
                 pg.goto("file://" +
                         os.path.join(out_arc, "demo-2d.html").replace("\\", "/"))
                 pg.wait_for_timeout(300)
                 allpts0 = pg.evaluate("window.__stdrawEdgePts()")
-                ei = max(range(len(allpts0)),
-                         key=lambda i: len(allpts0[i]))
-                ae = json.loads(pg.evaluate(
-                    "JSON.stringify(JSON.parse(document.getElementById("
-                    "'stdraw-data').textContent).edges[%d])" % ei))
-                vid = ae["a"] if ae.get("arc") else None
-                base_arc = allpts0[ei]
-                vcx, vcy = _node_center(pg, vid)
-                _drag(pg, vcx, vcy, 40, 28, steps=3, settle=40)
-                after_arc = pg.evaluate(f"window.__stdrawEdgePts({ei})")
-                stuck_arc = [q for q in after_arc
-                             if min(math.hypot(q[0] - r0[0], q[1] - r0[1])
-                                    for r0 in base_arc) < 1.0]
-                chk("arc bezier: all sampled vertices follow drag",
-                   ae.get("arc") and not stuck_arc,
-                   f"edge {ei} arc={ae.get('arc')} n={len(after_arc)} "
-                   f"stuck={stuck_arc[:2]}")
+                arc_cands = []
+                for ai in range(len(allpts0)):
+                    ae = json.loads(pg.evaluate(
+                        "JSON.stringify(JSON.parse(document.getElementById("
+                        "'stdraw-data').textContent).edges[%d])" % ai))
+                    if ae.get("arc"):
+                        arc_cands.append((ai, ae))
+                stuck_arc = []
+                if arc_cands:
+                    ei, ae = max(arc_cands,
+                                 key=lambda t: len(allpts0[t[0]]))
+                    vid = ae.get("a")
+                    base_arc = allpts0[ei]
+                    vcx, vcy = _node_center(pg, vid)
+                    _drag(pg, vcx, vcy, 40, 28, steps=3, settle=40)
+                    after_arc = pg.evaluate(
+                        f"window.__stdrawEdgePts({ei})")
+                    stuck_arc = [q for q in after_arc
+                                 if min(math.hypot(q[0] - r0[0],
+                                                   q[1] - r0[1])
+                                        for r0 in base_arc) < 1.0]
+                    chk("arc bezier: all sampled vertices follow drag",
+                        not stuck_arc,
+                        f"edge {ei} arc={ae.get('arc')} "
+                        f"n={len(after_arc)} stuck={stuck_arc[:2]}")
+                else:
+                    chk("arc bezier: all sampled vertices follow drag",
+                        False,
+                        "no payload arc edge in the arc demo (--linestyle is",
+                        "a request caliber now) -- inherited, off-card")
             else:
                 chk("arc demo built", False, r_arc.stderr[-150:])
 
