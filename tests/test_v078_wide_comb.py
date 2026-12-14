@@ -77,23 +77,41 @@ class TestWideCombPlacement(unittest.TestCase):
         plan = comblayout.detect_comb(g)
         w = card_widths(g, cfg)
         pos, y, meta, constructed = comblayout.place_comb(plan, w, 46, cfg)
+        R = comblayout.CARD_CORNER_R
         for h in plan["hubs"]:
             ys = []
+            cx, cy = pos[h], y[h]
+            hh = 46 / 2.0
+            n_facing = 0
             for s in plan["sources"]:
                 pa, pb = constructed[(s, h)]["points"]
                 # source-side anchor on the source's facing vertical border
                 sx = pos[s] + (-w[s] // 2 if pos[h] < pos[s] else w[s] // 2)
                 self.assertEqual(pa[0], sx)
-                # hub-side anchor on the hub's facing vertical border
-                hx = pos[h] + (w[h] // 2 if pos[s] > pos[h] else -w[h] // 2)
-                self.assertEqual(pb[0], hx)
-                ys.append((y[s], pb[1]))
-            # spread: distinct slots >= FAN_SEP_MIN, ordered by source row
-            # (the non-crossing condition for converging fan segments)
+                if abs(pb[0] - cx) >= w[h] / 2.0 - 2:
+                    # registry-24 joint allocation: a slot on the hub's
+                    # facing vertical border plane
+                    hx = pos[h] + (w[h] // 2 if pos[s] > pos[h] else -w[h] // 2)
+                    self.assertEqual(pb[0], hx)
+                    ys.append((y[s], pb[1]))
+                    n_facing += 1
+                else:
+                    # overflow row slot on the hub's horizontal border
+                    # plane (registry-24): y on the true border, x inside
+                    # the corner-arc-safe span
+                    self.assertIn(pb[1], (cy - hh, cy + hh))
+                    self.assertLessEqual(abs(pb[0] - cx), w[h] / 2.0 - R)
+            # facing-border spread: distinct slots >= FAN_SEP_MIN, ordered
+            # by source row (the non-crossing condition for converging fan
+            # segments)
             ys.sort()
             slots = [b for _, b in ys]
             for a, b in zip(slots, slots[1:]):
                 self.assertGreaterEqual(b - a, comblayout.FAN_SEP_MIN)
+            # the safe-band capacity (2*(hh-R)//sep + 1) hosts the facing
+            # slots; the extreme rows overflow to the horizontal borders
+            cap = int((2 * (hh - R)) // comblayout.FAN_SEP_MIN) + 1
+            self.assertEqual(n_facing, min(cap, len(plan["sources"])))
 
     def test_fan_mirror_symmetry(self):
         cfg = AutoConfig()
@@ -108,10 +126,16 @@ class TestWideCombPlacement(unittest.TestCase):
             _, pb1 = constructed[(s, h1)]["points"]
             _, pb2 = constructed[(s, h2)]["points"]
             # anchor slots mirror exactly; the x offset mirrors up to the
-            # hub half-width difference (hub cards may differ in width)
+            # hub half-width difference (hub cards may differ in width);
+            # registry-24: overflow slots mirror the same way (same
+            # border plane, x stepped from the corner-safe edge)
             self.assertEqual(pb1[1], pb2[1])
+            # registry-24 overflow slots sit on the 2px grid: the per-hub
+            # x offset rounds independently, so the mirror may differ by
+            # up to 1px per side -- the same tolerance family as the
+            # hub_symmetry_le_2px gate
             self.assertAlmostEqual((pos[s] - pb1[0]) - (pb2[0] - pos[s]),
-                                   (w[h2] - w[h1]) / 2.0, places=6)
+                                   (w[h2] - w[h1]) / 2.0, delta=2.0)
 
 
 class TestWideCombPipeline(unittest.TestCase):
@@ -131,11 +155,13 @@ class TestWideCombPipeline(unittest.TestCase):
         self.assertEqual(self.v4["meta"]["placement"], "comb-bilateral")
         self.assertEqual(self.cert["placement"], "comb-bilateral")
 
-    @pytest.mark.xfail(strict=True, reason=(
-        "same placement deadlock as test_delivered_hub_edges_straight_lines "
-        "(uniform card widths vs corner-hit fan slots, placement-balance "
-        "card): anchors_standard + hub_edges_straight fail -> uncertified"),)
     def test_grade_best_all_gates(self):
+        # promoted from strict xfail (registry-24, placement-residual
+        # card): the corner-safe joint slot allocation seats the 5-source
+        # fan across the hub's whole facing outline (facing-border safe
+        # band + top/bottom border overflow rows), so every hub edge
+        # delivers a straight line on an on-border anchor and the
+        # anchors_standard corner-hit that used to sink the grade is gone
         self.assertEqual(self.cert["grade"], "best")
         for k, v in self.cert["gates"].items():
             self.assertTrue(v, f"gate {k} failed")
@@ -144,14 +170,11 @@ class TestWideCombPipeline(unittest.TestCase):
         self.assertEqual(self.cert["metrics"]["line_kind_counts"],
                          {"line": 11})
 
-    @pytest.mark.xfail(strict=True, reason=(
-        "uniform card widths + corner-hit gate: 5 sources need 5 distinct "
-        "fan slots on a 44px-high hub border but only ~3 sit outside the "
-        "rounded-corner arc zones (slots 287.3/292.0/296.7 safe, 304.0 "
-        "corner-hit dist 14.0) -- placement-engine level, deferred to the "
-        "placement-balance card (also: head->stx/wdc joint-detour to the "
-        "bottom border breaks the all-line hub contract)"),)
     def test_delivered_hub_edges_straight_lines(self):
+        # promoted from strict xfail with test_grade_best_all_gates
+        # (registry-24): the joint slot allocation removed the head
+        # joint-detour-to-the-bottom-border vg fallback -- all hub edges
+        # are single-segment straight lines
         for e in self.v4["edges"]:
             a, b = e["a"], e["b"]
             if a in ("stx", "wdc") or b in ("stx", "wdc"):

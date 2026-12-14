@@ -136,30 +136,15 @@ def _wedge_pairs(layout):
             if len(ts) >= 2 and abs(ts[0] - ts[1]) > WEDGE_DEG]
 
 
-@pytest.mark.xfail(strict=False, reason=(
-    "placement-balance residual: the joint residual balance lands the "
-    "figure at grade best / 13-of-13 gates / global CV 0.0 / zero corner "
-    "hits / worst detour 1.0002 / 8-of-8 edges straight, but the two roof "
-    "pairs (fundamental<->problem, problem<->symptom_fix) still deliver "
-    "chords that tilt apart (measured wedge 10.96 deg per pair vs the "
-    "1 deg band; final-code certificate metrics.mutual_wedge_pairs = 2, "
-    "details [[fundamental,problem],[problem,symptom_fix]]).  Geometry "
-    "proof: per-edge anchors are byte-identical to the faf5836 base leg "
-    "(sweep-base vs final re-render, 8/8 edges + node coords equal) -- "
-    "the wedge pairs pre-exist the card; only the meter is new and it "
-    "now reads the FINAL delivered anchors (an earlier intermediate "
-    "count of 1 was a stale mid-pipeline measurement, same disease as "
-    "the stale-arrow bug).  The lens battery refuses every variant "
-    "(golden anchors claimed by the dependence/sideeffect ends, corner "
-    "variant gate-refused), the joint mirror re-seat is refused on "
-    "sibling-crossing grounds at this placement, and the claim-steal "
-    "give-way (arc holders admissible) cannot free both blocked "
-    "anchors -- a coordinated multi-edge re-anchor mechanism is the "
-    "missing piece (placement-balance follow-up card)"))
 def test_auto_meets_manual_baseline(tmp_path):
+    """Promoted from xfail (registry-24, placement-residual card): the
+    joint parallel-chord re-anchor mechanism now delivers the wedge-free
+    manual-baseline parity (the two roof pairs land wedge == 0 -- the
+    fundamental<->symptom pair rebuilt by the mutual-lens joint search,
+    quick<->symptom side-matched by the certificate-caliber claim steal)."""
     layout, cert = _render(CLD, str(tmp_path / "auto"))
     assert cert is not None, "auto re-render must deliver a certificate"
-    assert cert["gates_passed"].endswith("/13") and \
+    assert cert["gates_passed"].endswith("/14") and \
         not cert["blocking_gates"], cert["blocking_gates"]
     assert cert["grade"] == "best", cert["grade"]
     assert _corner_hits(layout) == []

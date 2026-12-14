@@ -246,7 +246,7 @@
   "anchor_standard_details": [],
   "anchor_exemptions": [],
   "endpoint_box_body_bad": 0,
-  "avg_edge_length": 166.8,
+  "avg_edge_length": 167.6,
   "row_align_rate": 0.625,
   "min_card_gap": 36.0,
   "spacing_cv": 0.127,
@@ -256,7 +256,7 @@
    {
     "pair": [
      "crowding<->quickfix",
-     34.1
+     38.7
     ]
    },
    {
@@ -281,15 +281,11 @@
    "line": 11,
    "arc": 2
   },
-  "mutual_wedge_pairs": 2,
+  "mutual_wedge_pairs": 1,
   "mutual_wedge_details": [
    [
     "crowding",
     "fundamental"
-   ],
-   [
-    "crowding",
-    "quickfix"
    ]
   ],
   "bbox": [
