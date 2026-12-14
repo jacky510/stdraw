@@ -526,6 +526,24 @@ def _cert_mutual_scan(scene, edges, polys, nodes):
         else:
             mutual_open_rows.append({"pair": [_A, _B], "status": _st,
                                      "reasons": _row.get("reasons")})
+    # owner ruling 2026-12-07 ledger: the terminal delivery-form pass
+    # (Router.mutual_form_normalize) stamps delivered_form / reason / sag on
+    # the meta rows; the certificate mirrors them onto its own rows so the
+    # ledger and the delivery share one source (straight-rail /
+    # lens-double-arc / forced-arc; arcs always carry a measured reason).
+    _form_by_pair = {}
+    for _row in _ml_rows:
+        _p = _row.get("pair") or []
+        if len(_p) == 2 and _row.get("delivered_form"):
+            _form_by_pair[tuple(sorted(_p))] = _row
+    for _lst in (mutual_closed_rows, mutual_exempt_rows, mutual_open_rows):
+        for _r in _lst:
+            _p = _r.get("pair") or []
+            _src = _form_by_pair.get(tuple(sorted(_p)))
+            if _src is not None:
+                _r["delivered_form"] = _src.get("delivered_form")
+                _r["reason"] = _src.get("reason")
+                _r["sag"] = _src.get("sag")
     mutual_pairs_closed = not mutual_open_rows
     return (pair_infos, mutual_min_sep, mutual_closed_rows,
             mutual_exempt_rows, mutual_open_rows, mutual_pairs_closed,
@@ -1024,6 +1042,10 @@ def _cert_metrics_extensions(metrics, scene, nodes, edges, _ml_rows,
         # closed-ring accounting rows (B2/B4; trigger-written like the
         # annotation gates -- graphs without a mutual pair keep their bytes)
         metrics["mutual_pairs_closed_count"] = len(mutual_closed_rows)
+        # per-pair delivered-form ledger (owner ruling 2026-12-07): the
+        # certificate carries every pair's form + measured reason, not just
+        # the count -- same rows the delivery pass stamped
+        metrics["mutual_pairs_closed"] = mutual_closed_rows
         metrics["mutual_pairs_exempt"] = mutual_exempt_rows
         metrics["mutual_pairs_open"] = mutual_open_rows
     if ring_mode:

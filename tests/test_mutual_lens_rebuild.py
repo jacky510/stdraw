@@ -218,17 +218,31 @@ def test_golden_arrow_tips_follow_the_route_end():
 
 # -- 3. closed-ring rebuild --
 
-@pytest.mark.parametrize("name,pair,closed", [
-    ("fixes-that-fail", ("problem", "fix"), 1),
-    ("limits-to-growth", ("action", "state"), 1),
-    ("growth-and-underinvestment", ("limit", "performance"), 2)])
-def test_mutual_pair_delivered_as_closed_lens(name, pair, closed):
+@pytest.mark.parametrize("name,pair,closed,form", [
+    ("fixes-that-fail", ("problem", "fix"), 1, "lens"),
+    ("limits-to-growth", ("action", "state"), 1, "rail"),
+    ("growth-and-underinvestment", ("limit", "performance"), 2, "lens")])
+def test_mutual_pair_delivered_form(name, pair, closed, form):
+    # 2026-12-07 mutual form normalization (straight-first): a mutual pair
+    # delivers straight whenever a straight line is reachable -- even a
+    # readable lens converts (limits-to-growth action<->state measured a
+    # 36.57/36.57 px readable lens and still delivers plain chords); a
+    # true double arc survives only when no straight line is reachable.
     g, v4, cert = _run(_golden(name), name)
     ba, sa, bb, sb, sep = _pair_state(v4, *pair)
     assert ba is not None and bb is not None
-    assert ba >= LENS_BULGE_MIN and bb >= LENS_BULGE_MIN
-    assert sa != 0 and sa != sb
-    assert sep >= LENS_PAIR_MIN_SEP
+    if form == "lens":
+        assert ba >= LENS_BULGE_MIN and bb >= LENS_BULGE_MIN
+        assert sa != 0 and sa != sb
+        assert sep >= LENS_PAIR_MIN_SEP
+    else:
+        assert ba == 0.0 and bb == 0.0
+        assert sep >= LENS_PAIR_MIN_SEP
+        rows = {tuple(r["pair"]): r
+                for r in cert["metrics"]["mutual_pairs_closed"]}
+        row = rows.get(tuple(pair)) or rows.get(tuple(reversed(pair)))
+        assert row and row["delivered_form"] == "straight-rail"
+        assert "converted to plain chords" in row["reason"]
     assert cert["gates"]["mutual_pairs_closed"] is True
     m = cert["metrics"]
     assert m["mutual_pairs_open"] == []

@@ -1720,3 +1720,60 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 ### 24.6 移交
 
 - **无移交**：两类死结均收口（互指楔形机制化、wide-comb 转正）。残余如实登记：classic-cld 的 crowding↔fundamental、induced-demand 的 car_trips↔congestion 两对楔形无可行平行弦（blocked+reasons 在案，grade/门不受影响）；n20 rc=1 图为基线即有的独立失败。
+
+## 25. 登记 #25：归一口径——亚可读名义弧废止，互指对直线优先 + 布位 H/V 对齐（owner 2026-12-07 裁决，2026-12-08 落地，2026-12-09 收口验证）
+
+### 25.1 批准来源与变更内容
+
+- **批准**：owner 裁决（jacky 2026-12-07，附截图裁决；布位层追加规则同日随卡下达）。
+- **变更内容**：
+  ① **互指对交付形态归一**（`routing.py` `Router.mutual_form_normalize`，交付链末端终检）：直线可达一律交付直线（rail / 平行偏移既有口径）；只有直线不可达（压框/楔形/净距门）才允许 lens 双弧或强制弧，弓高必须 ≥ 可读带下限 `max(MIN_ABS_SAG 6px, MIN_REL_SAG×chord)`——`0 < sag < 下限` 的名义弧废止。**可读透镜同样先试直线**（2026-12-02 透镜优先口径被本裁决取代）：直线弦过门即转平行直线并记账原因，直线被门挡才保留真双弧。逐对分类 `straight-rail / lens-double-arc / forced-arc`（冻结成员 `sub-readable-arc-kept`，§0.1 用户权威）+ 实测 sag/reason 入证书 mutual 行（`metrics.mutual_pairs_closed/_exempt`，与门同源）。
+  ② **布位 H/V 对齐硬规则**（`layout_auto.py` `align_rows_columns`，ALIGN_SNAP_TOL=8px）：近对齐行/列簇 snap 到共享坐标（中心线对齐），约束护栏（min-gap 非重叠预检）+ **交付安全回退**（对齐交付出现 visual crossing 时回退未对齐布位重交付），记 `meta.placement_alignment` / `align_reverted`。
+  ③ **统一方框尺寸**（2026-12-05 规则规格化，`textmetrics.uniform_card_widths`：中位宽统一、超长标签例外、card_h=44 已统一）——与走廊协调联动（final-delivery corridor nudge 既有），无解图按净距门降级宽度并记账，不硬挤。
+  ④ **判决表同步**（`stdraw/edgestyle.py` §1.1）：直线可达 ⇒ RAIL（先直后弧），透镜仅在无可达直线且 arc_ok 时判 LENS；conformance 判据（`scripts/conformance_baseline.py`）off-轴 rail_ok 改为**真直线弦对尝试**（双成员弦过门 + 无自压 + §1.1 分隔地板，与引擎同一量具）。
+  ⑤ **§21 判决表文档**：行 1.1/1.2 归一口径入表（zh/en 双表同步）；§21.11.2「内部线优先直线」与本裁决合并为单一表述（勿留两处口径）；新增 §21.11.4（H/V 对齐 + 统一宽度）。ADR-0023 立。
+
+### 25.2 负控（改断言前先证旧行为红）
+
+- 新测试族 `tests/test_mutual_form_normalize.py`（11 例）+ `test_edgestyle_table.py` 直线优先断言：对旧实现（main aa59a4b 引擎）红（负控日志存档：**12 failed**，含 `test_normalize_never_ships_a_sub_readable_arc` 抓到旧交付 sag=0.55 亚可读弧）。
+- 旧引擎金标准负控：aa59a4b 旧树跑新 golden 断言 → **golden gate 3/8，5 图红**（limits-to-growth / shifting-the-burden / tragedy-of-the-commons 等证书+layout sha256 全漂移）——旧行为在新口径下必红，实证。
+- 判决表单测负控：`test_mutual_pair_off_axis_is_a_lens`（旧断言「双可达⇒lens」）对新 decide 红 → 重录为 `test_mutual_pair_off_axis_straight_first_when_both_reachable` + `test_mutual_pair_lens_only_without_a_reachable_straight`。
+- 旧引擎 + 新 conformance 判据：**91/93，2 条非 Y8 不符**（golden__limits-to-growth action↔state：直线可达（rail_ok True）却交付可读透镜）。
+- **重录断言负控（2026-12-09 收口补证）**：4 个旧口径测试文件按新口径重录后拷入 aa59a4b 旧引擎树 → **3 failed / 6 passed**（ring 账本断言、rebuild rail 参数、offset-pair rail 断言在旧引擎红，"not a straight delivery"；透镜参数与未改断言照旧过）——新断言非空洞，钉住的是新行为。
+
+### 25.2.1 上次 run 的 59 红定性修正（2026-12-09）
+
+上次 run 全量 59 红（retry 未收口即崩溃）**不是 main 既有雷**：2026-12-09 满载复跑同失败子集于干净 main（aa59a4b）= **仅 1 红（playwright 浏览器缺失，环境问题）**；本卡 worktree 全量复跑 = **6 红 / 745 过**——5 个为本卡行为变化的旧口径断言（已负控后重录，见 25.2）+ 1 个 test_placement_balance 的 pose 重算缺 rail 分支（测试侧同源补齐，非引擎缺陷）+ playwright 环境（hermes/tools 的 chromium_headless_shell-1243 被升级覆盖为 1248，从 ms-playwright 回填 1243 后转绿，1 passed）。59 红的直接成因 = 上次 run 边改边测（全量跑期间代码仍在改）+ 深度 CPU 争用，非引擎回归。
+
+### 25.3 汇总（实测）
+
+| 项 | 数 |
+|---|---|
+| 靶图（转嫁负担 burden-shift）auto | grade **best**、门 14/15（唯一非 True = loop_labels_clear N/A）、geo fail 0、互指对 = fundamental↔symptom **lens-double-arc**（sag 22.55/22.55，直线弦被门挡、透镜合法保留）+ quick↔symptom **straight-rail**（axis-parallel rail）；**无亚可读弧**；12-09 收口在满载 CPU 下重渲，终态证书与 12-08 实测一致（确定性复证） |
+| conformance | **93/93 match，non-Y8 0**（判据与引擎同源后） |
+| 金标准 | 8/8 重祝福（--update-baseline，卡面授权，终态复测）：8 图全 grade best、门 13–15 满、crossings 0、geo fail 0；漂移 = **8 图 layout sha256**（12-08 中途实现态祝福与最终引擎的差，含部分图回齐 aa59a4b 字节）、**certificate sha256 零漂移**（新账本行已在先前祝福中入基） |
+| 全量 pytest | 首跑（收口前态）**745 passed / 6 failed / 1 skipped / 36 subtests**（1:43:54）：5 红 = 旧口径断言（负控后重录）+ 1 红 = pose 重算缺 rail 分支（测试侧同源补齐）+ playwright 环境（1243 回填后 1 passed）；重录后 4 文件定向 **47 passed**；收口终态全量复跑 **751 passed / 0 failed / 1 skipped / 36 subtests passed（PYTEST_EXIT=0，1:24:38，空载）** |
+| A 档双腿 sweep | **NO-GRADE-REGRESSION（PASS）**：60 图比对（aa59a4b 基线腿 vs 本卡腿，双腿独占重跑、并行满载）、**grade 回退 0**、升级 0、**rc 全对齐 0**；字节漂移 **15 图**（9 classic + 6 n10；互指对归一的授权行为变化面：证书账本行 + layout 归一改写，grade/门全持平，抽验 brand-flywheel 双腿 grade best 全直线）；n20 random 全族 rc=1 为基线既有（aa59a4b 腿同败，12-08 首轮 sweep 同象） |
+| ci_checks | **全绿（CI_EXIT=0，77 OK）**：金标准 **8/8 ALL GREEN**（重祝福后）、发布面门 OK（3 demo pin + gallery pairing）、FONT-INDEPENDENCE、conformance 地板、D0、语言门、internal-leak clean（1605 文件）。首跑 1 红 = 金标准基线为 12-08 中途实现态祝福（崩溃前最后一轮修复回退了部分布位改动），从最终引擎重祝福后转绿 |
+| 发布面 | **publishing-face gate OK**（ci_checks I2：every demo page is a re-render, every gallery shot paired with source bytes）；demos（classic-certificate.json + classic-cld-2d.html）与 gallery（4 PNG + manifest）随本卡重渲重钉 |
+| 泄漏门 | **clean（1605 tracked files 扫描，两道独立层）** |
+
+### 25.4 残差与逐图归因
+
+- **sweep 漂移归因（15 图，全部 grade/门持平或改善、rc 零变化）**：
+  - **classic 9 图**（brand-flywheel / classic-cld-growth-and-burden / fishing-collapse / induced-demand / population-logistic / renewable-resource / shifting-the-burden / soil-erosion / success-to-the-successful）：互指对交付形态归一的授权变化——证书新增 mutual_pairs_closed 账本行（delivered_form + sag + measured reason）、部分图互指对由弧改写为 offset-pair rail（如 brand-flywheel ad_effect↔awareness straight-rail sag 0.0）、H/V 对齐 snap 触发图布局微移；抽验双腿 grade best、line_kind_counts 全直线；
+  - **random n10 6 图**（i02/i04/i08/i12/i14/i18）：同上，证书账本行 + 布位 snap 细节；i02/i08/i18 仅 layout.json 字节；
+  - **n20 random 全族 rc=1（双腿一致）**：基线既有独立失败（aa59a4b 基线腿同图同 rc，12-08 首轮 sweep-base 同象 20/20），非本卡引入；无 grade 可比（rc=1 无产物）。
+- 金标准 8 图最终 layout 与中途实现态的差异：崩溃前最后一轮修复回退了部分布位改动（对齐 snap 收敛），重祝福即为此差。
+
+### 25.5 冻结基线处置与 byte-pinned 消费方
+
+- `tests/golden/baseline.json`：已重祝福（本登记 25.3 记录漂移清单）。
+- `STDRAW_PIN`（8777 classic-cld）：**classic-cld-growth-and-burden 产物在 #24 之上再次漂移**——`demos/classic-certificate.json` 实测 `line_kind_counts` line:11/arc:2 → **line:13（arc 消）**、`loop_arcs.mutual_pair_non_arc` 2→4、新增 `mutual_pairs_closed`（crowding↔fundamental `straight-rail`，sep 12.0，sag 0.0）；互指对弧→直线的授权行为变更所致，grade 与门不变。如实登记，禁静默更新；pin 升级仍须与引擎发版对齐。
+
+### 25.6 移交
+
+- **无功能移交**：归一口径收口完成（亚可读弧废止机制化、H/V 对齐 + 统一宽度规格化、判决表单一口径）。
+- **byte-pinned 消费方提示**：8777 STDRAW_PIN（classic-cld）在本登记 25.5 的再漂移之上（#24 漂移 → 本卡再漂移），pin 升级须与引擎发版对齐，不静默更新。
+- **残差如实登记**：n20 random 全族 rc=1 为基线既有（双腿一致），后续卡如需 n20 语义质量再单独立项（本卡不动引擎能力上限口径 n≤20）。
+- **发布**：本卡并 main 为本地合并；GitHub 开源线推送由 owner 按发版节奏决定（默认不推，见仓 AGENTS.md push 纪律）。

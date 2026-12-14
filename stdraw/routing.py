@@ -1267,6 +1267,12 @@ class Router:
                         xs = (min([n[0] - n[2] for n in others] + [ex]) - SIDE_MARGIN if s < 0
                               else max([n[0] + n[2] for n in others] + [ex]) + SIDE_MARGIN)
                         side_opts.append(xs)
+                    for xs in side_opts:
+                        bx2 = bcx + max(-(bhw2 - 6), min(bhw2 - 6, ex - bcx))
+                        pb_e = [bx2, bcy - bhh2]
+                        pts_e = [pa_e, [ex, y_out], [xs, y_out], [xs, y_mid],
+                                 [bx2, y_mid], pb_e]
+                        cands.append(("poly", pts_e, pa_e, pb_e))
                 else:
                     ex = acx + max(-(ahw2 - 6), min(ahw2 - 6, off))
                     pa_e = [ex, acy - ahh2]
@@ -1279,12 +1285,12 @@ class Router:
                         xs = (min([n[0] - n[2] for n in others] + [ex]) - SIDE_MARGIN if s < 0
                               else max([n[0] + n[2] for n in others] + [ex]) + SIDE_MARGIN)
                         side_opts.append(xs)
-            for xs in side_opts:
-                bx2 = bcx + max(-(bhw2 - 6), min(bhw2 - 6, ex - bcx))
-                pb_e = [bx2, bcy - bhh2]
-                pts_e = [pa_e, [ex, y_out], [xs, y_out], [xs, y_mid],
-                         [bx2, y_mid], pb_e]
-                cands.append(("poly", pts_e, pa_e, pb_e))
+                    for xs in side_opts:
+                        bx2 = bcx + max(-(bhw2 - 6), min(bhw2 - 6, ex - bcx))
+                        pb_e = [bx2, bcy - bhh2]
+                        pts_e = [pa_e, [ex, y_out], [xs, y_out], [xs, y_mid],
+                                 [bx2, y_mid], pb_e]
+                        cands.append(("poly", pts_e, pa_e, pb_e))
         # WS3-Q routing-quality rework: multi-row S-shape (stair). Single-lane candidates all sit on the midpoint row y;
         # horizontal connectors in the middle rows of dense graphs seal them all off (measured: i04 N02->N03 has cross>=1 on
         # every candidate). The stair runs in the inter-row corridors beside the a/b rows (y = row center +/- pitch/2, 18px from card
@@ -4724,7 +4730,21 @@ class Router:
                 report["yielded"].append("%s->%s" % (a, b))
         return report
 
-    # -- axis rail (table 1.2) ---------------------------------------------
+    # -- axis rail (table 1.2; sep ladder + row/col axis, owner 2026-12-07) --
+    # -- pair axis form (§1.2 generalized, owner ruling 2026-12-07) -------
+    def _pair_axis(self, a, b):
+        """Axis form of a mutual pair: 'col' when the two centres share an x
+        (the classic §1.2 vertical spine), 'row' when they share a y (the
+        alignment hard rule's horizontal eaves line), None otherwise.
+        Either way the pair is axis-parallel and the rail's +-sep/2 form
+        guarantees the pair separation, so the §1.1 12px floor does not
+        apply (same exemption the vertical spine always had)."""
+        if abs(self.N[a][0] - self.N[b][0]) <= 0.5:
+            return "col"
+        if abs(self.N[a][1] - self.N[b][1]) <= 0.5:
+            return "row"
+        return None
+
     def apply_axis_rail(self, routes, lens_pairs=(), frozen=(), mode="on_failure"):
         """Draw a mutual pair as two parallel lines (no lens, no arc).
 
@@ -4834,48 +4854,76 @@ class Router:
                 own={i: self._own_press(i, routes) for i in (ia, ib)},
                 sib={i: self._sibling_cross(i, routes) for i in (ia, ib)},
                 coi={i: self._coincide_max_span(i, routes) for i in (ia, ib)})
-            saved = {i: (routes[i].get("kind"), list(routes[i]["points"]),
-                         routes[i].get("ctrl")) for i in (ia, ib)}
-            drawn = {}
-            for i in (ia, ib):
-                pts = [list(routes[i]["points"][0]), list(routes[i]["points"][-1])]
-                drawn[i] = _es.rail_paths(pts)[0]
-                routes[i]["kind"] = "line"
-                routes[i]["points"] = [list(q) for q in drawn[i]]
-                routes[i].pop("ctrl", None)
-            ok = all(_gates.edge_gate_check(self, i, routes, base, _gates.STRAIGHTEN,
-                                           stats=self._edge_stats(i, routes))
-                     for i in (ia, ib))
-            if ok:
-                # own-box body caliber, certificate gate 2's own criterion
-                # (same 6px attachment-stub exemption, same 1px inflated
-                # margin): the +-sep/2 offset can push the rail BODY into
-                # its own box on a diagonal chord (measured: brand-flywheel
-                # awareness->ad_effect, a body sample inside the inflated
-                # rect).  A rail that presses its own box is not delivered:
-                # the pair keeps its ring byte-for-byte.
-                for i in (ia, ib):
-                    if self._own_press(i, routes) > 0:
-                        ok = False
-                        break
-            if ok and not _es.is_axis_pair(
-                    _node_rect(self.N[a]), _node_rect(self.N[b])):
-                # §1.1 floor: off-axis chords may differ, so the +-sep/2
-                # guarantee does not hold -- the two drawn lines must keep
-                # LENS_PAIR_MIN_SEP between THEM
-                _sep = min_pair_dist(sample_polyline(drawn[ia]),
-                                     sample_polyline(drawn[ib]))
-                if _sep is None or _sep < LENS_PAIR_MIN_SEP - 1e-9:
-                    ok = False
-            if not ok:
-                for i in (ia, ib):
-                    routes[i]["kind"] = saved[i][0]
-                    routes[i]["points"] = saved[i][1]
-                    if saved[i][2] is None:
+            axis_form = self._pair_axis(a, b)
+            # §1.2's +-sep/2 form guarantees the pair separation on an
+            # axis-parallel pair (col = the vertical spine, row = the
+            # alignment hard rule's horizontal line, owner ruling
+            # 2026-12-07); an off-axis pair must keep LENS_PAIR_MIN_SEP
+            # between the drawn lines, so the ladder starts there.
+            sep_ladder = ((_es.RAIL_SEP_MIN,) if axis_form
+                          else (LENS_PAIR_MIN_SEP, LENS_PAIR_MIN_SEP + 6.0,
+                                LENS_PAIR_MIN_SEP + 12.0))
+            adopted_sep = None
+            for _sep in sep_ladder:
+                saved = {i: (routes[i].get("kind"), list(routes[i]["points"]),
+                             routes[i].get("ctrl")) for i in (ia, ib)}
+                # side combos: left-of-own-chord for both members places two
+                # anti-parallel chords' rails on opposite world sides only
+                # when the chords coincide (the §1.2 axis form); offset
+                # chords (the generic case) may see the rails CONVERGE as
+                # the sep grows -- so the ladder also tries the mirrored
+                # side for the second member (deterministic order)
+                for _flip2 in (False, True):
+                    drawn = {}
+                    for k, i in enumerate((ia, ib)):
+                        pts = [list(routes[i]["points"][0]),
+                               list(routes[i]["points"][-1])]
+                        _paths = _es.rail_paths(pts, _sep)
+                        drawn[i] = _paths[0] if (k == 0 or not _flip2) else _paths[1]
+                        routes[i]["kind"] = "line"
+                        routes[i]["points"] = [list(q) for q in drawn[i]]
                         routes[i].pop("ctrl", None)
-                    else:
-                        routes[i]["ctrl"] = saved[i][2]
-                    routes[i].pop("rail", None)
+                    ok = all(_gates.edge_gate_check(self, i, routes, base, _gates.STRAIGHTEN,
+                                                   stats=self._edge_stats(i, routes))
+                             for i in (ia, ib))
+                    if ok:
+                        # own-box body caliber, certificate gate 2's own criterion
+                        # (same 6px attachment-stub exemption, same 1px inflated
+                        # margin): the +-sep/2 offset can push the rail BODY into
+                        # its own box on a diagonal chord (measured: brand-flywheel
+                        # awareness->ad_effect, a body sample inside the inflated
+                        # rect).  A rail that presses its own box is not delivered:
+                        # the pair keeps its ring byte-for-byte.
+                        for i in (ia, ib):
+                            if self._own_press(i, routes) > 0:
+                                ok = False
+                                break
+                    if ok and axis_form is None:
+                        # §1.1 floor: off-axis chords may differ, so the +-sep/2
+                        # guarantee does not hold -- the two drawn lines must keep
+                        # LENS_PAIR_MIN_SEP between THEM
+                        _sep_real = min_pair_dist(sample_polyline(drawn[ia]),
+                                                  sample_polyline(drawn[ib]))
+                        if _sep_real is None or _sep_real < LENS_PAIR_MIN_SEP - 1e-9:
+                            ok = False
+                    if ok:
+                        adopted_sep = _sep
+                        break
+                    for i in (ia, ib):
+                        routes[i]["kind"] = saved[i][0]
+                        routes[i]["points"] = saved[i][1]
+                        if saved[i][2] is None:
+                            routes[i].pop("ctrl", None)
+                        else:
+                            routes[i]["ctrl"] = saved[i][2]
+                        routes[i].pop("rail", None)
+                    if _flip2:
+                        break
+                else:
+                    continue
+                if adopted_sep is not None:
+                    break
+            if adopted_sep is None:
                 report["yielded"].append("%s<->%s" % (a, b))
                 continue
             for i in (ia, ib):
@@ -4903,6 +4951,239 @@ class Router:
                 report["yielded"].append("%s<->%s" % (a, b))
                 continue
             report["railed"].append("%s<->%s" % (a, b))
+        return report
+
+    # -- terminal mutual-pair delivery-form caliber (owner ruling
+    #    2026-12-07: no sub-readable nominal arc ships) --------------------
+    def mutual_form_normalize(self, routes, frozen=()):
+        """Normalize every mutual pair's DELIVERED form to exactly one of
+
+          - ``straight-rail``: the offset-pair rail, or two plain straight
+            chords (the §1.1 qualified fallback family) -- also the destiny
+            of a readable lens when the straight chords clear the gates
+            (unified caliber 2026-12-07: straight first, the lens only
+            where no straight line is reachable);
+          - ``lens-double-arc``: two mirrored arcs, each with a READABLE bow
+            (sag >= max(MIN_ABS_SAG, MIN_REL_SAG x chord), the §3.3 forced
+            floor -- the lens contract's own 15% closure is measured by the
+            certificate gate, not re-judged here);
+          - ``forced-arc``: readable arcs raised from sub-readable ones when
+            neither the rail nor the plain chords clear the gates, reason
+            recorded.
+
+        A member arc with ``0 < sag < floor`` is a sub-readable nominal arc
+        and is abolished: the repair ladder tries (1) the plain straight
+        chords, (2) the mirrored readable raise, and only when both are
+        gate-blocked keeps the pair verbatim with an honest ledger row.
+        Deterministic; runs LAST so the sag it measures is the delivered
+        one.  The per-pair rows ride ``lens_report`` into
+        ``meta.mutual_lens`` (fields ``delivered_form`` / ``reason`` /
+        ``sag``), so the certificate ledger and this pass share one source.
+        """
+        floor_abs = _es.MIN_ABS_SAG
+        floor_rel = _es.MIN_REL_SAG
+        report = {"pairs": []}
+        lens_rows = {}
+        _lens_src = (getattr(self, "lens_report", None)
+                     or getattr(self, "mutual_lens_report", None)) or {}
+        for _row in _lens_src.get("pairs") or []:
+            _p = _row.get("pair") or []
+            if len(_p) == 2:
+                lens_rows[tuple(sorted(_p))] = _row
+
+        def _member(r):
+            if r.get("rail") or r.get("lens_form") == "offset-pair":
+                return "rail", (0.0, 0.0)
+            if r.get("kind") == "arc" and r.get("ctrl") is not None:
+                pts = r["points"]
+                chord = math.hypot(pts[-1][0] - pts[0][0],
+                                   pts[-1][1] - pts[0][1])
+                return "arc", (arc_sag(pts, r["ctrl"]), chord)
+            return "line", (0.0, 0.0)
+
+        for key in sorted(self.mutual):
+            i1 = self.eidx.get((key[0], key[1]))
+            i2 = self.eidx.get((key[1], key[0]))
+            if i1 is None or i2 is None or i1 == i2:
+                continue
+            r1, r2 = routes.get(i1), routes.get(i2)
+            if not r1 or not r2:
+                continue
+            row = lens_rows.get(key)
+            if row is None:
+                row = {"pair": [key[0], key[1]]}
+            k1, (sag1, ch1) = _member(r1)
+            k2, (sag2, ch2) = _member(r2)
+            row["sag"] = [round(sag1, 2), round(sag2, 2)]
+            sub1 = k1 == "arc" and 0.0 < sag1 < max(floor_abs, floor_rel * ch1)
+            sub2 = k2 == "arc" and 0.0 < sag2 < max(floor_abs, floor_rel * ch2)
+            if k1 == "rail" or k2 == "rail":
+                row["delivered_form"] = "straight-rail"
+                row.setdefault("reason", "offset-pair rail (axis-parallel)")
+            elif k1 != "arc" and k2 != "arc":
+                row["delivered_form"] = "straight-rail"
+                row.setdefault("reason", "plain straight chords")
+            elif i1 in frozen or i2 in frozen:
+                # §0.1 / construct-template authority: a frozen member keeps
+                # its shape whatever its readability; the ledger says why.
+                if sub1 or sub2:
+                    row["delivered_form"] = "sub-readable-arc-kept"
+                else:
+                    row["delivered_form"] = ("lens-double-arc"
+                                             if k1 == "arc" and k2 == "arc"
+                                             else "forced-arc")
+                row["reason"] = "frozen member keeps user/constructed shape"
+                report["pairs"].append(row)
+                continue
+            else:
+                # unified caliber (owner ruling 2026-12-07): STRAIGHT first
+                # for every arc pair -- sub-readable nominal arcs AND
+                # readable lenses alike; only a gate-blocked straight keeps
+                # the arcs (readable ones as lens-double-arc / forced-arc,
+                # sub-readable ones via the raise ladder below).
+                base = _gates.GateBaseline(
+                    stats={i: self._edge_stats(i, routes) for i in (i1, i2)},
+                    own={i: self._own_press(i, routes) for i in (i1, i2)},
+                    sib={i: self._sibling_cross(i, routes) for i in (i1, i2)},
+                    coi={i: self._coincide_max_span(i, routes) for i in (i1, i2)})
+                saved = {i: (routes[i].get("kind"), list(routes[i]["points"]),
+                             routes[i].get("ctrl")) for i in (i1, i2)}
+                # (1) plain straight chords
+                for i in (i1, i2):
+                    pts = routes[i]["points"]
+                    routes[i]["kind"] = "line"
+                    routes[i]["points"] = [list(pts[0]), list(pts[-1])]
+                    routes[i].pop("ctrl", None)
+                _sep = min_pair_dist(sample_polyline(routes[i1]["points"]),
+                                     sample_polyline(routes[i2]["points"]))
+                ok = (_sep is not None and _sep >= PAIR_SEP_MIN - 1e-9
+                      and all(_gates.edge_gate_check(
+                          self, i, routes, base, _gates.STRAIGHTEN,
+                          stats=self._edge_stats(i, routes))
+                          for i in (i1, i2))
+                      and all(self._own_press(i, routes) == 0
+                              for i in (i1, i2)))
+                if ok:
+                    for i in (i1, i2):
+                        routes[i].pop("rail", None)
+                        routes[i]["lens_form"] = "offset-pair"
+                    row["sag"] = [0.0, 0.0]
+                    row["delivered_form"] = "straight-rail"
+                    if sub1 or sub2:
+                        row["reason"] = ("sub-readable arcs (%.2f/%.2f px) "
+                                         "straightened to plain chords (sep %.1f)"
+                                         % (sag1, sag2, _sep))
+                    else:
+                        row["reason"] = ("readable lens (%.2f/%.2f px) "
+                                         "converted to plain chords (sep %.1f): "
+                                         "straight reachable (unified caliber "
+                                         "2026-12-07)" % (sag1, sag2, _sep))
+                    report["pairs"].append(row)
+                    continue
+                for i in (i1, i2):
+                    routes[i]["kind"] = saved[i][0]
+                    routes[i]["points"] = saved[i][1]
+                    if saved[i][2] is None:
+                        routes[i].pop("ctrl", None)
+                    else:
+                        routes[i]["ctrl"] = saved[i][2]
+                if not (sub1 or sub2):
+                    # readable arcs stay: the straight chords were
+                    # gate-blocked, so the lens is the only reachable form
+                    if k1 == "arc" and k2 == "arc":
+                        row["delivered_form"] = "lens-double-arc"
+                        row.setdefault("reason", "readable double arc (%s)"
+                                       % row.get("status", "measured"))
+                    else:
+                        row["delivered_form"] = "forced-arc"
+                        row.setdefault("reason",
+                                       "readable arc (single member arc)")
+                    report["pairs"].append(row)
+                    continue
+                # (2) mirrored readable raise on the delivered endpoints
+                _fl = {i1: max(floor_abs, floor_rel * ch1) if k1 == "arc" else 0.0,
+                       i2: max(floor_abs, floor_rel * ch2) if k2 == "arc" else 0.0}
+                raised = {}
+                ok = True
+                for i in (i1, i2):
+                    fl = _fl[i]
+                    if fl <= 0:
+                        continue
+                    r = routes[i]
+                    pts = r["points"]
+                    p0, p1 = list(pts[0]), list(pts[-1])
+                    chord = math.hypot(p1[0] - p0[0], p1[1] - p0[1]) or 1.0
+                    mx, my = (p0[0] + p1[0]) / 2.0, (p0[1] + p1[1]) / 2.0
+                    nx, ny = -(p1[1] - p0[1]) / chord, (p1[0] - p0[0]) / chord
+                    # bow side: keep each member's own side first (mirrored
+                    # pairs stay mirrored); when that side is gate-blocked
+                    # (e.g. the bow would swing into a box), the opposite
+                    # side is tried before the member is given up on
+                    old = r.get("ctrl")
+                    if old is not None:
+                        s0 = 1.0 if ((old[0] - mx) * nx + (old[1] - my) * ny) >= 0 else -1.0
+                    else:
+                        s0 = 1.0
+                    for _sign in (s0, -s0):
+                        for _f in (1.05, 1.2, 1.35):
+                            s = fl * _f
+                            ctrl = [mx + nx * 2.0 * s * _sign,
+                                    my + ny * 2.0 * s * _sign]
+                            keep = (list(r["points"]), r.get("ctrl"))
+                            r["points"] = quad_points(p0, ctrl, p1)
+                            r["ctrl"] = ctrl
+                            if _gates.edge_gate_check(
+                                    self, i, routes, base, _gates.STRAIGHTEN,
+                                    stats=self._edge_stats(i, routes)) \
+                                    and self._own_press(i, routes) == 0:
+                                raised[i] = (list(r["points"]), list(ctrl), s)
+                                break
+                            r["points"] = keep[0]
+                            if keep[1] is None:
+                                r.pop("ctrl", None)
+                            else:
+                                r["ctrl"] = keep[1]
+                        if i in raised:
+                            break
+                    else:
+                        ok = False
+                if ok and raised:
+                    for i, (pts, ctrl, s) in raised.items():
+                        routes[i]["points"] = pts
+                        routes[i]["ctrl"] = ctrl
+                    # the ledger must carry the DELIVERED sag, not the
+                    # pre-repair measurement
+                    row["sag"] = [
+                        round(arc_sag(routes[i1]["points"], routes[i1]["ctrl"])
+                              if routes[i1].get("ctrl") is not None else 0.0, 2),
+                        round(arc_sag(routes[i2]["points"], routes[i2]["ctrl"])
+                              if routes[i2].get("ctrl") is not None else 0.0, 2)]
+                    row["delivered_form"] = "forced-arc"
+                    row["reason"] = (
+                        "sub-readable arcs (%.2f/%.2f px) raised to the "
+                        "readable floor; straight chords gate-blocked"
+                        % (sag1, sag2))
+                else:
+                    for i in (i1, i2):
+                        routes[i]["kind"] = saved[i][0]
+                        routes[i]["points"] = saved[i][1]
+                        if saved[i][2] is None:
+                            routes[i].pop("ctrl", None)
+                        else:
+                            routes[i]["ctrl"] = saved[i][2]
+                    row["delivered_form"] = "sub-readable-arc-kept"
+                    row["reason"] = (
+                        "sub-readable arcs (%.2f/%.2f px) kept: straight "
+                        "chords and readable raise both gate-blocked"
+                        % (sag1, sag2))
+            report["pairs"].append(row)
+        if report["pairs"]:
+            self.lens_report = dict(_lens_src) if _lens_src else {"pairs": []}
+            _by_pair = {tuple(sorted(r.get("pair") or [])): r
+                        for r in self.lens_report.get("pairs") or []}
+            for row in report["pairs"]:
+                _by_pair[tuple(sorted(row["pair"]))] = row
+            self.lens_report["pairs"] = [_by_pair[k] for k in sorted(_by_pair)]
         return report
 
     # -- group consistency (table I2) --------------------------------------

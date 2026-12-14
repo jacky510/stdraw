@@ -3101,6 +3101,19 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
                      len(_rail_rec["yielded"]), ", ".join(_rail_rec["yielded"])),
                   file=sys.stderr)
         router.rail_report = _rail_rec
+        # terminal mutual-pair delivery-form caliber (owner ruling
+        # 2026-12-07): no sub-readable nominal arc ships -- every mutual
+        # pair leaves with a straight-rail / lens-double-arc / forced-arc
+        # form and a measured reason in the lens report (meta.mutual_lens).
+        _form_rec = (router.mutual_form_normalize(routes, frozen=_user_frozen)
+                     if engine != "lens-construct" else {"pairs": []})
+        _timing.mark("repair:mutual_form_normalize")
+        if _form_rec.get("pairs"):
+            print("[stdraw] mutual forms: %s"
+                  % "; ".join("%s<->%s=%s" % (r["pair"][0], r["pair"][1],
+                                              r.get("delivered_form"))
+                              for r in _form_rec["pairs"]),
+                  file=sys.stderr)
     return (routes, router, router_pairs, er_report, _snap_deferred,
             _dsl_recs)
 
@@ -4374,6 +4387,18 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
             # or was never detected (trigger writes the key — corpus
             # bytes stay identical).
             **({"form_fallback": _form_fallbacks} if _form_fallbacks else {}),
+            # placement alignment report (owner ruling 2026-12-07): the
+            # near-aligned row/column snap.  Absent when nothing moved
+            # (trigger writes the key — untouched figures stay byte-
+            # identical).
+            **({"placement_alignment": cand.get("_align_report")}
+               if cand.get("_align_report") else {}),
+            # delivery-safety revert record (owner ruling 2026-12-07): the
+            # aligned delivery showed a visual crossing and the figure was
+            # re-delivered on the unaligned placement.  Absent when the
+            # revert leg never fired (trigger writes the key).
+            **({"align_reverted": cand.get("align_reverted")}
+               if cand.get("align_reverted") else {}),
             "method": ("layered + crossing-minimization (CP-SAT if available) "
                        "with straight/arc first-class routing and visibility-graph "
                        "detour; hard gates: box-over-line=0, edge-box clearance>=16px"),
@@ -4798,6 +4823,101 @@ def _ring_feedback_delivery(graph, cfg, linestyle, manual, v4, rots):
     return best_v4
 
 
+# Owner ruling 2026-12-07 (alignment hard rule, card scope addendum): node
+# placement aligns to shared rows / columns so the figure shows a readable
+# row/column structure -- eaves share a y, pillars share an x.  Two centres
+# within this tolerance of a shared coordinate are one row / column; the
+# snap keeps the placement's own non-overlap constraints (min-gap on the
+# separating axis) and reverts the cluster otherwise.  Conservative by
+# design: it only fires on NEAR-aligned coordinates, so registered band
+# ratios / ring polygons stay byte-for-byte untouched.
+ALIGN_SNAP_TOL = 8.0
+
+
+def align_rows_columns(nodes, pos, y, widths, card_h, cfg, deg0=()):
+    """Snap near-aligned node centres onto shared rows (same y) and columns
+    (same x).  Auto path only; deterministic; constraint-guarded.
+
+    Returns (pos, y, report); report is None when nothing moved (callers
+    keep the meta key out so untouched figures stay byte-identical).
+    """
+    move = [v for v in nodes if v not in set(deg0)]
+    if len(move) < 2:
+        return pos, y, None
+
+    def _pairs_clean(nx, ny):
+        vs = list(nodes)
+        for i in range(len(vs)):
+            for j in range(i + 1, len(vs)):
+                a, b = vs[i], vs[j]
+                dx = abs(nx[a] - nx[b])
+                dy = abs(ny[a] - ny[b])
+                if dx < (widths[a] + widths[b]) / 2.0 + cfg.min_gap \
+                        and dy < card_h + cfg.min_gap:
+                    return False
+        return True
+
+    report = {"rows": [], "cols": [], "tol": ALIGN_SNAP_TOL}
+    ny = dict(y)
+    nx = dict(pos)
+    # rows: cluster the y coordinates (single-linkage chain, span <= tol)
+    order = sorted(move, key=lambda v: (y[v], v))
+    cl = [order[0]]
+    chains = []
+    for v in order[1:]:
+        if y[v] - max(y[u] for u in cl) <= ALIGN_SNAP_TOL \
+                and y[v] - min(y[u] for u in cl) <= ALIGN_SNAP_TOL:
+            cl.append(v)
+        else:
+            chains.append(cl)
+            cl = [v]
+    chains.append(cl)
+    for cl in chains:
+        if len(cl) < 2:
+            continue
+        vals = sorted(y[v] for v in cl)
+        target = vals[len(vals) // 2]
+        if all(abs(ny[v] - target) <= 1e-9 for v in cl):
+            continue
+        trial = dict(ny)
+        for v in cl:
+            trial[v] = target
+        if _pairs_clean(nx, trial):
+            ny = trial
+            report["rows"].append(sorted(cl))
+        else:
+            report.setdefault("rows_blocked", []).append(sorted(cl))
+    # columns: same on x
+    order = sorted(move, key=lambda v: (pos[v], v))
+    cl = [order[0]]
+    chains = [cl]
+    for v in order[1:]:
+        if pos[v] - max(pos[u] for u in chains[-1]) <= ALIGN_SNAP_TOL \
+                and pos[v] - min(pos[u] for u in chains[-1]) <= ALIGN_SNAP_TOL:
+            chains[-1].append(v)
+        else:
+            chains.append([v])
+    for cl in chains:
+        if len(cl) < 2:
+            continue
+        vals = sorted(pos[v] for v in cl)
+        target = vals[len(vals) // 2]
+        if all(abs(nx[v] - target) <= 1e-9 for v in cl):
+            continue
+        trial = dict(nx)
+        for v in cl:
+            trial[v] = target
+        if _pairs_clean(trial, ny):
+            nx = trial
+            report["cols"].append(sorted(cl))
+        else:
+            report.setdefault("cols_blocked", []).append(sorted(cl))
+    if not report["rows"] and not report["cols"] \
+            and not report.get("rows_blocked") and not report.get("cols_blocked"):
+        return pos, y, None
+    return nx, ny, report
+
+
 def _layout_pipeline(graph, cfg, linestyle, manual):
     """The three verbatim-equivalent stages of layout() (see the stage
     docstrings); split out only so layout() can wrap them in the loop-arc
@@ -4817,11 +4937,65 @@ def _layout_pipeline(graph, cfg, linestyle, manual):
     _l1_payload, cand = _layout_candidates(graph, cfg, edges, linestyle, manual)
     if _l1_payload is not None:
         return _l1_payload
+    # owner ruling 2026-12-07 (alignment hard rule): snap near-aligned
+    # centres onto shared rows / columns BEFORE routing, so mutual pairs,
+    # spine lines and rails run on horizontal / vertical / parallel chords.
+    # Auto path only; report None = nothing moved = zero drift.
+    cand["_align_report"] = None
+    # true pre-snap coordinates -- the delivery-safety revert must be able
+    # to re-deliver on the UNALIGNED placement, so they are captured BEFORE
+    # the snap mutates cand (a post-snap copy would make the revert leg run
+    # on the aligned placement: a no-op second leg).
+    _orig_pos, _orig_y = dict(cand["pos"]), dict(cand["y"])
+    if manual is None:
+        _npos, _ny, _al_rep = align_rows_columns(
+            cand["nodes"], cand["pos"], cand["y"], cand["widths"],
+            cand["card_h"], cfg, deg0=cand.get("deg0") or ())
+        if _al_rep is not None and (_al_rep.get("rows") or _al_rep.get("cols")):
+            cand["pos"], cand["y"] = _npos, _ny
+            cand["_align_report"] = _al_rep
+            _timing.mark("placement:align_rows_columns")
     # stage 2 -- routing optimization loop (extracted verbatim; see
     # _layout_optimize_routes): edgerules presets, final routing,
     # deterministic repair chain, anchor snap
+    _al_saved = cand.get("_align_report")
+    _npos_saved, _ny_saved = dict(cand["pos"]), dict(cand["y"])
     routes, router, router_pairs, er_report, _snap_deferred, _dsl_recs = \
         _layout_optimize_routes(cfg, graph, manual, edges, cand)
+    # delivery-safety revert for the alignment snap (owner hard rule with
+    # the corpus zero-cert-loss gate): the snap is a placement courtesy --
+    # if the aligned delivery shows a visual crossing (the certificate's
+    # own instrument), re-deliver on the unaligned placement and keep
+    # whichever has fewer crossings (tie -> unaligned, closer to the
+    # registered bytes).  Only snaps that actually moved something can
+    # trigger the second leg; clean placements pay nothing.
+    if _al_saved is not None and manual is None:
+        from .metrics import _cert_visual_crossing_scan as _vcs
+        _einfos = [{"a": a, "b": b} for a, b in edges]
+        _polys = {i: [tuple(p) for p in r["points"]] for i, r in routes.items()}
+        _vis = len(_vcs(_einfos, _polys))
+        if _vis > 0:
+            cand["pos"], cand["y"] = _orig_pos, _orig_y
+            cand["_align_report"] = None
+            routes2, router2, router_pairs2, er_report2, _snap_deferred2, \
+                _dsl_recs2 = _layout_optimize_routes(cfg, graph, manual,
+                                                     edges, cand)
+            _polys2 = {i: [tuple(p) for p in r["points"]]
+                       for i, r in routes2.items()}
+            _vis2 = len(_vcs(_einfos, _polys2))
+            if _vis2 <= _vis:
+                routes, router = routes2, router2
+                router_pairs = router_pairs2
+                er_report = er_report2
+                _snap_deferred = _snap_deferred2
+                _dsl_recs = _dsl_recs2
+                cand["align_reverted"] = {
+                    "reason": "aligned delivery showed %d visual crossing(s); "
+                              "re-delivered on the unaligned placement (%d)"
+                              % (_vis, _vis2)}
+            else:
+                cand["pos"], cand["y"] = _npos_saved, _ny_saved
+                cand["_align_report"] = _al_saved
     # S2 mirror-symmetry post-pass (opt-in; DEFAULT OFF = this branch never
     # runs and the output is byte-identical to history).  Auto-path only:
     # manual (--from-layout) coordinates keep user authority over endpoints.
