@@ -295,7 +295,8 @@ def loop_arc_audit(nodes, edges, loops, routes, clearance=CLEARANCE, pitch=80,
             # conforming: the straight chord IS the default (owner ruling
             # 2026-11-30, rules-v1 sections 21.4 / 21.8)
             straight_n += 1
-            if i in straightened:
+            if (i in straightened
+                    and straightened[i] != "steal-holder-recheck"):
                 # informational only: an arc WAS requested here (template /
                 # B rule / a mid-pipeline forced arc) and the straight chord
                 # replaced it at the exit (gates.STRAIGHTEN recheck).  Under
@@ -3798,6 +3799,11 @@ class Router:
                                                    self.cl + VG_PAD)
                 trial = dict(r)
                 trial["kind"] = "vg"
+                # provenance for the terminal recheck: this holder was
+                # displaced by the lens claim steal into the vg family;
+                # straighten_degenerate_arcs re-checks its plain chord on
+                # the final routes (row-3.0 caliber, straighten branch 1)
+                trial["steal_holder"] = True
                 trial["vg_corners"] = corners
                 trial["vg_fillets"] = fillets
                 trial["points"] = [[px, py] for px, py in
@@ -4550,7 +4556,79 @@ class Router:
             if i in frozen:
                 continue
             r = routes[i]
+            # claim-steal holder (lens claim steal-back far-end family): a
+            # plain line displaced into the vg family at decision time; the
+            # row-3.0 caliber applies verbatim -- once every route is final
+            # and the plain chord is gate-clean it has no reader-visible
+            # reason to stay a detour (measured: limits-to-growth
+            # limit->action, claim-steal restore card)
+            steal_vg = (bool(r.get("steal_holder"))
+                        and r.get("kind") == "vg"
+                        and r.get("ctrl") is None)
             if r.get("kind") != "arc" or r.get("ctrl") is None:
+                if not steal_vg:
+                    continue
+                a, b = self.edges[i]
+                if (b, a) in self.eidx:
+                    continue                 # mutual pair: lens contract
+                pts = r["points"]
+                pa, pb = list(pts[0]), list(pts[-1])
+                before_kind = r["kind"]
+                before_pts = [list(p) for p in pts]
+                before_keys = set(r.keys())
+                before = self._edge_stats(i, routes)
+                own_before = self._own_press(i, routes)
+                sib_before = self._sibling_cross(i, routes)
+                coi_before = self._coincide_max_span(i, routes)
+                base = _gates.GateBaseline(stats={i: before},
+                                           own={i: own_before},
+                                           sib={i: sib_before},
+                                           coi={i: coi_before})
+
+                def _gate_ok():
+                    return _gates.edge_gate_check(
+                        self, i, routes, base, _gates.STRAIGHTEN,
+                        stats=self._edge_stats(i, routes))
+
+                # the plain-chord ladder over the standard anchor variants
+                # (same fixed order as _candidates_linearc; the holder was
+                # re-anchored at decision time, so the gate-clean chord may
+                # sit on a DIFFERENT anchor pair than the displaced one --
+                # measured: limits-to-growth limit->action, the golden
+                # pair freed once the lens took the disputed anchors)
+                chosen = None
+                for c in self._candidates_linearc(a, b):
+                    if c[0] != "line":
+                        continue
+                    r["kind"] = "line"
+                    r["points"] = [list(c[2]), list(c[3])]
+                    r.pop("steal_holder", None)
+                    if _gate_ok():
+                        chosen = (list(c[2]), list(c[3]))
+                        break
+                if chosen is not None:
+                    r["straightened_from"] = "steal-holder-recheck"
+                    r["straightened_sag"] = 0.0
+                    # the by_index value carries the recheck reason: the
+                    # audit treats a steal-holder recheck as conforming
+                    # delivery (no arc was ever requested here) while the
+                    # edge record keeps the straightened_from provenance
+                    report["by_index"][i] = "steal-holder-recheck"
+                    report["straightened"].append(
+                        {"edge": "%s->%s" % (a, b), "sag": 0.0,
+                         "chord": round(math.hypot(chosen[1][0] - chosen[0][0],
+                                                   chosen[1][1] - chosen[0][1]), 1),
+                         "reason": r["straightened_from"]})
+                else:
+                    # no plain chord clears the gates on the final routes:
+                    # the vg detour stays verbatim (honest fallback;
+                    # loop_arc_audit measures the straight-chord defects)
+                    r["kind"] = before_kind
+                    r["points"] = before_pts
+                    r["steal_holder"] = True
+                    for k in (set(r.keys()) - before_keys
+                              - {"steal_holder"}):
+                        del r[k]
                 continue
             a, b = self.edges[i]
             if (b, a) in self.eidx:
