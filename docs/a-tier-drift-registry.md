@@ -1755,7 +1755,7 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 | 全量 pytest | 首跑（收口前态）**745 passed / 6 failed / 1 skipped / 36 subtests**（1:43:54）：5 红 = 旧口径断言（负控后重录）+ 1 红 = pose 重算缺 rail 分支（测试侧同源补齐）+ playwright 环境（1243 回填后 1 passed）；重录后 4 文件定向 **47 passed**；收口终态全量复跑 **751 passed / 0 failed / 1 skipped / 36 subtests passed（PYTEST_EXIT=0，1:24:38，空载）** |
 | A 档双腿 sweep | **NO-GRADE-REGRESSION（PASS）**：60 图比对（aa59a4b 基线腿 vs 本卡腿，双腿独占重跑、并行满载）、**grade 回退 0**、升级 0、**rc 全对齐 0**；字节漂移 **15 图**（9 classic + 6 n10；互指对归一的授权行为变化面：证书账本行 + layout 归一改写，grade/门全持平，抽验 brand-flywheel 双腿 grade best 全直线）；n20 random 全族 rc=1 为基线既有（aa59a4b 腿同败，12-08 首轮 sweep 同象） |
 | ci_checks | **全绿（CI_EXIT=0，77 OK）**：金标准 **8/8 ALL GREEN**（重祝福后）、发布面门 OK（3 demo pin + gallery pairing）、FONT-INDEPENDENCE、conformance 地板、D0、语言门、internal-leak clean（1605 文件）。首跑 1 红 = 金标准基线为 12-08 中途实现态祝福（崩溃前最后一轮修复回退了部分布位改动），从最终引擎重祝福后转绿 |
-| 发布面 | **publishing-face gate OK**（ci_checks I2：every demo page is a re-render, every gallery shot paired with source bytes）；demos（classic-certificate.json + classic-cld-2d.html）与 gallery（4 PNG + manifest）随本卡重渲重钉 |
+| 发布面 | **publishing-face gate OK**（ci_checks I2：每张 demo 页均为重渲产物、每张 gallery 截图均与源字节配对）；demos（classic-certificate.json + classic-cld-2d.html）与 gallery（4 PNG + manifest）随本卡重渲重钉 |
 | 泄漏门 | **clean（1605 tracked files 扫描，两道独立层）** |
 
 ### 25.4 残差与逐图归因
@@ -1843,3 +1843,52 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 - 后继卡：n>10 candidate portfolio 移植（子卡已建）；W9 dense-snap 口径、
   topology_form_fallback 门语义须 owner 在场拍板。
 
+
+## 27. 登记 #27：12-14 三线合并 + R0 门修复（语言门改写 + 回放量器正式化，2026-12-14）
+
+### 27.1 合并内容（#26 后续，三线并 main `b3cfc46`，本地合并未推远端）
+
+- n≤10 对齐 stdraw20（#26 救援梯落地，classic 20 零漂移，i03/i05 获救）。
+- 交互锚位词表 16→36（ADR-0018 方案 B，fan 端点合法化，golden 8/8 重祝福逐字节一致）。
+- `--from-layout` manual fallback 报告改走 stderr 并回显 user_anchors（几何零回归）。
+- 金标准快门（phase M）48 passed。
+
+### 27.2 R0 门修复
+
+- 语言门红修复：#25.3 汇总表「发布面」行内的英文长句改写为中文为主
+  （每张 demo 页均为重渲产物、每张 gallery 截图均与源字节配对），语言门
+  phase K 实测 rc=0。
+- 回放保真量器正式化：`tests/replay_fidelity.py`。契约：锚位侧键唯一口径 =
+  `src/dst`，读到其它键名（含 a/b）显式报错退出（rc=2），绝不静默计 0；
+  节点保真去平移（取全图中位偏移后算最大残差，偏移量另行报告，默认容差
+  2.0px——引擎对个别节点有约 1px 级 snap 微移）；线型 straight≡line 同义；
+  manual 声明锚位而回放 layout 全无 `anchor_ids` 时按 schema drift 显式报错。
+  **废止 scratch 旧量器**：旧 `fidelity-report.json` 按 a/b 侧键取
+  `anchor_ids`（实际键 src/dst）+ 绝对坐标未去平移，产出 anchors_kept:0 /
+  nodes_preserved:0/10 的失效数字，不得再引用；正确数字以 27.3 为准。
+- 「A 档 61 图」勘误：现行 A 档逐字节全量实数 = **60 图**（两腿 index 各
+  60 条：classic 20 + examples 2 条同名 + random 40；#25.3 已按 60 图比对）。
+  本册此前登记中的「61 图」为当时档位口径原文，按原样保留不改写；硬限页与
+  `docs/validation-tiers.md` 的计数差异系既有登记问题，另卡对齐。
+
+### 27.3 手动布局回放保真（正式量器在 main `b3cfc46` 实测）
+
+owner 三份手动布局（random-n10 i10/i12/i15）经 `--from-layout` 回放后量器对账：
+
+| 图 | 锚位 | 线型 | 整体平移 (px) | 去平移残差 (px) | grade | 交叉 |
+|---|---|---|---|---|---|---|
+| i10 | 15/15 | 0/0（未指定） | (-1.0, 0.0) | 1.00 | uncertified | 真交叉 1 处（N00→N08 × N02→N03，min_clear 49.4） |
+| i12 | 12/12 | 3/3 | (24.0, 0.0) | 1.41 | best | 0（净距 16.0px 边界，双量器口径差已在案） |
+| i15 | 13/13 | 4/4 | (-0.5, 16.0) | 1.12 | best | 0（min_clear 35.8） |
+
+合计锚位 40/40、线型 7/7；量器三份 PASS（rc=0），连续两轮回放数字逐字一致
+（确定性复证）。回放 rc：i10/i12=1（既有门如实拒证）、i15=0。i10 的 1 处
+交叉为手动布局自带，uncertified 如实交付，是否接受为样本待 owner 表态。
+键名错证伪腿：anchors 侧键改写为 `a` 后量器显式报错 rc=2（非静默 0）。
+
+### 27.4 移交
+
+- 复跑：`STDRAW_CI_PHASES=K env -u PYTHONPATH .venv/Scripts/python.exe
+  tests/ci_checks.py`（语言门）；`python tests/replay_fidelity.py --case
+  <名>=<manual.json>=<回放目录>`。
+- 后续手动布局保真一律以本量器口径出数；scratch 旧量器产物作废。
