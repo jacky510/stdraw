@@ -444,9 +444,23 @@ will be updated with the integration method.
 
 ## Version
 
-Current **0.10.2** (`stdraw.__version__`, consistent with `pyproject.toml`).
+Current **0.11.0** (`stdraw.__version__`, consistent with `pyproject.toml`).
 The DSL is a v0.1 draft; backward-compatible upgrades will bump in sync with
 the spec documents.
+
+- **v0.11.0** (released 2026-12-14; full change list in CHANGELOG.md 0.11.0,
+  registries #16-#27): the line-type caliber closes end to end — an arc is
+  delivered only when the reader can see the reason on the figure. Loop
+  members and loop chords deliver straight (conformance 87/93 -> 93/93), the
+  mutual-pair rail fallback is the default delivered form with no switch,
+  sub-readable nominal arcs are abolished — a mutual pair delivers straight
+  first, a lens only when no gate-clean straight exists (ADR-0023) — and
+  placement balances up (ring residual balance, midpoint arrows, inner lines
+  straight, joint wedge/comb re-anchor, ADR-0022). n<=10 aligns the stdraw20
+  generic-ring rescue ladder (37/39 byte-identical, i03/i05 rescued). The
+  interactive anchor vocabulary grows 16 -> 36 (ADR-0018) and gains a
+  two-state style toggle with user bow persistence (`@bow` / `edges[].bow`,
+  ADR-0021). Golden set re-blessed byte-identical.
 
 - **v0.10.2** (released 2026-11-29; full change list in CHANGELOG.md 0.10.2):
   the line type and the anchor pair become ONE decision in one table
