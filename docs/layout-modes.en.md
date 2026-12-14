@@ -646,11 +646,15 @@ geometrically equivalent (mirror images).
   constraint); the caliber was later upgraded to the delivery default — the
   static pipeline gained `Router.anchor_snap` (see the section below) and
   imports this library ever since.
-- **Interactive semantics**: hovering a box shows the 16 anchors (toolbar
-  toggle); edge endpoints (start + arrow end) drag individually and snap on
-  release to the **owning box's** nearest standard anchor (ties take the
-  earlier ANCHOR_IDS entry); clicking a visible anchor = explicit assignment
-  (nearest-drop endpoint wins).
+- **Interactive semantics**: hovering a box shows the 36-slot anchor
+  vocabulary (the g1..g7 ladder + corners + midpoints, per ADR-0018;
+  toolbar toggle); edge endpoints (start + arrow end) drag individually and
+  snap on release to the **owning box's** nearest ladder slot within the
+  click tolerance (10 viewBox units; ties take the earlier ANCHOR_IDS
+  entry); clicking a visible anchor = explicit assignment (nearest-wins on
+  the same ladder).  `stdAnchorToward` (waypoints / unspecified sibling
+  endpoints) still draws from the legacy 16-set to keep CLI replay
+  byte-stable.
 - **user-anchored reprojection**: after explicit assignment (drag snap / click
   / `__stdrawApplyLayout` `edge_anchors`), node drags only **reproject the
   endpoint onto the same anchor slot** (recomputed on live geometry) — no
@@ -680,7 +684,11 @@ whose human g1/g2 endpoints sit off the 16-point set):
    `layout.json` (`edges[].anchor_ids`, present only on edges actually
    delivered on their designation), the interactive manual-layout export
    and the `--from-layout` replay.  The legacy 16-point set is a subset;
-   the interactive hover/snap layer is untouched.
+   the interactive layer was extended to the same 36-slot vocabulary in the
+   same batch (hover dots, click assignment and drag-release snapping all
+   resolve nearest-wins on the ladder, ties take the lower ANCHOR_IDS
+   index), while `stdAnchorToward` (waypoints / unspecified sibling
+   endpoints) keeps the 16-set for CLI replay consistency.
 2. **Criterion**: `anchors_standard` = endpoint ON the box border
    (<= 0.75px, the legacy tolerance) + departure/arrival angle >= the
    angle floor (ANCHOR_MIN_DEG; dense hubs keep their relaxed floor).  The
