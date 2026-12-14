@@ -442,7 +442,7 @@ _BALANCE_MEMO = {}
 
 def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0,
                residual_candidates_out=None, forced_residual_picks=None,
-               balance_cv_trigger=None):
+               balance_cv_trigger=None, plain_key=False):
     """Ring placement -> ({v: x}, {v: y}, meta). All-integer 2px grid,
     deterministic.
 
@@ -451,6 +451,18 @@ def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0,
     0.0 = historical behavior, byte-for-byte identical). The regularity
     calibers (equal-spacing CV / template fit) are rotation invariant, so
     trial rotations only reshape the routing geometry, never the ring gates.
+
+    plain_key: n<=10 stdraw20 alignment (2026-12-10).  When True, generic
+    topology-detected rings rank residual candidates by stdraw20's plain
+    key (cross, |d|, |f-0.42|) and adopt a crossing-free inner candidate
+    directly -- no corridor-block / isolation-CV placement proxies.
+    Used ONLY as the trial-gate rescue attempt (layout_auto._ring_trial)
+    after the default pick failed: the default pick stays byte-identical
+    on every figure whose ring trial already passes (measured: the
+    ADR-0022 penalties are load-bearing on some generic rings too --
+    without this gate two n10 figures regress best -> uncertified).
+    Declared-loop figures ignore this flag (their ADR-0022 path is
+    measured and frozen).
 
     residual_candidates_out: optional dict; when given it receives, per
     residual id, the feasible candidate list (proxy-key sorted, capped at
@@ -636,16 +648,29 @@ def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0,
                     if not _free(v, px, py):
                         continue
                     cross = _add_cross(px, py, v)
-                    # reconciled placement penalty (ADR-0022 + gate blind
-                    # spot A3): corridor-block count first (each blocked
-                    # chord is a forced detour), then the global-CV
-                    # isolation penalty, then the historical geometric
-                    # preferences
-                    blocked = _add_blocked(px, py, v)
-                    iso = _iso_penalty(px, py)
-                    key = (cross, blocked, round(iso, 6), abs(d),
-                           abs(f - 0.42) if zone == "inner" else 1.0 + abs(f - 1.3),
-                           px, py)
+                    if plain_key:
+                        # n<=10 stdraw20 alignment (2026-12-10): stdraw20's
+                        # plain candidate key -- the reconciled placement
+                        # proxies below cannot see delivered routing
+                        # clearance and steered a random-n10 figure onto a
+                        # chord-hugging residual (edge-box clearance 5.5 <
+                        # 16 -> ring trial fail -> layered fallback
+                        # cascade).  Reached only as the trial-gate rescue
+                        # attempt; see the plain_key docstring.
+                        key = (cross, abs(d),
+                               abs(f - 0.42) if zone == "inner" else 1.0 + abs(f - 1.3),
+                               px, py)
+                    else:
+                        # reconciled placement penalty (ADR-0022 + gate blind
+                        # spot A3): corridor-block count first (each blocked
+                        # chord is a forced detour), then the global-CV
+                        # isolation penalty, then the historical geometric
+                        # preferences
+                        blocked = _add_blocked(px, py, v)
+                        iso = _iso_penalty(px, py)
+                        key = (cross, blocked, round(iso, 6), abs(d),
+                               abs(f - 0.42) if zone == "inner" else 1.0 + abs(f - 1.3),
+                               px, py)
                     # 6th element = signed angle offset: the rot-invariant
                     # candidate identity (zone, d, f) used by the balance
                     # memo replay (+d/-d are distinct candidates, abs(d) in
@@ -666,7 +691,8 @@ def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0,
         if _forced is not None and _depth < len(_forced):
             _idx = max(0, min(int(_forced[_depth]), len(feasible) - 1))
             best = feasible[_idx]
-        elif inner and inner[0][0][0] == 0 and inner[0][0][1] == 0:
+        elif inner and inner[0][0][0] == 0 and (plain_key
+                                                 or inner[0][0][1] == 0):
             best = inner[0]
         else:
             best = feasible[0]

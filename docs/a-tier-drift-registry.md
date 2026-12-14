@@ -1777,3 +1777,69 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 - **byte-pinned 消费方提示**：8777 STDRAW_PIN（classic-cld）在本登记 25.5 的再漂移之上（#24 漂移 → 本卡再漂移），pin 升级须与引擎发版对齐，不静默更新。
 - **残差如实登记**：n20 random 全族 rc=1 为基线既有（双腿一致），后续卡如需 n20 语义质量再单独立项（本卡不动引擎能力上限口径 n≤20）。
 - **发布**：本卡并 main 为本地合并；GitHub 开源线推送由 owner 按发版节奏决定（默认不推，见仓 AGENTS.md push 纪律）。
+
+## 26. 登记 #26：generic-ring plain-key 救援梯（n≤10 stdraw20 对齐，2026-12-10）
+
+### 26.1 批准来源与变更内容
+
+- **批准**：owner 2026-12-10 拍板（真渲染对比裁定 n=10 上 stdraw20 优于本仓，
+  拆卡对齐 stdraw20 在 n≤10 赢的三样机制；原「n≤10 逐字节零漂移」验收口径在该卡
+  范围内被明示取代，改为逐图证书对比 + 不得整体回归）。
+- **变更内容**：① `ringlayout.place_ring` 新增 `plain_key` 参数——generic
+  （topology-detected）ring 的残差候选按 stdraw20 plain key
+  `(cross, |d|, |f-0.42|, px, py)` 排序、内区零交叉候选直接采纳（不经
+  corridor-block / isolation-CV 布位代理惩罚，也不要求 corridor-clean）；
+  ② `layout_auto._ring_trial` 救援梯——**仅当** generic ring 的 trial 门失败时
+  用 `plain_key=True` 重试一次，过同一硬门才采纳，成功记 ring meta
+  `plain_key_rescue`，双失败按原 gate reason 如实回退（trace 字节不变）。
+  declared-loop 图两处均不触及（路径冻结）。
+- **设计依据**（同卡三轮实测）：ADR-0022 惩罚在部分 generic ring 上承重
+  （全量换 plain key 会翻掉 i11/i12/i15：两条 best→uncertified、一条 ring 降
+  layered），故 stdraw20 口径只在「main 行为已失败」处生效。
+
+### 26.2 两腿口径
+
+- 基线腿 = main `b011b5e`（逐图独立 CLI 渲染，random-n10 i00-i18 全 19 张 +
+  classic 全 20 张）；改后腿 = 本卡分支同语料。另加 stdraw20 侧（z.code 线）
+  30 张对照腿。逐图比 layout.json / certificate.json / demo-2d.html 三件
+  sha256。
+- 非全量 A 档 61 图双腿 sweep：本卡只跑 n10 全切片 + classic（n20 5 张不受
+  影响——结构模式链 n≤12 门控，place_ring 在 n>12 不进入；golden 8 图 3-8 节点
+  declared-loop，字节门实测通过）。
+
+### 26.3 汇总
+
+| 项 | 数 |
+|---|---|
+| 字节漂移 / 一致 | **2 / 37**（唯二漂移 = 救援目标 random-n10-i03 / i05） |
+| grade 回退 / 升级 | **0 / 0**（i03：uncertified→uncertified，x 14→2；i05：uncertified→uncertified，x 4→3；placement layered→ring-cycle） |
+| 门变化 | 丢门 0；i03 lines_no_coincidence 修复（✗→✓）；i05 无门变化；两图 form_fallback 记录消失（ring 采纳 = 不再弃用） |
+| 线型收敛 | i03：line10+vg2+poly2+arc2 → line14+arc2（vs stdraw20 line14+arc1+vg1）；i05：→line14+poly2（vs stdraw20 arc1+line12+vg2+poly1）——救援图线型种类均少于 stdraw20 |
+| 墙钟 | random-n10 i00-i09 P50 25.2s → 18.6s；单张披露 i05 24.3→69.1s（ring 管线代价）、i03 30.3→5.0s |
+| 受影响单测 | 98 passed / 0 failed（golden 门 + 模式链 + ring + burden 基线 + 手动带校准；i05 参数按新前提移至 i01，依据注释在测试内） |
+
+### 26.4 漂移归因
+
+- i03/i05：main 的 generic-ring 残差选点把残差推上贴弦档（i03 N00 inner f=0.18，
+  trial 净距 5.5<16）→ ring trial 失败 → layered 兜底（cp-sat）→ 线型混用 +
+  绕行折线 + form_fallback 拒证。救援梯换 stdraw20 plain key 后 ring trial 通过，
+  字节随 ring-construct 交付改变。
+- 其余 37 张：默认选点路径未触发（trial 本就通过），字节不变——本登记的
+  「零回归」由构造 + 实测双重保证。
+
+### 26.5 冻结基线处置与 byte-pinned 消费方
+
+- `tests/golden/baseline.json`：零触碰（8 图 declared-loop，实测门通过、字节不变）。
+- `STDRAW_PIN`（8777）：classic-cld-growth-and-burden 为 declared-loop，字节不变，
+  pin 不受影响；random 语料无 pin 消费方。
+- 残差如实登记：i03 救援后仍 anchors_standard ✗（dense snap 回退，stdraw20 靠
+  W9 锚点换交叉预算通过——见收敛表 §3 W9 条，待拍板单独立卡）+ visual_crossings
+  x2 vs stdraw20 x1 + topology_form_fallback ✗（本仓刻意机制）；i05 仍有 2 条 poly。
+
+### 26.6 移交
+
+- 收敛唯一表：`docs/stdraw20-n10-convergence.md`（逐模式判定差异 + 不收敛项 +
+  v1/v2/v3 选型实测）。
+- 后继卡：n>10 candidate portfolio 移植（子卡已建）；W9 dense-snap 口径、
+  topology_form_fallback 门语义须 owner 在场拍板。
+
