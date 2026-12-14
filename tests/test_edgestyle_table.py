@@ -27,9 +27,23 @@ def test_user_style_infeasible_is_recorded_not_silently_swapped():
     assert es.Y_FALLBACK in d.yielded
 
 
-# ── §1.1 lens, plus the qualified rail fallback (owner ruling 2026-12-02) ──
-def test_mutual_pair_off_axis_is_a_lens():
+# ── §1.1 unified caliber (owner ruling 2026-12-07): straight first, lens ───
+# only when no straight line is reachable; sub-readable nominal arcs abolished.
+def test_mutual_pair_off_axis_straight_first_when_both_reachable():
+    # Both a straight pair and a readable lens are reachable: the unified
+    # caliber delivers STRAIGHT (the 2026-12-02 lens-first preference is
+    # superseded -- truly straight or truly bent, no middle state).
     d = es.decide(facts(mutual=True, axis=False))
+    assert d.style == es.RAIL
+    assert es.LENS_OFFSET_PAIR in d.yielded
+    assert es.Y_FALLBACK not in d.yielded
+
+
+def test_mutual_pair_lens_only_without_a_reachable_straight():
+    # Straight unreachable, readable lens deliverable: lens is allowed and
+    # stays a qualified form (no Y8).
+    d = es.decide(facts(mutual=True, axis=False, rail_ok=False,
+                        straight_ok=False))
     assert d.style == es.LENS
 
 
