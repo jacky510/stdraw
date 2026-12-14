@@ -1739,13 +1739,24 @@ function onDown(ev) {
   // ── ref-scrubbed anchor click-to-assign: while a box's anchors are shown, a
   // press within ANCHOR_CLICK_TOL of one of its standard anchors explicitly
   // assigns that anchor (nearest incident endpoint wins, deterministic).
+  // 2026-12-13 rework (36-ladder review): among the within-tolerance
+  // anchors the resolution is NEAREST-WINS, not first-in-order. Inner
+  // g-slots sit only a few viewBox units apart (short sides ~44 units
+  // tall, 7 inner slots), so first-in-order silently resolved every press
+  // near an inner slot to the first corner/corner-adjacent id in
+  // ANCHOR_IDS order (measured: 160/360 slots unreachable per figure).
+  // Ties keep the lower ANCHOR_IDS index, so a press at the g3
+  // coordinates (== side midpoint) still resolves to the midpoint id —
+  // same tie caliber as the endpoint drag-release snap.
   if (hoverNode && anchorToggle && nodes[hoverNode]) {
     var pa2 = svgPoint(ev);
     if (pa2) {
-      var apts = stdAnchors(nodes[hoverNode]), hitA = null;
+      var apts = stdAnchors(nodes[hoverNode]), hitA = null, bestDa = Infinity;
       for (var ka = 0; ka < apts.length; ka++) {
         var da = Math.hypot(apts[ka][1] - pa2.x, apts[ka][2] - pa2.y);
-        if (da <= ANCHOR_CLICK_TOL) { hitA = apts[ka]; break; }
+        if (da <= ANCHOR_CLICK_TOL && da < bestDa - 1e-9) {
+          bestDa = da; hitA = apts[ka];
+        }
       }
       if (hitA) {
         assignAnchor(hoverNode, hitA[0], hitA[1], hitA[2]);
