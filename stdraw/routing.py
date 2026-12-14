@@ -1044,6 +1044,21 @@ class Router:
                 variants.append(self._offset_anchors(a, b, *base, s * off))
         return variants
 
+    def _chord_on_standard_anchors(self, a, b, pa, pb, tol=0.75):
+        """16-anchor caliber check for a straight chord's endpoints.
+
+        The 16 standard anchors are the DEFAULT attachment caliber (owner
+        ruling 2026-11-09): every rendered endpoint sits on its box's
+        standard set.  The offset ladder variants (+/-10/20/30) are legal
+        search candidates but must not DELIVER off-set endpoints.  Same
+        tolerance (0.75px) as the corpus membership acceptance."""
+        for v, p in ((a, pa), (b, pb)):
+            cx, cy, hw, hh = self.N[v]
+            if not any(abs(ax - p[0]) <= tol and abs(ay - p[1]) <= tol
+                       for _aid, ax, ay in _std_anchors(cx, cy, hw, hh)):
+                return False
+        return True
+
     def _band_anchor_variants(self, a, b):
         """ref-scrubbed in-band anchor variants (only as the fallback for mutual-pair local re-routing).
 
@@ -4674,6 +4689,13 @@ class Router:
                 chosen = None
                 for c in self._candidates_linearc(a, b):
                     if c[0] != "line":
+                        continue
+                    if member_vg and not steal_vg and not \
+                            self._chord_on_standard_anchors(a, b, c[2], c[3]):
+                        # 16-anchor caliber (owner ruling 2026-11-09, the
+                        # default attachment caliber): the loop-member vg
+                        # recheck may not deliver offset ladder variants --
+                        # endpoints must sit on the standard 16-anchor set.
                         continue
                     r["kind"] = "line"
                     r["points"] = [list(c[2]), list(c[3])]
