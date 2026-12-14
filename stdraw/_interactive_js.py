@@ -27,11 +27,20 @@
 #     caliber (endpoints = standard anchor nearest to the border point
 #     facing the first/last waypoint; JS + Python one shared rule, so the
 #     anchors_standard hard gate holds after a manual tweak);
-#   - v0.7.7 per-edge style cycle: double-click a line to cycle
-#     auto -> straight -> arc -> free -> auto (>=10px hover hit zone,
-#     pointer cursor + highlight; double-click never disturbs node drags);
+#   - per-edge style toggle (redo of the v0.7.7 cycle): double-click a line
+#     for a two-state DIRECT switch, straight <-> real quadratic arc (an edge
+#     currently drawn as an arc goes straight, anything else goes arc; no
+#     blind 4-state cycling, fold points are never a toggle by-product --
+#     free stays an explicit mode via click-insert / segment drag);
 #     forced states re-route live and the top-bar metrics recompute
 #     honestly (red when a hard gate fails — no leniency);
+#   - user-arc hard-gate visibility (measured reason, never silent): an
+#     explicit user arc that fails a hard gate is still drawn exactly as
+#     requested (never silently reverted to the old route) and the measured
+#     defects surface live -- apex badge (hover title) + metrics-bar text,
+#     using the SAME defect vocabulary the certificate loop_arcs audit
+#     records (routing._candidate_defects: "presses N box(es)" / "crosses
+#     N routed line(s)" / "clearance deficit X.Xpx");
 #   - bow param arc drag (user arc-curvature override layer): press any
 #     live arc and drag -- first movement re-anchors the user arc onto the
 #     facing-border chord, the ctrl then follows the pointer perpendicular
@@ -371,7 +380,8 @@ function anchor(n, toward) { return borderPoint([n.x, n.y], n.w / 2, nHH(n), tow
 // JS port of stdraw.annotations.edge_arrow_pose: arcs use the exact quadratic
 // midpoint/tangent; every other route is the polyline arc-length midpoint.
 function edgeArrowPose(e) {
-  if (e.arc && e.ctrl && e.pts.length >= 2) {
+  var ei = edges.indexOf(e);
+  if (arcKind(ei) && e.ctrl && e.pts.length >= 2) {
     var p0 = e.pts[0], p1 = e.pts[e.pts.length - 1], c = e.ctrl;
     var mx = 0.25 * p0[0] + 0.5 * c[0] + 0.25 * p1[0];
     var my = 0.25 * p0[1] + 0.5 * c[1] + 0.25 * p1[1];
@@ -816,7 +826,15 @@ function reroute(i) {
   if (st === 'free') { reanchorFree(i); return; }   // user fold points: re-anchor endpoints only
   if (pinned[i]) { reanchor(i); return; }           // user-anchored: re-anchor endpoints only, keep waypoints
   if (st === 'straight') { forcedStraight(i); return; }
-  if (st === 'arc') { forcedArc(i); return; }
+  if (st === 'arc') {
+    // user-shaped curvature (bow drag) is a REQUEST: re-anchor the endpoints
+    // and translate the user ctrl along (arcFollow) instead of re-deriving a
+    // default forced arc -- the drag must survive every later re-route,
+    // never be silently swallowed (style-switch redo, owner ruling).
+    if (bowReq[i] && edges[i].ctrl) { arcFollow(i); return; }
+    forcedArc(i);
+    return;
+  }
   if (edges[i].arc) { arcFollow(i); return; }
   previewRoute(i);
   // v0.7.11 defensive final guard (degenerate geometry after card growth:
@@ -832,9 +850,9 @@ function reroute(i) {
 
 // ── Bend handles (vg polylines / user-anchored edges) ──
 var pinned = {};          // edgeIdx -> true (user dragged a handle = waypoints anchored)
-// v0.7.7 per-edge style cycle: edgeIdx -> 'auto' | 'straight' | 'arc' | 'free'
-// (auto = engine default routing; free = exact polyline on user fold points)
-var styles = {};
+// v0.7.7 per-edge style state: edgeIdx -> 'auto' | 'straight' | 'arc' | 'free'
+// (auto = engine default routing; free = exact polyline on user fold points;
+// declarations live with the style-toggle block above — single source)
 var freeWps = {};         // edgeIdx -> [[x,y], ...] user fold points (free mode, max MAX_FREE_PTS)
 // Segment-drag re-review (2026-11-08): an interior segment drag inserts TWO
 // jog bendpoints per gesture and a realistic orthogonal detour (e.g. jogging
@@ -876,6 +894,11 @@ styleEl.textContent = '#stdraw-handles circle.stdraw-wp{fill:#fff;stroke:#475569
   // failure is visible instead of silently floating.
   '#stdraw-svg g[data-edge].stdraw-degraded > path:not(.stdraw-hit){stroke:#dc2626;stroke-dasharray:6 4}' +
   '#stdraw-svg path.stdraw-hit.stdraw-degraded{stroke:rgba(220,38,38,0.01)}' +
+  // user-arc hard-gate visibility (style-switch redo, owner ruling): an
+  // explicit user arc that fails a hard gate is still DRAWN (explicit intent
+  // is never silently reverted) and gets a measured-reason badge at its apex;
+  // the reason text also lands in the metrics bar.
+  '#stdraw-gates{pointer-events:none}' +
   // ref-scrubbed: standard-anchor dots (hover preview). pointer-events:none —
   // the dots never intercept the cursor (click-to-assign is resolved by the
   // svg pointerdown handler against the LIVE anchor coordinates instead, so
@@ -906,6 +929,9 @@ document.head.appendChild(styleEl);
 var handleLayer = document.createElementNS(NS, 'g');
 handleLayer.id = 'stdraw-handles';
 svg.appendChild(handleLayer);
+var gateLayer = document.createElementNS(NS, 'g');
+gateLayer.id = 'stdraw-gates';
+svg.appendChild(gateLayer);
 function edgeHasHandles(i) {
   var e = edges[i];
   if ((styles[i] || 'auto') === 'free') return !!(freeWps[i] && freeWps[i].length);
@@ -1075,6 +1101,83 @@ function refreshMetrics() {
     el.textContent += ' · degenerate arc ' + deg + ' (<6px, suggest straight)';
     el.style.color = '#dc2626';
   }
+  renderGateBadges();
+}
+// ── user-arc hard-gate visibility (measured reason, never silent) ──
+// Mirror of Python routing._candidate_defects: the SAME defect vocabulary the
+// certificate loop_arcs audit records ("presses N box(es)" / "crosses N routed
+// line(s)" / "clearance deficit X.Xpx"), measured LIVE against the delivered
+// geometry. An explicit user arc is always drawn as requested; when it dirties
+// a hard gate the measured reasons surface at the arc apex (badge) and in the
+// metrics bar -- no silent fallback to the old route, ever.
+function arcDefects(i) {
+  var e = edges[i], bad = [];
+  var pts = samplePts(e.pts);
+  var press = 0;
+  Object.keys(nodes).forEach(function (v) {
+    if (v === e.a || v === e.b) return;
+    var n = nodes[v];
+    for (var k = 0; k < pts.length; k++) {
+      if (distRect(pts[k][0], pts[k][1], n.x, n.y, n.w / 2 + 1, nHH(n) + 1) <= 0) { press++; break; }
+    }
+  });
+  if (press) bad.push('presses ' + press + ' box(es)');
+  var cross = 0, minGap = Infinity;
+  for (var j = 0; j < edges.length; j++) {
+    if (j === i) continue;
+    var e2 = edges[j];
+    if (e.a === e2.a || e.a === e2.b || e.b === e2.a || e.b === e2.b) continue;
+    var hit = false;
+    for (var s1 = 0; s1 < e.pts.length - 1 && !hit; s1++) {
+      for (var s2 = 0; s2 < e2.pts.length - 1; s2++) {
+        if (segCross(e.pts[s1], e.pts[s1 + 1], e2.pts[s2], e2.pts[s2 + 1])) { hit = true; break; }
+      }
+    }
+    if (hit) cross++;
+    var pa = pts, pb = samplePts(e2.pts);
+    for (var x = 0; x < pa.length; x++) {
+      for (var y = 0; y < pb.length; y++) {
+        var dd = Math.hypot(pa[x][0] - pb[y][0], pa[x][1] - pb[y][1]);
+        if (dd < minGap) minGap = dd;
+      }
+    }
+  }
+  if (cross) bad.push('crosses ' + cross + ' routed line(s)');
+  if (minGap < Infinity && minGap < CL - 1e-6) bad.push('clearance deficit ' + (CL - minGap).toFixed(1) + 'px');
+  var bow = arcBowOf(e);
+  if (bow !== null) {
+    var p0 = e.pts[0], p1 = e.pts[e.pts.length - 1];
+    var chord = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+    if (Math.abs(bow) * chord < 6.0) bad.push('arc sag ' + (Math.abs(bow) * chord).toFixed(1) + 'px < 6px readable floor (suggest straight)');
+  }
+  return bad.join('; ');
+}
+function renderGateBadges() {
+  while (gateLayer.firstChild) gateLayer.removeChild(gateLayer.firstChild);
+  var el = document.getElementById('stdraw-metrics');
+  var parts = [];
+  edges.forEach(function (e, i) {
+    if ((styles[i] || 'auto') !== 'arc' || !e.ctrl) return;
+    var why = arcDefects(i);
+    if (!why) return;
+    parts.push('#' + i + ' ' + e.a + '->' + e.b + ': ' + why);
+    var apex = e.pts[Math.floor(e.pts.length / 2)];
+    var c = document.createElementNS(NS, 'circle');
+    c.setAttribute('cx', apex[0].toFixed(1));
+    c.setAttribute('cy', apex[1].toFixed(1));
+    c.setAttribute('r', '6');
+    c.setAttribute('fill', 'none');
+    c.setAttribute('stroke', '#dc2626');
+    c.setAttribute('stroke-width', '2');
+    var t = document.createElementNS(NS, 'title');
+    t.textContent = 'arc #' + i + ' (' + e.a + '->' + e.b + ') gate dirty: ' + why;
+    c.appendChild(t);
+    gateLayer.appendChild(c);
+  });
+  if (el && parts.length) {
+    el.textContent += ' · gate-dirty arc(s): ' + parts.join(' | ');
+    el.style.color = '#dc2626';
+  }
 }
 // ── v0.7.9 font-environment robustness: post-render DOM geometry re-anchor ──
 // The planned card geometry is produced by the engine-side text metrics layer
@@ -1192,25 +1295,48 @@ function refreshMarkers() {
   // Badges removed (edge coloring carries R/B polarity) — empty implementation keeps the interface.
 }
 var drag = null, rafPending = false;
-// ── v0.7.7 per-edge style cycle: auto -> straight -> arc -> free -> auto ──
-var STYLE_ORDER = ['auto', 'straight', 'arc', 'free'];
+// ── style toggle (redo): dblclick = straight <-> arc two-state direct ──
+// (the v0.7.7 4-state cycle auto->straight->arc->free is retired; free stays
+// an explicit mode via click-insert / segment drag, never a toggle by-product)
+var styles = {};
+var bowReq = {};   // edgeIdx -> true: user shaped this arc's curvature (bow drag);
+                   // reroute then translates the user ctrl instead of re-deriving
 function setStyle(i, st) {
   if (st === 'auto') {
     delete styles[i];
     delete freeWps[i];
     delete pinned[i];       // back to the engine default state (no pins)
+    delete bowReq[i];
   } else {
     styles[i] = st;
   }
   if (st === 'free' && !freeWps[i]) freeWps[i] = [];
+  if (st === 'straight' || st === 'arc') {
+    // explicit line form wins over every older user layer: leftover fold
+    // points or pinned waypoints would swallow the toggle (reroute checks
+    // free/pinned BEFORE the style), and the user asked for exactly this form.
+    // A fresh toggle also re-derives the default curvature (clearing the bow
+    // request); shaping it again is one drag away.
+    delete freeWps[i];
+    delete pinned[i];
+    delete bowReq[i];
+  }
   safeRerouteUpdate(i, 'style change');
   rebuildHandles();
   refreshMetrics();
   fireLayoutChanged();
 }
-function cycleStyle(i) {
+function toggleStyle(i) {
+  // Style-switch redo (owner ruling): double-click = two-state DIRECT toggle,
+  // straight <-> real quadratic arc. The retired 4-state cycle
+  // (auto->straight->arc->free) hid the arc behind two blind steps and made
+  // fold points a drag by-product. An edge currently drawn as an arc (engine
+  // auto arc or explicit user arc) goes straight; anything else goes to a
+  // forced arc. No silent re-route may swallow the choice (reroute honors
+  // explicit styles verbatim).
   var cur = styles[i] || 'auto';
-  setStyle(i, STYLE_ORDER[(STYLE_ORDER.indexOf(cur) + 1) % STYLE_ORDER.length]);
+  var drawnArc = (cur === 'arc') || (cur === 'auto' && edges[i].arc);
+  setStyle(i, drawnArc ? 'straight' : 'arc');
 }
 // manual double-click detection on edge pointerdowns: a fold-point insert
 // puts a handle circle exactly under the cursor, so the second click of a
@@ -1221,7 +1347,7 @@ function edgeDblClickCheck(i) {
   var now = (window.performance && performance.now) ? performance.now() : Date.now();
   if (lastEdgeDown.edge === i && now - lastEdgeDown.t < 450) {
     lastEdgeDown = {edge: -1, t: 0};
-    cycleStyle(i);
+    toggleStyle(i);
     return true;
   }
   lastEdgeDown = {edge: i, t: now};
@@ -1615,6 +1741,13 @@ function arcEpPts(e, end, pt) {
   var pb = end === 0 ? other : pt;
   return quad(pa, ctrl, pb, 12);
 }
+function arcKind(i) {
+  // live arc KIND = engine-declared arc OR an explicit user arc (style toggle
+  // / bow drag). One caliper for every user-arc gate: drag arming, ctrl
+  // export, endpoint-drag ctrl translation, arrow pose, reset paths.
+  var e = edges[i];
+  return !!e && (e.arc || (styles[i] || 'auto') === 'arc');
+}
 function freezeArcBase(e) {
   // re-freeze the arcFollow translation base (ctrl0/pa0/pb0) from the LIVE
   // state. Called whenever arc geometry is finalized outside arcFollow
@@ -1623,7 +1756,9 @@ function freezeArcBase(e) {
   // gesture, and the next node drag translated ctrl from a base that no
   // longer matched the visible curve — same jump family as arcEpPts above.
   // arcFollow itself stays per-frame continuous; only the base is re-anchored.
-  if (!e || !e.arc) return;
+  if (!e) return;
+  var ei = edges.indexOf(e);
+  if (!arcKind(ei)) return;
   e.ctrl0 = e.ctrl ? cp(e.ctrl) : null;
   if (e.pts.length >= 2) {
     e.pa0 = cp(e.pts[0]);
@@ -1649,20 +1784,20 @@ function finishUaDesignation(i, end, coordEnd, fromPt) {
   // same endpoints.
   var e = edges[i];
   var sib = end === 0 ? 1 : 0;
-  if (e.arc && e.ctrl) {
+  if (arcKind(i) && e.ctrl) {
     var fromU = fromPt || e.pts[end === 0 ? 0 : e.pts.length - 1];
     e.ctrl = [e.ctrl[0] + (coordEnd[0] - fromU[0]),
               e.ctrl[1] + (coordEnd[1] - fromU[1])];
   }
   if (userAnchored[i] && userAnchored[i][sib]) {
-    if (e.arc) freezeArcBase(e);
+    if (arcKind(i)) freezeArcBase(e);
     return;
   }
   var vSib = sib === 0 ? e.a : e.b;
   var nSib = nodes[vSib];
-  if (!nSib || !coordEnd) { if (e.arc) freezeArcBase(e); return; }
+  if (!nSib || !coordEnd) { if (arcKind(i)) freezeArcBase(e); return; }
   var sibCoord = stdAnchorToward(nSib, coordEnd, i);
-  if (e.arc && e.ctrl) {
+  if (arcKind(i) && e.ctrl) {
     var pa = (end === 0) ? coordEnd : sibCoord;
     var pb = (end === 0) ? sibCoord : coordEnd;
     e.pts = quad(pa, e.ctrl, pb, 12);
@@ -1670,7 +1805,7 @@ function finishUaDesignation(i, end, coordEnd, fromPt) {
   } else {
     e.pts[sib === 0 ? 0 : e.pts.length - 1] = sibCoord;
   }
-  if (e.arc) freezeArcBase(e);
+  if (arcKind(i)) freezeArcBase(e);
 }
 function assignAnchor(v, aid, ax, ay) {
   // Explicit designation (anchor click): the clicked standard anchor goes to
@@ -1850,7 +1985,7 @@ function onDown(ev) {
         ev.preventDefault();
         return;
       }
-      if ((styles[ei2] || 'auto') !== 'free' && edges[ei2].arc && edges[ei2].ctrl) {
+      if ((styles[ei2] || 'auto') !== 'free' && arcKind(ei2) && edges[ei2].ctrl) {
         // bow param: arm an arc drag on ANY live arc (engine arc or forced
         // arc) -- first movement >=4px re-anchors the user arc onto the
         // facing-border chord (same caliber as forcedArc / the CLI
@@ -1910,6 +2045,7 @@ function onMove(ev) {
       eA.pa0 = cp(paA);
       eA.pb0 = cp(pbA);
       styles[drag.edge] = 'arc';   // user arc: exported as style arc + ctrl + bow
+      bowReq[drag.edge] = true;    // user curvature is a request: reroute keeps it
       drag.live = true;
     }
     var q0 = eA.pts[0], q1 = eA.pts[eA.pts.length - 1];
@@ -2216,7 +2352,7 @@ function buildLayout() {
       // bow param: a user-styled arc carries its live ctrl AND the requested
       // sag/chord ratio -- the CLI replay consumes the ctrl verbatim and the
       // certificate verifies the delivered sag against this request.
-      if (st === 'arc' && e.arc && e.ctrl) {
+      if (st === 'arc' && e.ctrl) {
         it.ctrl = [Math.round(e.ctrl[0] * 10) / 10,
                    Math.round(e.ctrl[1] * 10) / 10];
         it.bow = arcBowOf(e);
@@ -2264,6 +2400,7 @@ function reset() {
   styles = {};          // v0.7.7: reset clears pins + forced styles -> auto
   freeWps = {};
   userAnchored = {};    // ref-scrubbed: reset also clears explicit anchor designations
+  bowReq = {};          // user curvature requests are UI state: reset re-derives
   Object.keys(nodes).forEach(function (v) {
     var n = nodes[v];
     n.x = n.bx; n.y = n.by;
@@ -2335,6 +2472,7 @@ window.__stdrawApplyLayout = function (spec) {
   styles = {};
   freeWps = {};
   userAnchored = {};
+  bowReq = {};
   var ess = spec.edge_styles || {};
   Object.keys(ess).forEach(function (k) {
     var i = edgeIdxByKey(k);
@@ -2374,7 +2512,13 @@ window.__stdrawApplyLayout = function (spec) {
     edges[i].arc = true;
     edges[i].ctrl0 = [+c[0], +c[1]];
     edges[i].ctrl = [+c[0], +c[1]];
+    // arcFollow needs the full frozen base (pa0/pb0): freeze from the CURRENT
+    // endpoints so the following re-anchor round translates the ctrl by the
+    // node-move delta (identity on an unchanged layout).
+    edges[i].pa0 = cp(edges[i].pts[0]);
+    edges[i].pb0 = cp(edges[i].pts[edges[i].pts.length - 1]);
     if (styles[i] !== 'arc') styles[i] = 'arc';
+    bowReq[i] = true;    // replayed ctrl = user request: later re-routes keep it
   });
   edges.forEach(function (e, i) { safeRerouteUpdate(i, 'applyLayout re-anchor'); });
   rebuildAllEndpointHandles();
@@ -2453,6 +2597,8 @@ window.__stdrawDragState = function () {
   return {keys: keys, edge: drag.edge, free: drag.free};
 };
 window.__stdrawArcFlag = function (i) { return !!edges[i].arc; };
+window.__stdrawArcDefects = function (i) { return (styles[i] || 'auto') === 'arc' ? arcDefects(i) : null; };
+window.__stdrawEdgeEnds = function (i) { return edges[i] ? [edges[i].a, edges[i].b] : null; };
 // ── ref-scrubbed probe/integration hooks ──
 window.__stdrawAnchors = function (v) {
   return nodes[v] ? stdAnchors(nodes[v]) : null;
