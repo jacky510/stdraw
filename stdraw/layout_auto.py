@@ -20,6 +20,7 @@ method has no RNG. Same input, same output.
 import math
 import os
 import sys
+import contextvars as _contextvars
 from collections import defaultdict
 
 from . import textmetrics
@@ -47,6 +48,29 @@ from . import anchor_designations as _anchor_designations
 # corpus <= 1.62 (classic-cld snaps clean) -- the probe keeps snapping any
 # dense graph that passes the hard gates with zero regressions.
 ANCHOR_SNAP_DENSE_E_OVER_N = 1.6
+
+# Ring-family placement-layer penalty triggers (fixes 3+4, ADR-0022).
+# RING_DETOUR_TRIGGER: a routed edge longer than 1.1x its direct endpoint
+# distance counts as a detour (the acceptance caliber; detour = placement
+# failure compensation, measured AFTER routing because x,y cannot predict
+# anchor selection).  RING_CV_PENALTY_TRIGGER: the former global
+# spacing-CV gate caliber (<= 0.35) -- ring mode must not wave a poor
+# GLOBAL regularity through on its on-ring CV alone (the repro figure
+# read on-ring CV 0.0023 vs global NN CV 0.382 with a 291px-isolated
+# ring vertex).  Above either trigger the ring plan no longer auto-wins:
+# the trial runs the rotation feedback ladder, and the layered candidate
+# is compared (see _layout_candidates) with the penalty in the score.
+RING_DETOUR_TRIGGER = 1.1
+RING_CV_PENALTY_TRIGGER = 0.35
+_RING_FEEDBACK_TOP_K = 3      # delivery-level evaluations per triggering figure (full pipeline each; bounded cost; K=2 measured-insufficient: the trial-ordered top-2 can BOTH fail a delivered gate while the #3 is clean)
+_RING_FEEDBACK_MIN_GAIN = 0.05   # a candidate must beat rot-0 by this much (worst ratio AND excess) to earn a full-pipeline evaluation
+
+# Delivery-level candidate evaluation context (see _layout_pipeline):
+# _RING_ROT_CTX pins the ring polygon rotation for the whole inner
+# pipeline run; _RING_LADDER_CTX disables the ranking pass so the inner
+# run cannot recurse into another candidate scan.
+_RING_ROT_CTX = _contextvars.ContextVar("stdraw_ring_rot_pin", default=None)
+_RING_LADDER_CTX = _contextvars.ContextVar("stdraw_ring_ladder_on", default=True)
 
 # Reverse-form gate scope (owner ruling; docs/adr/ADR-0009; widened to
 # spine-wing/ring-cycle once manual ground truth landed in
@@ -1047,6 +1071,77 @@ def _bow_arc_route(nodes_px, a, b, bow):
     return quad_points(pa, ctrl, pb), ctrl
 
 
+def _ring_detour_worst(routes, edges):
+    """Worst routed-detour ratio over all edges: polyline length / direct
+    endpoint distance (trial-Router caliber).  The x,y placement layer
+    cannot predict anchor selection, so detour is only measurable AFTER
+    routing -- this is the feedback measure, not a placement proxy."""
+    worst = 1.0
+    for i in range(len(edges)):
+        pts = routes[i]["points"]
+        seg = sum(math.dist(pts[k], pts[k + 1]) for k in range(len(pts) - 1))
+        d = math.dist(pts[0], pts[-1])
+        if d > 1e-9 and seg / d > worst:
+            worst = seg / d
+    return worst
+
+
+def _ring_detour_excess(routes, edges):
+    """Total detour excess above the trigger (sum of max(0, ratio - 1.1)):
+    the ladder's primary key -- one catastrophic edge loses to many
+    marginal ones under worst-only ordering."""
+    total = 0.0
+    for i in range(len(edges)):
+        pts = routes[i]["points"]
+        seg = sum(math.dist(pts[k], pts[k + 1]) for k in range(len(pts) - 1))
+        d = math.dist(pts[0], pts[-1])
+        if d > 1e-9:
+            total += max(0.0, seg / d - RING_DETOUR_TRIGGER)
+    return total
+
+
+def _ring_regularity_penalty(pos, y):
+    """(global NN-center CV, isolation) on a ring placement -- the global
+    CV is the certificate ``spacing_cv`` caliber (metrics.nn_center_cv,
+    single source); isolation = max NN / median NN (the repro figure's
+    isolated ring vertex measured NN 291px vs ~134px for the rest)."""
+    from . import metrics as _metrics
+    cen = {v: (pos[v], y[v]) for v in pos}
+    cv = _metrics.nn_center_cv(cen)
+    iso = 0.0
+    if len(cen) > 1:
+        nns = sorted(min(math.dist(cen[a], cen[b]) for b in cen if b != a)
+                     for a in cen)
+        med = nns[len(nns) // 2]
+        if med:
+            iso = nns[-1] / med
+    return cv, iso
+
+
+def _placement_penalty_score(pos, y, nodes, widths, card_h, cfg, edges):
+    """Candidate comparison score for the ring demotion decision (fix 3):
+    (hard-gate proxy fails, worst routed detour, global NN-center CV) --
+    lower lexicographic wins.  Both candidates are measured with the SAME
+    calibers (trial Router + metrics.nn_center_cv), so the comparison and
+    the delivered certificate cannot disagree."""
+    from . import metrics as _metrics
+    nodes_px = {v: (pos[v], y[v], widths[v], card_h) for v in nodes}
+    router = Router(nodes_px, edges, cfg.clearance, cfg.pitch)
+    routes = router.route_all()
+    fails = 0
+    if router.final_crossing_pairs(routes) > 2:
+        fails += 1
+    for _i, _info in routes.items():
+        if _info.get("press", 0):
+            fails += 1
+        _clr = _info.get("min_clear")
+        if _clr is None or _clr < cfg.clearance:
+            fails += 1
+    return (fails,
+            round(_ring_detour_worst(routes, edges), 4),
+            round(_metrics.nn_center_cv({v: (pos[v], y[v]) for v in pos}), 4))
+
+
 def _ring_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
     """Ring placement + routing trial: adopted only if every hard-gate proxy passes; otherwise None (fall back to layered, byte-for-byte unchanged).
 
@@ -1058,6 +1153,13 @@ def _ring_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
     mutual-pair separation >=4px, card gap >=16, anchor smoothing >=20deg.
     The final word is certificate_auto's recheck on delivered coordinates (this
     layer is only the deterministic adopt/fallback trial gate).
+
+    Post-routing placement feedback (stdraw20 line landed on main): the
+    routed detour ratio is measured after the gate passes; above the
+    trigger a bounded deterministic rotation ladder re-places + re-gates
+    + re-routes and adopts the best candidate (detour excess, worst,
+    global CV).  Every candidate clears the SAME gate, so adoption can
+    never trade a hard gate for a shorter line.
     """
     from . import ringlayout
     from .routing import (min_pair_dist, sample_polyline, ANCHOR_MIN_DEG)
@@ -1067,62 +1169,140 @@ def _ring_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
             why["reason"] = reason
         return None
     adj, _ = ringlayout._adjacency(edges)
+    _rot_pin = _RING_ROT_CTX.get()
     try:
         pos, y, meta = ringlayout.place_ring(plan, widths, card_h, cfg, adj,
-                                             edges)
+                                             edges,
+                                             rot_deg=(_rot_pin or 0.0))
     except ringlayout.InfeasibleRing:
         return _why("trial: constructed placement infeasible (InfeasibleRing)")
-    nodes_px = {v: (pos[v], y[v], widths[v], card_h) for v in nodes}
-    # card gap >=16 (place_ring places at 18; a pairwise recheck is the backstop)
-    vs = sorted(nodes)
-    for i in range(len(vs)):
-        for j in range(i + 1, len(vs)):
-            a, b = vs[i], vs[j]
-            gap_x = abs(pos[a] - pos[b]) - (widths[a] + widths[b]) / 2
-            gap_y = abs(y[a] - y[b]) - card_h
-            if max(gap_x, gap_y) < cfg.min_gap - 2:      # rect_gap caliber (>=16 gate)
-                return _why("trial gate: card gap < 16 (rect_gap caliber)")
-    router = Router(nodes_px, edges, cfg.clearance, cfg.pitch)
-    routes = router.route_all()
-    if router.final_crossing_pairs(routes) > 2:
-        return _why("trial gate: router-theory crossings > 2")
-    eset = set(edges)
-    for i, info in routes.items():
-        if info.get("press", 0):
-            return _why("trial gate: box press != 0")
-        clr = info.get("min_clear")
-        if clr is None or clr < cfg.clearance:
-            return _why("trial gate: edge-box clearance < 16px")
-        # anchor smoothing proxy (same caliber as check item 4)
-        pts = info["points"]
-        for v, p_idx, n_idx in ((edges[i][0], 0, 1),
-                                (edges[i][1], len(pts) - 1, len(pts) - 2)):
-            p = nodes_px[v]
-            a0 = pts[p_idx]
-            if (abs(abs(a0[0] - p[0]) - p[2] / 2) > abs(abs(a0[1] - p[1]) - p[3] / 2) + 1e-9
-                    and abs(abs(a0[1] - p[1]) - p[3] / 2) > 0.75):
-                return _why("trial gate: anchor not on the box edge")
-            dx, dy = pts[n_idx][0] - a0[0], pts[n_idx][1] - a0[1]
-            n = math.hypot(dx, dy)
-            if n < 1e-9:
-                return _why("trial gate: degenerate anchor segment")
-            on_x = abs(abs(a0[0] - p[0]) - p[2] / 2) <= abs(abs(a0[1] - p[1]) - p[3] / 2)
-            tx, ty = (0.0, 1.0) if on_x else (1.0, 0.0)
-            c = abs(dx * tx + dy * ty) / n
-            if math.degrees(math.acos(max(0.0, min(1.0, c)))) < ANCHOR_MIN_DEG:
-                return _why("trial gate: anchor smoothing < 20deg")
-    # mutual-pair separation >=4px (F1 caliber)
-    for i in range(len(edges)):
-        for j in range(i + 1, len(edges)):
-            if edges[i] != (edges[j][1], edges[j][0]):
-                continue
-            md = min_pair_dist(sample_polyline(routes[i]["points"]),
-                               sample_polyline(routes[j]["points"]))
-            if md is None or md < 4.0:
-                return _why("trial gate: mutual-pair separation < 4px")
-    if why is not None:
-        why["reason"] = "trial gate passed"
+
+    def _gates_routes(pos, y):
+        """The trial gate (same caliber as the delivered certificate).
+        Returns (routes, None) on pass, (None, reason) on fail."""
+        nodes_px = {v: (pos[v], y[v], widths[v], card_h) for v in nodes}
+        # card gap >=16 (place_ring places at 18; a pairwise recheck is the backstop)
+        vs = sorted(nodes)
+        for i in range(len(vs)):
+            for j in range(i + 1, len(vs)):
+                a, b = vs[i], vs[j]
+                gap_x = abs(pos[a] - pos[b]) - (widths[a] + widths[b]) / 2
+                gap_y = abs(y[a] - y[b]) - card_h
+                if max(gap_x, gap_y) < cfg.min_gap - 2:      # rect_gap caliber (>=16 gate)
+                    return None, "trial gate: card gap < 16 (rect_gap caliber)"
+        router = Router(nodes_px, edges, cfg.clearance, cfg.pitch)
+        routes = router.route_all()
+        if router.final_crossing_pairs(routes) > 2:
+            return None, "trial gate: router-theory crossings > 2"
+        for i, info in routes.items():
+            if info.get("press", 0):
+                return None, "trial gate: box press != 0"
+            clr = info.get("min_clear")
+            if clr is None or clr < cfg.clearance:
+                return None, "trial gate: edge-box clearance < 16px"
+            # anchor smoothing proxy (same caliber as check item 4)
+            pts = info["points"]
+            for v, p_idx, n_idx in ((edges[i][0], 0, 1),
+                                    (edges[i][1], len(pts) - 1, len(pts) - 2)):
+                p = nodes_px[v]
+                a0 = pts[p_idx]
+                if (abs(abs(a0[0] - p[0]) - p[2] / 2) > abs(abs(a0[1] - p[1]) - p[3] / 2) + 1e-9
+                        and abs(abs(a0[1] - p[1]) - p[3] / 2) > 0.75):
+                    return None, "trial gate: anchor not on the box edge"
+                dx, dy = pts[n_idx][0] - a0[0], pts[n_idx][1] - a0[1]
+                n = math.hypot(dx, dy)
+                if n < 1e-9:
+                    return None, "trial gate: degenerate anchor segment"
+                on_x = abs(abs(a0[0] - p[0]) - p[2] / 2) <= abs(abs(a0[1] - p[1]) - p[3] / 2)
+                tx, ty = (0.0, 1.0) if on_x else (1.0, 0.0)
+                c = abs(dx * tx + dy * ty) / n
+                if math.degrees(math.acos(max(0.0, min(1.0, c)))) < ANCHOR_MIN_DEG:
+                    return None, "trial gate: anchor smoothing < 20deg"
+        # mutual-pair separation >=4px (F1 caliber)
+        for i in range(len(edges)):
+            for j in range(i + 1, len(edges)):
+                if edges[i] != (edges[j][1], edges[j][0]):
+                    continue
+                md = min_pair_dist(sample_polyline(routes[i]["points"]),
+                                   sample_polyline(routes[j]["points"]))
+                if md is None or md < 4.0:
+                    return None, "trial gate: mutual-pair separation < 4px"
+        return routes, None
+
+    routes, gate_err = _gates_routes(pos, y)
+    if gate_err:
+        return _why(gate_err)
+
+    plan0 = plan
     plan = dict(plan)
+    cv0, iso0 = _ring_regularity_penalty(pos, y)
+    det0 = _ring_detour_worst(routes, edges)
+    plan["penalty"] = {"spacing_cv": round(cv0, 4),
+                       "isolation": round(iso0, 3),
+                       "detour_worst": round(det0, 3),
+                       "detour_trigger": RING_DETOUR_TRIGGER,
+                       "cv_trigger": RING_CV_PENALTY_TRIGGER,
+                       # scope record: the expensive feedback (ranking scan +
+                       # delivery-level ladder + layered comparison) is
+                       # confined to DECLARED-loop figures -- the ring
+                       # family's product surface (burden-shift-style CLDs).
+                       # Generic topology-detected rings keep the penalty as
+                       # an honest report item only (measured cost: a
+                       # non-declared ring+chord fixture paid ~4x layout
+                       # wall time for marginal delivered-gate-safe gains).
+                       "feedback_scope": ("declared-loop"
+                                          if plan0.get("declared_loop")
+                                          else "report-only")}
+    if (det0 > RING_DETOUR_TRIGGER and _RING_LADDER_CTX.get()
+            and plan0.get("declared_loop")):
+        # Ranking pass only (cheap trial-Router caliber): the actual
+        # adoption happens at DELIVERY level (_layout_pipeline), where the
+        # full pipeline (anchor presets / snap / rails / delay marks) is
+        # re-run per candidate and the delivered certificate decides --
+        # trial-proxy geometry alone can miss delivery-layer artifacts
+        # (measured: a trial-clean rotation regressed the delay-mark and
+        # line-coincidence gates on the delivered figure).  The scan stays
+        # a FLAT 5 deg grid (measured: the clean corridor windows are
+        # ~10 deg wide and INVISIBLE on a 15 deg coarse grid -- every
+        # coarse neighbor of the best window scores badly -- so
+        # coarse-to-fine around the coarse best misses them entirely).
+        def _score_rot(rot):
+            try:
+                rpos, ry, rmeta = ringlayout.place_ring(
+                    plan0, widths, card_h, cfg, adj, edges, rot_deg=rot)
+            except ringlayout.InfeasibleRing:
+                return None
+            rr, err = _gates_routes(rpos, ry)
+            if err is not None:
+                return None
+            d_r = _ring_detour_worst(rr, edges)
+            cv_r, _ = _ring_regularity_penalty(rpos, ry)
+            return (round(_ring_detour_excess(rr, edges), 4),
+                    round(d_r, 4), round(cv_r, 4), rot)
+        ranked = []
+        for rot in range(5, 360, 5):
+            if _RING_ROT_CTX.get() is not None:
+                break            # rot pinned for delivery-level evaluation
+            s = _score_rot(rot)
+            if s is not None:
+                ranked.append(s)
+        ranked.sort()
+        # marginal-gain gate: a candidate earns a full-pipeline evaluation
+        # only when it beats rot-0 by a real margin on BOTH the worst
+        # ratio and the total excess (measured: marginal candidates burned
+        # four full pipelines on figures that stay near the trigger)
+        gate = (_ring_detour_excess(routes, edges) - _RING_FEEDBACK_MIN_GAIN,
+                _ring_detour_worst(routes, edges) - _RING_FEEDBACK_MIN_GAIN)
+        ranked = [r for r in ranked if (r[0], r[1]) < gate]
+        plan["feedback_candidates"] = [r[3] for r in ranked[:_RING_FEEDBACK_TOP_K]]
+        if why is not None:
+            why["reason"] = ("trial gate passed (detour %.3f > %.1f at rot 0 "
+                             "-- %d gate-clean rotations ranked, top %d go to "
+                             "delivery-level evaluation)"
+                             % (det0, RING_DETOUR_TRIGGER, len(ranked),
+                                min(len(ranked), _RING_FEEDBACK_TOP_K)))
+    if why is not None:
+        why.setdefault("reason", "trial gate passed")
     plan["placed"] = (pos, y, meta)
     return plan
 
@@ -1606,25 +1786,18 @@ RESIDUAL_REFINE_MAX_COMBOS = 25
 
 
 def _global_nn_cv(nodes_px):
-    """Global nearest-neighbour-centre CV over the delivered slots.
+    """Global nearest-neighbour-centre CV over the delivered slots --
+    a thin wrapper over ``metrics.nn_center_cv`` (the certificate
+    ``spacing_cv`` single source, ADR-0022): the refine pass must measure
+    the same number the certificate reports.
 
     The regularity caliber the ring equal-spacing CV cannot see (gate
     blind spot A3, owner ruling 2026-12-05): an on-ring residual stranded
     far from every neighbour reads CV 0.0023 on the ring while the global
     figure is 0.382."""
-    vs = sorted(nodes_px)
-    if len(vs) < 2:
-        return 0.0
-    nns = []
-    for a in vs:
-        ax, ay = nodes_px[a][0], nodes_px[a][1]
-        nns.append(min(math.hypot(ax - nodes_px[b][0], ay - nodes_px[b][1])
-                       for b in vs if b != a))
-    mean = sum(nns) / len(nns)
-    if mean <= 1e-9:
-        return 0.0
-    var = sum((d - mean) ** 2 for d in nns) / len(nns)
-    return math.sqrt(var) / mean
+    from . import metrics as _metrics
+    return _metrics.nn_center_cv(
+        {v: (nodes_px[v][0], nodes_px[v][1]) for v in nodes_px})
 
 
 def _worst_detour(routes):
@@ -2491,6 +2664,7 @@ def _layout_candidates(graph, cfg, edges, linestyle, manual):
 
     # ②③ placement: --from-layout manual coordinates, or automatic layering + placement
     _routes_final = None
+    _ring_fb_rots = []   # delivery-level rot candidates (auto path only)
     _reposition_rec = None
     _residual_refine_rec = None
     constructed = {}
@@ -2592,6 +2766,62 @@ def _layout_candidates(graph, cfg, edges, linestyle, manual):
         constructed = _st.constructed
         _routes_final = _st.routes_final
 
+        # ---- ring-family placement-layer penalty comparison (fix 3):
+        # the on-ring gates cannot see a globally irregular ring delivery
+        # (the repro figure passed with on-ring CV 0.0023 while its global
+        # NN CV read 0.382 and one ring vertex sat 291px from its nearest
+        # neighbor).  When the ring plan STILL carries a severe penalty
+        # after the trial's detour-feedback ladder, the layered candidate
+        # is constructed and BOTH are scored with the same calibers
+        # (hard-gate proxy fails, worst routed detour, global CV); the
+        # penalty decides, and the decision trace records the numbers.
+        if engine == "ring-construct" and ring_plan is not None:
+            _pen = ring_plan.get("penalty") or {}
+            if (_pen.get("feedback_scope") == "declared-loop"
+                    and (_pen.get("spacing_cv", 0.0) > RING_CV_PENALTY_TRIGGER
+                         or _pen.get("detour_worst", 0.0) > RING_DETOUR_TRIGGER)):
+                _ring_cand = (pos, y, rows, engine, pos_meta, deg0,
+                              _routes_final, constructed)
+                _place_layered(_st)
+                _lay_cand = (_st.pos, _st.y, _st.rows, _st.engine,
+                             _st.pos_meta, _st.deg0, _st.routes_final,
+                             _st.constructed)
+                _rs = _placement_penalty_score(pos, y, nodes, widths,
+                                               card_h, cfg, edges)
+                _ls = _placement_penalty_score(_lay_cand[0], _lay_cand[1],
+                                               nodes, widths, card_h,
+                                               cfg, edges)
+                if _ls < _rs:
+                    pos, y, rows, engine, pos_meta, deg0 = _lay_cand[:6]
+                    _routes_final, constructed = _lay_cand[6], _lay_cand[7]
+                    _st.pos, _st.y, _st.rows = pos, y, rows
+                    _st.engine, _st.pos_meta = engine, pos_meta
+                    _st.deg0 = deg0
+                    _st.routes_final, _st.constructed = _routes_final, constructed
+                    _mode_rules.append({
+                        "tier": 4, "rule": "ring-cycle", "triggered": True,
+                        "reason": ("detected + trial passed, but DEMOTED by "
+                                   "the placement-layer penalty comparison: "
+                                   "ring (fails %d, detour %.3f, cv %.3f) "
+                                   "loses to layered (fails %d, detour "
+                                   "%.3f, cv %.3f)"
+                                   % (_rs + _ls)),
+                        "trial_gate": "pass"})
+                else:
+                    # restore the ring candidate onto the chain state (the
+                    # layered probe overwrote it; the ring placement stays
+                    # the delivery input)
+                    (_st.pos, _st.y, _st.rows, _st.engine, _st.pos_meta,
+                     _st.deg0, _st.routes_final, _st.constructed) = _ring_cand
+                    _mode_rules.append({
+                        "tier": 4, "rule": "ring-cycle", "triggered": True,
+                        "reason": ("kept after the placement-layer penalty "
+                                   "comparison: ring (fails %d, detour %.3f, "
+                                   "cv %.3f) not worse than layered (fails "
+                                   "%d, detour %.3f, cv %.3f)" % (_rs + _ls)),
+                        "trial_gate": "pass"})
+                _ring_fb_rots = list(ring_plan.get("feedback_candidates") or [])
+
         # ref-scrubbed improvement ticket: single-node zero-crossing
         # neighborhood reposition post-processing (ring-cycle placement).
         # Free trigger (combinatorial): the selected ring still carries chord
@@ -2641,6 +2871,7 @@ def _layout_candidates(graph, cfg, edges, linestyle, manual):
         "from_meta": from_meta, "engine": engine, "pos_meta": pos_meta,
         "pos": pos, "y": y, "rows": rows,
         "_mode_rules": _mode_rules, "_form_fallbacks": _form_fallbacks,
+        "_ring_feedback_rots": _ring_fb_rots,
     }
 
 
@@ -4098,6 +4329,60 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
         return _layout_pipeline(graph, cfg, linestyle, manual)
 
 
+def _v4_detour_worst(v4):
+    """Worst routed-detour ratio on DELIVERED coordinates (same caliber
+    as the trial measure: polyline length / direct endpoint distance)."""
+    worst = 1.0
+    for _e in v4.get("edges", ()):
+        _pts = _e["route"]["points"]
+        _seg = sum(math.dist(_pts[i], _pts[i + 1])
+                   for i in range(len(_pts) - 1))
+        _d = math.dist(_pts[0], _pts[-1])
+        if _d > 1e-9 and _seg / _d > worst:
+            worst = _seg / _d
+    return worst
+
+
+def _ring_feedback_delivery(graph, cfg, linestyle, manual, v4, rots):
+    """Delivery-faithful detour-feedback selection (fix 4 adoption): the
+    top-K trial-ranked rotations are each pushed through the FULL
+    pipeline (anchor presets / snap / rails / delay marks / repair
+    chain), and the delivered result wins only if it is strictly better
+    than the rot-0 incumbent on (certificate guard tuple, worst detour) --
+    the guard tuple leads with the geometry-report fail count, so a
+    candidate that regresses ANY delivered gate can never be adopted,
+    and on an exact tie the incumbent (historical bytes) stays."""
+    from .candidate_pipeline import _cert_guard as _cg
+    best_v4 = v4
+    best_key = (_cg(v4, cfg)[0], round(_v4_detour_worst(v4), 4))
+    adopted = None
+    for _rot in rots:
+        _t1 = _RING_ROT_CTX.set(_rot)
+        _t2 = _RING_LADDER_CTX.set(False)
+        try:
+            _v4 = _layout_pipeline(graph, cfg, linestyle, manual)
+        except Exception:
+            continue        # a candidate that cannot deliver is skipped
+        finally:
+            _RING_ROT_CTX.reset(_t1)
+            _RING_LADDER_CTX.reset(_t2)
+        _key = (_cg(_v4, cfg)[0], round(_v4_detour_worst(_v4), 4))
+        if _key < best_key:
+            best_v4, best_key, adopted = _v4, _key, _rot
+    if adopted is not None:
+        best_v4.setdefault("meta", {})[
+            "placement_penalty_feedback"] = {
+                "trigger": "ring detour above %.1fx at rot 0 (post-routing "
+                           "measure; feedback = rotation ladder, delivered "
+                           "certificate decides)" % RING_DETOUR_TRIGGER,
+                "adopted_rot_deg": adopted,
+                "evaluated": list(rots),
+                "detour_worst_before": round(_v4_detour_worst(v4), 4),
+                "detour_worst_after": round(_v4_detour_worst(best_v4), 4),
+            }
+    return best_v4
+
+
 def _layout_pipeline(graph, cfg, linestyle, manual):
     """The three verbatim-equivalent stages of layout() (see the stage
     docstrings); split out only so layout() can wrap them in the loop-arc
@@ -4140,4 +4425,12 @@ def _layout_pipeline(graph, cfg, linestyle, manual):
                                    er_report, _snap_deferred, _dsl_recs, cand)
     if mirror_report is not None:
         v4.setdefault("meta", {})["mirror_symmetry"] = mirror_report
+    # ---- ring-family detour feedback: delivery-faithful candidate
+    # selection (fixes 3+4 adoption; fires only when the trial ranked
+    # rotations, i.e. the rot-0 figure carries a detour above the
+    # trigger).  Empty list = no trigger = this line is a no-op.
+    _rots = (cand or {}).get("_ring_feedback_rots") or []
+    if _rots:
+        v4 = _ring_feedback_delivery(graph, cfg, linestyle, manual,
+                                     v4, _rots)
     return v4

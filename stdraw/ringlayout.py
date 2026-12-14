@@ -43,6 +43,8 @@ meta.placement == "ring-cycle".
 import math
 from collections import defaultdict
 
+from .routing import CLEARANCE as _CLEARANCE
+
 MAX_RING_N = 12            # trigger upper bound: small graphs
 
 # Ring form battery manual band (2026-11-16 recalibration, kanban task on
@@ -492,6 +494,55 @@ def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0,
                 seen_e.add(p)
                 segs.append((rpos[a], rpos[b], frozenset((a, b))))
 
+    def _seg_rect_dist(seg, rect):
+        """Minimum distance between a segment and an axis-aligned rect
+        (0 when they intersect).  Used by the residual scan's corridor
+        penalty: a placed chord passing within CLEARANCE of a candidate
+        rect means that chord would have to detour around the card."""
+        (q1, q2) = seg
+        rx0, ry0, rx1, ry1 = rect
+
+        def _pt_seg(p, a, b):
+            ax, ay = a; bx, by = b; px, py = p
+            dx, dy = bx - ax, by - ay
+            L2 = dx * dx + dy * dy
+            t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / L2))
+            return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+        def _seg_seg(a1, b1, a2, b2):
+            d1 = (b1[0] - a1[0], b1[1] - a1[1])
+            d2 = (b2[0] - a2[0], b2[1] - a2[1])
+            denom = d1[0] * d2[1] - d1[1] * d2[0]
+            if denom != 0:
+                s = ((a2[0] - a1[0]) * d2[1] - (a2[1] - a1[1]) * d2[0]) / denom
+                t = ((a2[0] - a1[0]) * d1[1] - (a2[1] - a1[1]) * d1[0]) / denom
+                if 0 <= s <= 1 and 0 <= t <= 1:
+                    return 0.0
+            return min(_pt_seg(a1, a2, b2), _pt_seg(b1, a2, b2),
+                       _pt_seg(a2, a1, b1), _pt_seg(b2, a1, b1))
+
+        if (rx0 <= q1[0] <= rx1 and ry0 <= q1[1] <= ry1) or \
+           (rx0 <= q2[0] <= rx1 and ry0 <= q2[1] <= ry1):
+            return 0.0
+        corners = ((rx0, ry0), (rx1, ry0), (rx1, ry1), (rx0, ry1))
+        return min(_seg_seg(q1, q2, corners[i], corners[(i + 1) % 4])
+                   for i in range(4))
+
+    def _add_blocked(px, py, v):
+        """Corridor penalty (placement-side detour feedback): how many
+        already-placed chords pass within CLEARANCE of the candidate
+        rect -- each one is an edge the router would have to bend around
+        this card (detour = placement failure compensation).  Chords
+        incident to v are excluded (they terminate at v anyway)."""
+        rect = _rect(v, px, py)
+        c = 0
+        for q1, q2, eids in segs:
+            if v in eids:
+                continue
+            if _seg_rect_dist((q1, q2), rect) < _CLEARANCE:
+                c += 1
+        return c
+
     def _add_cross(px, py, v):
         """New straight-proxy crossings added by placing v at candidate (px,py) (against placed neighbors)."""
         c = 0
@@ -539,37 +590,6 @@ def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0,
         var = sum((d - mean) ** 2 for d in nns) / n
         return math.sqrt(var) / mean
 
-    def _corridor_penalty(px, py, v):
-        """Corridor-occupation penalty of a candidate.
-
-        A residual parked on an already-placed edge's straight corridor
-        forces its own incident lines to share that corridor (measured on
-        the burden-shift figure: two delivered arcs coincided over a 16px
-        span and the coincidence gate failed). Counts placed-edge proxies
-        the candidate sits close to, unless the residual connects to BOTH
-        endpoints of that proxy (a triangle corner is a legitimate parking
-        spot). Deterministic; runs on the same straight-proxy segments as
-        the crossing score.
-        """
-        c = 0
-        for q1, q2, eids in segs:
-            u = sorted(eids)
-            if len(u) != 2:
-                continue
-            if u[0] in adj[v] and u[1] in adj[v]:
-                continue
-            ex, ey = q2[0] - q1[0], q2[1] - q1[1]
-            L2 = ex * ex + ey * ey
-            if L2 <= 1e-9:
-                continue
-            t = ((px - q1[0]) * ex + (py - q1[1]) * ey) / L2
-            if t < 0.15 or t > 0.85:
-                continue
-            d = math.hypot(px - (q1[0] + t * ex), py - (q1[1] + t * ey))
-            if d < 36.0:
-                c += 1
-        return c
-
     residual_pos = {}
     _forced = list(forced_residual_picks) if forced_residual_picks else None
     for _depth, v in enumerate(sorted(plan["residuals"])):
@@ -588,11 +608,14 @@ def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0,
                     if not _free(v, px, py):
                         continue
                     cross = _add_cross(px, py, v)
-                    # global-CV isolation penalty ranks candidates after the
-                    # hard zero-crossing requirement (owner ruling 2026-12-05)
+                    # reconciled placement penalty (ADR-0022 + gate blind
+                    # spot A3): corridor-block count first (each blocked
+                    # chord is a forced detour), then the global-CV
+                    # isolation penalty, then the historical geometric
+                    # preferences
+                    blocked = _add_blocked(px, py, v)
                     iso = _iso_penalty(px, py)
-                    corr = _corridor_penalty(px, py, v)
-                    key = (cross, round(iso, 6), corr, abs(d),
+                    key = (cross, blocked, round(iso, 6), abs(d),
                            abs(f - 0.42) if zone == "inner" else 1.0 + abs(f - 1.3),
                            px, py)
                     feasible.append((key, px, py, zone, f))
@@ -601,16 +624,16 @@ def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0,
         feasible.sort(key=lambda t: t[0])
         if residual_candidates_out is not None:
             residual_candidates_out[v] = feasible[:RESIDUAL_TRIAL_CAP]
-        # default pick = the historical scan order: inner zone fully scanned
-        # first; the outer zone was only scanned when the inner best carried
-        # a crossing, so the default is the inner best when it is
-        # crossing-free, otherwise the global best (identical result, no
-        # scan break needed).
+        # default pick = ADR-0022's scan semantics: the inner-zone best is
+        # taken as-is only when it is crossing-free AND corridor-clean
+        # (the historical early exit); otherwise the globally best-key
+        # candidate over both zones wins. Identical result to the
+        # best-tracking scan, no scan break needed.
         inner = [t for t in feasible if t[3] == "inner"]
         if _forced is not None and _depth < len(_forced):
             _idx = max(0, min(int(_forced[_depth]), len(feasible) - 1))
             best = feasible[_idx]
-        elif inner and inner[0][0][0] == 0:
+        elif inner and inner[0][0][0] == 0 and inner[0][0][1] == 0:
             best = inner[0]
         else:
             best = feasible[0]
