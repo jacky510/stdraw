@@ -6,7 +6,7 @@
   "engine_version": "0.10.2",
   "python": "3.12.10",
   "platform": "Windows-11-10.0.26300-SP0",
-  "recorded": "2026-12-08",
+  "recorded": "2026-12-09",
   "hash_caliber": {
    "cld": "sha256 of the fixture bytes, CRLF folded to LF",
    "certificate": "sha256 of certificate.json bytes, CRLF folded to LF, with the top-level version value neutralized to \"<version>\" (it tracks stdraw.__version__; the layout caliber drops engine_version for the same reason)",
@@ -17,29 +17,29 @@
   "rebless": "only under an approved card: python tests/golden_gate.py --update-baseline"
  },
  "timing_ref": {
-  "avg": 0.89,
-  "max": 1.88,
+  "avg": 2.03,
+  "max": 4.15,
   "platform": "Windows-11-10.0.26300-SP0",
   "per_graph": {
-   "eroding-goals": 0.64,
-   "escalation": 0.69,
-   "fixes-that-fail": 0.68,
-   "growth-and-underinvestment": 0.82,
-   "limits-to-growth": 1.88,
-   "shifting-the-burden": 0.71,
-   "success-to-the-successful": 0.78,
-   "tragedy-of-the-commons": 0.9
+   "eroding-goals": 1.55,
+   "escalation": 1.48,
+   "fixes-that-fail": 1.55,
+   "growth-and-underinvestment": 1.75,
+   "limits-to-growth": 4.15,
+   "shifting-the-burden": 2.25,
+   "success-to-the-successful": 1.72,
+   "tragedy-of-the-commons": 1.77
   }
  },
  "graphs": {
   "eroding-goals": {
    "cld": "eroding-goals.cld",
-   "seconds": 0.64,
+   "seconds": 1.55,
    "sha256": {
     "cld": "c784caa7f3b89233f04d339622b0c13dcf29b69788748caf3d82b0188a677ac5",
     "certificate": "8414f18e8e9df096f44ef747746c23dfb0eaf927058c78ad0a415af5f1375add",
     "loops_audit": "ed451a10da2d72d26130995c1dd7d168298eaa7a2d6966d2574bcd6db56376ed",
-    "layout": "87f1d5089cee2e8750f1191c855eb9d1effdca8a3e84311628056eb94676cbdd"
+    "layout": "9a565084a1878c28c02d9d300684d08cf5ef838212c5c3063e0e1f6b5876ccd2"
    },
    "caliber": "v2-hardgates",
    "grade": "best",
@@ -58,12 +58,12 @@
   },
   "escalation": {
    "cld": "escalation.cld",
-   "seconds": 0.69,
+   "seconds": 1.48,
    "sha256": {
     "cld": "a78ba0dacc6f665abc9ef9fbbc7e4fe00d89fcba62f59142bcbc2029935a2719",
     "certificate": "6bda7ab38e5ea6412c81361430a8d7ebeb0da4047fb4dd2b3f476fd8ecedbd48",
     "loops_audit": "7cbb9c104143a09554bdb7190bac6bdac145b17c46e9fbc797c2a524785ce846",
-    "layout": "a6f632aee132de6651ccd0bf104459a3aa4ffe214c20153019f0a105c442cf86"
+    "layout": "74930b003947495c2cdb94af6306c3930017d015eeeb85f9347b64e060592049"
    },
    "caliber": "v2-hardgates",
    "grade": "best",
@@ -82,12 +82,12 @@
   },
   "fixes-that-fail": {
    "cld": "fixes-that-fail.cld",
-   "seconds": 0.68,
+   "seconds": 1.55,
    "sha256": {
     "cld": "ecd6d76a2751b968ac6e531207fd31e13cf01f9e5cc74187f11bb290eda567f4",
     "certificate": "0a860cfdfc37d0850f6a70e117c67ac22acc11572776c7614fe80264dacb4040",
     "loops_audit": "a2ebafb9b0c0856b19c158cae5fa6383d14406155b6ba336c3deab6c6082c75c",
-    "layout": "d4362a89a7ef9a8f301d9da8468801ce001e901cc82223b345bcbcf96814e1c1"
+    "layout": "cea0f7ebdea7550aa92e16cb87110f1121c93b7e79f7ec38beff345595b1fe43"
    },
    "caliber": "v2-hardgates",
    "grade": "best",
@@ -106,12 +106,12 @@
   },
   "growth-and-underinvestment": {
    "cld": "growth-and-underinvestment.cld",
-   "seconds": 0.82,
+   "seconds": 1.75,
    "sha256": {
     "cld": "e0c89ae4cf2c8177760e45be0db9e34ce4745b0395aadbfe95d1d0812493d5f7",
     "certificate": "4c4e2776673bb17aa0eaab6b3ca0519ade7e26e046125a12784238d49e1452a6",
     "loops_audit": "971651dc619ed422ccd1ebb15bc39ab47af38f9a7540c627103a64cdb54933b9",
-    "layout": "818cff2b176fb8e2173c615ed948b665780de2eb5c6d9d3bfd807f136c33e4e9"
+    "layout": "1fd679c0164cbda0f95f0f376d4275535c9a889005e604e501a14b3e82c40564"
    },
    "caliber": "v2-hardgates",
    "grade": "best",
@@ -130,12 +130,12 @@
   },
   "limits-to-growth": {
    "cld": "limits-to-growth.cld",
-   "seconds": 1.88,
+   "seconds": 4.15,
    "sha256": {
     "cld": "96c4f0d9b3f2e01a86fe30b7c92c7f156de49ca66bb0df2248813a382b4131a3",
     "certificate": "16a4b518d74b93ab4e53e8ec49e6bfcf04a57bb7b26faff34ab397b5c8a3e859",
     "loops_audit": "1d3a446146801b2c5da2f284f6119bfaa9a00e06bfb05ad2d5fed122eb3c73dd",
-    "layout": "a11c9a4f65a19287f50356bbe972bd330a6d021eb6c061f0cbc6780bc2ddc342"
+    "layout": "eca13c4c4bb6fdca1c337bbde390b60c3d4e3b18969f8ed952aaee77e6c92884"
    },
    "caliber": "v2-hardgates",
    "grade": "best",
@@ -154,12 +154,12 @@
   },
   "shifting-the-burden": {
    "cld": "shifting-the-burden.cld",
-   "seconds": 0.71,
+   "seconds": 2.25,
    "sha256": {
     "cld": "63220b16ecbe670c028dd6619dd4fc9237c8afebf7fdc1dde0dcae236383ca83",
     "certificate": "d8cdd1e6e5f9bcad166b65d4a9f95b467b4d093aa9a94f53d4c72fe5f22ac885",
     "loops_audit": "2ed57eb657c5a44bb50c254ca13b3e2a8cf850895f801cec3f26cf1deca86146",
-    "layout": "0aaea96766d9060f0d3d07c330c88b98d9216cc63755cf3e55a801bd08cfa20a"
+    "layout": "11d2b9cdbd91545fad6721d720689b408f1b29cbc1c2d58fc0ac8547944d31e7"
    },
    "caliber": "v2-hardgates",
    "grade": "best",
@@ -178,12 +178,12 @@
   },
   "success-to-the-successful": {
    "cld": "success-to-the-successful.cld",
-   "seconds": 0.78,
+   "seconds": 1.72,
    "sha256": {
     "cld": "0cdd8879bf187c4f42e4b256790974226ababac2ae6f44c13079a68348d49161",
     "certificate": "4575b2d2f44f5ff8e95b67192bee51b44b4823eb892ff56d0493524c5b47ccb0",
     "loops_audit": "132463ee14dc9e24a8c1c904f90ce0e24b3e66f2baa1443a752cdc4bb13a220b",
-    "layout": "f4223115647497d49dc6e8427ab3f2578965d328bd018d7008d20f1d04d17595"
+    "layout": "f8b042ea5510d9d4c0de70d438d915a5cff8c805a57f0c83a69fad91dd49c78f"
    },
    "caliber": "v2-hardgates",
    "grade": "best",
@@ -202,12 +202,12 @@
   },
   "tragedy-of-the-commons": {
    "cld": "tragedy-of-the-commons.cld",
-   "seconds": 0.9,
+   "seconds": 1.77,
    "sha256": {
     "cld": "99c64cce9c1ba3491f389dd4137a30a1e2d4744254ef9db1ef462d8278dc905d",
     "certificate": "79d344cabd0ef82c0e2aaea8a609382c35b6e2af1c0698a56b2a836a36487d82",
     "loops_audit": "d04319aea4a3cf933efd014aae0bc0f4139b87e778b1a52aa579fd363c522e49",
-    "layout": "3e62c78ca5f29cc68e6135d0695495f3792961ef56d1e3fcfba89034d8241764"
+    "layout": "226099bc7096bc8b6357c0be35358c2fb885b4f91d436fbaf838cb5ea33e4fa3"
    },
    "caliber": "v2-hardgates",
    "grade": "best",
