@@ -82,9 +82,17 @@ def test_delivered_figure_balanced_and_midpoint_arrows():
     bal = ((v4["meta"].get("ring") or {}).get("balance"))
     assert bal and bal["cv_after"] < bal["cv_before"], bal
     # every delivered arrow pose == the route midpoint (same-source)
+    # recomputed through the SAME branch ladder the engine ships with
+    # (layout_auto final re-derivation: rail -> arc ctrl -> points), so a
+    # mutual rail (offset-pair) measures on its rail lines, not the chord.
     for e in v4["edges"]:
         r = e["route"]
-        pose = edge_arrow_pose(r["points"], r.get("ctrl"))
+        if r.get("rail"):
+            pose = edge_arrow_pose(r["rail"])
+        elif r.get("kind") == "arc" and r.get("ctrl") is not None:
+            pose = edge_arrow_pose(r["points"], r.get("ctrl"))
+        else:
+            pose = edge_arrow_pose(r.get("points") or [])
         assert pose is not None
         assert math.hypot(pose[0] - e["arrow"][0],
                           pose[1] - e["arrow"][1]) <= 0.11, (e["a"], e["b"])
