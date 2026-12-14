@@ -1192,6 +1192,17 @@ def _ring_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
                                                  RING_CV_BALANCE_TRIGGER))
     except ringlayout.InfeasibleRing:
         return _why("trial: constructed placement infeasible (InfeasibleRing)")
+    # n<=10 stdraw20 alignment (2026-12-10): generic-ring plain-key rescue.
+    # If the default (ADR-0022-key) pick fails the gate below and the ring
+    # is topology-detected (no declared loop), retry ONCE with stdraw20's
+    # plain candidate key before falling back to layered.  The default
+    # pick is byte-identical on every figure whose trial already passes;
+    # the rescue only fires on the trial-failed cascade figures (measured:
+    # a random-n10 figure steered onto a chord-hugging residual, edge-box
+    # clearance 5.5 < 16).  On success the rescue is recorded in the ring
+    # meta (mode decision trace can show it); on failure the original
+    # gate reason is kept verbatim.
+    _plain_rescue = False
 
     def _gates_routes(pos, y):
         """The trial gate (same caliber as the delivered certificate).
@@ -1258,6 +1269,28 @@ def _ring_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
         except ringlayout.InfeasibleRing:
             return _why("trial: constructed placement infeasible (InfeasibleRing)")
         routes, gate_err = _gates_routes(pos, y)
+    if gate_err and not plan.get("declared_loop"):
+        # n<=10 stdraw20 alignment (2026-12-10): generic-ring plain-key
+        # rescue (see the note at the top of this trial).  One retry with
+        # stdraw20's plain candidate key; adopted only when it clears the
+        # SAME gate.  Figures whose default pick already passed keep their
+        # bytes; on double failure the original gate reason is returned
+        # verbatim (trace bytes unchanged).
+        try:
+            _rpos, _ry, _rmeta = ringlayout.place_ring(
+                plan, widths, card_h, cfg, adj, edges,
+                rot_deg=(_rot_pin or 0.0), plain_key=True)
+        except ringlayout.InfeasibleRing:
+            _rpos = None
+        if _rpos is not None:
+            _rroutes, _rerr = _gates_routes(_rpos, _ry)
+            if _rerr is None:
+                pos, y, meta = _rpos, _ry, _rmeta
+                _ring_meta = meta.setdefault("ring", {})
+                if isinstance(_ring_meta, dict):
+                    _ring_meta["plain_key_rescue"] = True
+                routes, gate_err = _rroutes, None
+                _plain_rescue = True
     if gate_err:
         return _why(gate_err)
 

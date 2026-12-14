@@ -156,7 +156,13 @@ def test_freehand_i00_reading_is_not_constructed_geometry():
 
 @pytest.mark.parametrize("cld,mode", [
     ("random/random-n10-i00.cld", "spine-wing"),
-    ("random/random-n10-i05.cld", "ring-cycle"),
+    # i05/ring-cycle swapped to i01 (2026-12-10 generic-ring plain-key
+    # rescue alignment): i05's ring trial now PASSES via the stdraw20
+    # plain-key rescue (ring adopted, no fallback), so the
+    # detected-but-abandoned premise moved to i01 (cover-triggered ring,
+    # router-theory crossings > 2 -> both pick attempts fail the gate ->
+    # layered fallback).
+    ("random/random-n10-i01.cld", "ring-cycle"),
 ])
 def test_detected_but_abandoned_form_degrades_certificate(cld, mode):
     # real engine path (no monkeypatch): the detection hits, the trial
