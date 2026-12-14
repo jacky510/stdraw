@@ -1,4 +1,26 @@
 # stdraw20 · dense 前沿交接文档（2026-11-25）
+> **会话切换点（2026-12-14 晚续，提示配置矩阵首版汇总 —— 6+ 配置无一 certified_b）**
+> （追加到第四轮的门禁①：口径矩阵首版。t=理论交叉 v=视觉交叉；板序 climate/
+> credit/wef。基线：portfolio(auto) t3v3 / t2v3 / t9v11；人类手工 t0v1 ×3 certified_b。）
+>
+> | 配置 | climate | credit | wef |
+> |---|---|---|---|
+> | S1 链组+序（同排锚 auto） | t4v4 | t4v5 | t6/v6 |
+> | 链组无序（s2off，锚 auto） | t4v4 | t4v4 | 跑中 |
+> | S2 行+锚语言 on | t1v2 | t6v6 | t1v3 |
+> | 组合赛 mini free-x（锚 on） | t1v1 | t2v2 | t2v5 |
+> | 组合赛 mini human-x（锚 on） | **t0v0** | t2v3 | t10v11 |
+>
+> 读法（诚实版）：① **crossing 下界已被提示+变体组合赛打破**（climate human-x
+> t0v0 = 交叉全消）——交叉墙不是墙。② **锚 floor 是独立的第二堵墙**：全部
+> 提示变体都在 anchors_standard / smooth / mutual_separation 上各破一项
+> （无旗标 s2off climate 锚全过但交叉回 4——旗标与交叉耦合，张力双向）。
+> ③ credit 的行结构反而有害（S2 t6）——其 0 依赖行内 x 序的人工语义。
+> ④ wef 的人工序同样反直觉（human-x 10/11 vs free-x 2/5）——两板方向相反
+> = **没有通用的提示形态**，逐板人机协作是终态的又一直接证据。
+> ⑤ 矩阵未完格：wef 链组无序、S2 rows no-lang ×3、组合赛其余变体——补齐
+> 预期不改变结论（每个已测格都未达 certified_b）。
+> ---
 > **会话切换点（2026-12-14 晚，GLM-5.4 第四轮审 S1/S2 —— same_rank 改判「未通过验收，暂缓」，合入门禁列明）**
 > （第四轮审全文 `w0/dbg4/glm54-samerank-final.md`。裁定：**分支保留 opt-in，暂缓合入，不关闭**——零提示安全已证（m8 210/210），但「提示大胜」尚未在证书全过口径下复现，提示子句未进证书，样本仅 3 图。）
 > 1. **对齐审计缺口（第四轮抓出）**：m7/m9 无状态行、R1-R6 未报告；m3（提示入证书）
