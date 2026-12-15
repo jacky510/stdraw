@@ -108,6 +108,18 @@
 - **腿 1（语料覆盖挖掘）**：本文件 §6 即产出。附加验收：n≤10 零漂移双腿逐字节一致（classic 语料对拍）+ 金标准 8/8 + 快门；real 3 图 n20 域抽样渲染交叉不升、无新压框；修前/修后并排图横幅 `before=X after=Y` 无歧义格式；default 逐图视觉镜判定随数字同附。
 - **腿 2（owner 金标准）**：**PENDING**——等 owner 在 climate-policy 上做逐步截图手动理顺（步骤序列）；反推目标从「复现终态」升级为「复现动作序列」，每步匹配 §3 表中的 named move（或判定缺失 move 补录），并提取触发条件与先后顺序约束，产出追加进 §3/§4 表。owner 未提供素材前本项不阻塞腿 1。
 
+### 7.1 本卡实测（交付记录）
+
+real 3 图（n11–18，双腿 = 现行 main vs 本臂分支，CLI 全管线）：
+
+| 图 | 修前 vc / crossings / 压框 | 修后 vc / crossings / 压框 | portfolio 裁决 |
+|---|---|---|---|
+| real-climate-policy | 6 / 5 / 0 | **1 / 0 / 0** | maneuver 采纳（守卫元组全项不劣 + vc 严格下降） |
+| real-education-quality | 2 / 1 / 1 | **1 / 0 / 0** | maneuver 采纳（held-out 盲测图，owner 未拖过） |
+| real-healthcare-capacity | 1 / 0 / 1 | 1 / 0 / 1 | layered 保留（构造层 0 交叉，交付层 vc 持平 → P2 平局规则） |
+
+n≤10 域零漂移：classic 20 图 × 7 产物 = **140 文件双腿逐字节一致**；金标准门 **8/8 baseline identical**；快门 STDRAW_CI_PHASES=I,M 全绿。生成器确定性：PYTHONHASHSEED 0/1/12345 三种子下三图候选逐字节相同。视觉镜判定（逐图）：climate=**改善**（行带结构 + 外框走线符合 owner「环=边框」手法；存疑点：左上空白带、长斜线放射）；education=**改善（偏松散）**（右上/底部节点偏孤悬，秩序感横向化）；healthcare=**持平**（双面板逐像素一致）。
+
 ## 8. 复跑命令
 
 ```
