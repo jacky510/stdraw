@@ -560,7 +560,11 @@ id 顺序）驱动；同构图的对应节点同色 → 对应槽位。已验证
   mutual-pair lens 弧偏移 / 压线回避 / 净距候选机制交付过门几何；mutual
   对原子回退（任一方向违例即整对回退，避免半对共点）。过门的用户样式
   一字不动——良性手动布局字节零漂移；回退在 `from_layout.manual_fallback`
-  逐边如实记录（边 + 违例原因），CLI 同步打印回退清单。auto 路径字节
+  逐边如实记录（边 + 违例原因），CLI 同步打印回退清单。被拒收的用户锚位
+  另在 `meta.from_layout.anchor_rejected` 落逐条机器可读回执（边 / 侧
+  src·dst / 指定锚 id / 违例原因短语，与 `manual_fallback` 同词汇；
+  按端拆行），调用方读产物即可、不依赖瞬态 stderr。加性字段：无拒收时
+  键不出现，既有消费者零影响。auto 路径字节
   不变。回归：`tests/test_manual_fallback_gates.py`（经典「富者愈富」
   fixture：手拖位置 + 3 条用户边，2 条违例回退、1 条过门保留，
   fail=0 / crossings 0 / 双跑逐字节一致）。

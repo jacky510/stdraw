@@ -114,6 +114,23 @@ def main():
            fm.get("user_anchors", {}).get("a_perf->b_alloc") ==
            {"src": "w", "dst": "s"},
            str(fm.get("user_anchors")))
+        # rejected-anchor receipt (machine-readable, additive key): every
+        # rejected user anchor, one row per designated side, same
+        # vocabulary as manual_fallback (edge / side / id / reason).
+        rej = fm.get("anchor_rejected")
+        ok("rejected-anchor receipt present for breaching anchors",
+           isinstance(rej, list) and len(rej) == 4, str(rej))
+        ok("receipt rows match manual_fallback vocabulary",
+           all(any(r2["edge"] == row["edge"]
+                   and r2.get("reason") == row["reason"]
+                   and (r2.get("user_anchors") or {}).get(row["side"])
+                   == row["anchor"]
+                   for r2 in fm.get("manual_fallback", []))
+               for row in (rej or [])),
+           "edge/side/anchor/reason cross-check")
+        ok("receipt rows limited to the breaching pair",
+           all(row["edge"] in fb for row in (rej or [])),
+           str(sorted({r["edge"] for r in (rej or [])})))
         cert = load(os.path.join(out, "certificate.json"))
         m = cert["metrics"]
         ok("delivered crossings 0", m["crossings"] == 0, str(m["crossings"]))
@@ -147,6 +164,8 @@ def main():
         fm2 = lay2["meta"].get("from_layout", {})
         ok("benign layout: no fallback recorded",
            "manual_fallback" not in fm2, str(fm2.get("manual_fallback")))
+        ok("benign layout: no rejection receipt",
+           "anchor_rejected" not in fm2, str(fm2.get("anchor_rejected")))
         rep2 = load(os.path.join(out2, "geometry_report.json"))
         ok("benign layout: all geometry checks pass (fail=0)",
            rep2["fail"] == 0, str(rep2["fail"]))
