@@ -18,6 +18,7 @@ Determinism: CP-SAT fixed at num_workers=1 + random_seed; the constructive
 method has no RNG. Same input, same output.
 """
 import math
+import os
 import sys
 from collections import defaultdict
 
@@ -1230,7 +1231,7 @@ REPOSITION_ROT_DEG = (0.0, 8.0, -8.0, 16.0, -16.0, 24.0, -24.0,
                       32.0, -32.0, 40.0, -40.0)
 
 
-def _delivery_chain_probe(nodes_px, edges, cfg):
+def _delivery_chain_probe(nodes_px, edges, cfg, engine="ring-construct"):
     """The main delivery chain replicated for reposition trial evaluation
     (ring engine: er_presets is always None there, constructed always empty).
 
@@ -1275,6 +1276,31 @@ def _delivery_chain_probe(nodes_px, edges, cfg):
     # claimed) is delivered as plain parallel lines today; table 1.2 upgrades
     # that to a deliberate, accounted rail instead of an unaccounted shape
     router.mutual_lens_report = _mutual_lens_rec
+    # delivery-fidelity tail (gate blind-spot card A4 follow-up): the real
+    # delivery chain runs four more passes after the lens channel -- the row
+    # 3.0 terminal recheck, group consistency, axis straight and the axis
+    # rail fallback.  Without them the probe scored geometry the delivery
+    # would reshape (measured: a probed-clean residual pick delivered a
+    # coincident pair).  Same instruments, same order, frozen sets empty
+    # (the probe has no user-authority edges).
+    _ap = getattr(router, "arc_pref", None) or {}
+    _loop_members = set()
+    if _ap:
+        _ax = router.axis_column(engine)
+        for _i, (_ea, _eb) in enumerate(edges):
+            if _i not in _ap:
+                continue
+            if (_ax is not None and abs(router.N[_ea][0] - _ax) <= 0.5
+                    and abs(router.N[_eb][0] - _ax) <= 0.5):
+                continue
+            _loop_members.add(_i)
+    router.straighten_degenerate_arcs(routes, frozen=set(),
+                                      loop_members=_loop_members)
+    router.apply_group_consistency(routes, frozen=set())
+    router.apply_axis_straight(routes, engine=engine, frozen=set())
+    _rail_rec = router.apply_axis_rail(routes, lens_pairs=(),
+                                       frozen=set(), mode="on_failure")
+    router.rail_report = _rail_rec
     return router, routes, snap
 
 
@@ -1345,6 +1371,8 @@ def _reposition_gate_eval(router, routes, nodes_px, edges, cfg):
     clr_bad = 0
     own_press = 0
     ang_bad = 0
+    corner_hit = 0
+    ep_body_bad = 0
     min_clear = None
     for i, (a, b) in enumerate(edges):
         pts = dense[i]
@@ -1405,6 +1433,41 @@ def _reposition_gate_eval(router, routes, nodes_px, edges, cfg):
                   info.get("ang_b", ANCHOR_MIN_DEG))
         if ang < ANCHOR_MIN_DEG - 1e-9:
             ang_bad += 1
+        # gate blind spots A1/A2 (owner ruling 2026-12-05): same delivery
+        # calibers as the certificate -- corner-hit tips and endpoint-box
+        # body clearance (non-final segments; arcs form-exempt)
+        _raw = info["points"]
+        from .anchors import rounded_tip as _rtip
+        _card_r = 14.0
+        _pb = boxes[b]
+        _tip = _rtip(_raw[-2], _raw[-1], _pb[0], _pb[1], _pb[2], _pb[3],
+                     _card_r)
+        if (abs(_tip[0] - _pb[0]) > _pb[2] - _card_r
+                and abs(_tip[1] - _pb[1]) > _pb[3] - _card_r
+                and dist_point_rect(_tip[0], _tip[1], _pb[0], _pb[1],
+                                    _pb[2], _pb[3]) <= 0.5):
+            _ccx = _pb[0] + (_pb[2] - _card_r) * (1.0 if _tip[0] >= _pb[0] else -1.0)
+            _ccy = _pb[1] + (_pb[3] - _card_r) * (1.0 if _tip[1] >= _pb[1] else -1.0)
+            if math.hypot(_tip[0] - _ccx, _tip[1] - _ccy) <= _card_r + 0.5:
+                corner_hit += 1
+        if info.get("ctrl") is None and len(_raw) >= 3:
+            _q0, _q1 = _raw[0], _raw[-1]
+            for _k in range(len(_raw) - 2):
+                _sa, _sb = _raw[_k], _raw[_k + 1]
+                _n = max(2, int(math.hypot(_sb[0] - _sa[0], _sb[1] - _sa[1]) / 4.0) + 1)
+                _sp = [(_sa[0] + (_sb[0] - _sa[0]) * t / _n,
+                        _sa[1] + (_sb[1] - _sa[1]) * t / _n)
+                       for t in range(_n + 1)]
+                _sp = [q for q in _sp
+                       if (q[0] - _q0[0]) ** 2 + (q[1] - _q0[1]) ** 2 > 36.0
+                       and (q[0] - _q1[0]) ** 2 + (q[1] - _q1[1]) ** 2 > 36.0]
+                for v in (a, b):
+                    _cx, _cy, _hw, _hh = boxes[v]
+                    _dmin = min((dist_point_rect(q[0], q[1], _cx, _cy, _hw, _hh)
+                                 for q in _sp), default=1e9)
+                    if _dmin < cfg.clearance:
+                        ep_body_bad += 1
+                        break
     mut_bad = 0
     for i, (a, b) in enumerate(edges):
         for j, (c, d) in enumerate(edges):
@@ -1427,9 +1490,27 @@ def _reposition_gate_eval(router, routes, nodes_px, edges, cfg):
             if g < cfg.min_gap - 2:
                 gap_bad += 1
     snap_fail = _off_standard_anchors(nodes_px, routes, edges)
+    # wedge mutual pairs (gate blind spot B/C caliber, owner ruling
+    # 2026-12-05): the two delivered chords of a mutual pair must be
+    # parallel within 1 deg
+    wedge_bad = 0
+    for i, (a, b) in enumerate(edges):
+        for j, (c, d) in enumerate(edges):
+            if j <= i or (a, b) != (d, c):
+                continue
+            pa, pb = routes[i]["points"][0], routes[i]["points"][-1]
+            pc, pd = routes[j]["points"][0], routes[j]["points"][-1]
+
+            def _tilt(u, v):
+                return math.degrees(math.atan2(abs(v[1] - u[1]),
+                                               abs(v[0] - u[0])))
+            if abs(_tilt(pa, pb) - _tilt(pc, pd)) > 1.0 + 1e-9:
+                wedge_bad += 1
     return {"pairs": int(pairs), "vis": int(vis), "coincide": int(coincide),
             "clr_bad": clr_bad, "own_press": own_press, "ang_bad": ang_bad,
             "mut_bad": mut_bad, "gap_bad": gap_bad, "snap_fail": snap_fail,
+            "corner_hit": int(corner_hit), "ep_body_bad": int(ep_body_bad),
+            "wedge_bad": int(wedge_bad),
             "min_clear": (round(min_clear, 3)
                           if min_clear is not None else 0.0),
             "min_gap": (round(min_gap, 3) if min_gap is not None else 0.0)}
@@ -1441,6 +1522,149 @@ def _reposition_clean(g):
     return (g["coincide"] == 0 and g["clr_bad"] == 0 and g["own_press"] == 0
             and g["ang_bad"] == 0 and g["mut_bad"] == 0 and g["gap_bad"] == 0
             and g["snap_fail"] == 0)
+
+
+def _refine_clean(g):
+    """Residual-refine cleanliness: the hard gates above plus the gate
+    blind-spot calibers (corner-hit A1 / endpoint-box body clearance A2 /
+    wedge mutual pairs B-C) -- a candidate must be clean on all of them."""
+    return (_reposition_clean(g) and g.get("corner_hit", 0) == 0
+            and g.get("ep_body_bad", 0) == 0 and g.get("wedge_bad", 0) == 0)
+
+
+RING_GLOBAL_CV_TRIGGER = 0.35   # the retired global gate value: hard breach signal
+RESIDUAL_CV_SEEK = 0.15         # manual-baseline caliber (card corpus gate): seek a better pick below it
+RESIDUAL_DETOUR_TRIGGER = 1.25
+RESIDUAL_REFINE_MAX_COMBOS = 25
+
+
+def _global_nn_cv(nodes_px):
+    """Global nearest-neighbour-centre CV over the delivered slots.
+
+    The regularity caliber the ring equal-spacing CV cannot see (gate
+    blind spot A3, owner ruling 2026-12-05): an on-ring residual stranded
+    far from every neighbour reads CV 0.0023 on the ring while the global
+    figure is 0.382."""
+    vs = sorted(nodes_px)
+    if len(vs) < 2:
+        return 0.0
+    nns = []
+    for a in vs:
+        ax, ay = nodes_px[a][0], nodes_px[a][1]
+        nns.append(min(math.hypot(ax - nodes_px[b][0], ay - nodes_px[b][1])
+                       for b in vs if b != a))
+    mean = sum(nns) / len(nns)
+    if mean <= 1e-9:
+        return 0.0
+    var = sum((d - mean) ** 2 for d in nns) / len(nns)
+    return math.sqrt(var) / mean
+
+
+def _worst_detour(routes):
+    """Worst delivered detour ratio: polyline length over the endpoint
+    chord (gate blind spot A4: a detour is a placement failure's
+    compensation -- measured after routing, fed back to the placement,
+    since the x,y layer cannot predict the anchor choice)."""
+    worst = 1.0
+    for i in sorted(routes):
+        pts = routes[i]["points"]
+        length = sum(math.hypot(pts[k + 1][0] - pts[k][0],
+                                pts[k + 1][1] - pts[k][1])
+                     for k in range(len(pts) - 1))
+        chord = math.hypot(pts[-1][0] - pts[0][0], pts[-1][1] - pts[0][1])
+        if chord > 1e-9:
+            worst = max(worst, length / chord)
+    return worst
+
+
+def _residual_refine(nodes, edges, widths, card_h, cfg, adj, ring_plan,
+                     pos, y):
+    """Delivery-aware residual re-pick post-processing (ring-cycle).
+
+    Gate blind spots A3/A4 (owner ruling 2026-12-05): the placement-layer
+    proxy scores (straight-proxy crossings + global-CV isolation +
+    corridor occupancy) cannot see the delivered route forms -- an arc
+    bulge coincidence, a residual stranded from every neighbour, or a
+    wrapped detour appear only after routing. This pass measures the
+    routed delivery of the trial-passed placement; when it shows a hard
+    breach, a stranded morphology (global NN CV above the 0.35 gate the
+    ring equal-spacing CV replaced -- here it acts on the placement, not
+    only on the report) or a detour above RESIDUAL_DETOUR_TRIGGER, it
+    re-runs place_ring over the deterministic residual candidate
+    combinations and adopts the first fully clean candidate that improves
+    the (global NN CV, worst detour, clearance) key. An already clean,
+    compact, direct delivery is a no-op by construction.
+
+    Returns (pos, y, meta, record) for the adopted candidate, or None.
+    Deterministic: fixed candidate order, fixed combination budget.
+    """
+    from . import ringlayout
+    from .ringlayout import InfeasibleRing
+
+    def _probe(posx, yx):
+        npx = {v: (posx[v], yx[v], widths[v], card_h) for v in nodes}
+        router, routes, _ = _delivery_chain_probe(npx, edges, cfg)
+        g = _reposition_gate_eval(router, routes, npx, edges, cfg)
+        return g, _global_nn_cv(npx), _worst_detour(routes)
+
+    g0, cv0, det0 = _probe(pos, y)
+    clean0 = (g0["pairs"] == 0 and g0["vis"] == 0 and _refine_clean(g0))
+    if os.environ.get("STDRAW_REFINE_DEBUG"):
+        print(f"[refine] baseline clean={clean0} cv={cv0:.4f} det={det0:.3f} "
+              f"gates={ {k: g0[k] for k in ('pairs','vis','coincide','clr_bad','own_press','ang_bad','mut_bad','gap_bad','snap_fail','corner_hit','ep_body_bad','wedge_bad')} }",
+              file=sys.stderr)
+    if (clean0 and cv0 <= RESIDUAL_CV_SEEK
+            and det0 <= RESIDUAL_DETOUR_TRIGGER):
+        return None
+    trials = {}
+    try:
+        ringlayout.place_ring(ring_plan, widths, card_h, cfg, adj, edges,
+                              residual_candidates_out=trials)
+    except InfeasibleRing:
+        return None
+    if not trials:
+        return None
+    combos = [[]]
+    for v in sorted(trials):
+        combos = [c + [k] for c in combos for k in range(len(trials[v]))]
+    combos = combos[:RESIDUAL_REFINE_MAX_COMBOS]
+    best = None
+    for combo in combos:
+        if all(k == 0 for k in combo):
+            continue        # the delivered default pick, already measured
+        try:
+            pos2, y2, meta2 = ringlayout.place_ring(
+                ring_plan, widths, card_h, cfg, adj, edges,
+                forced_residual_picks=combo)
+        except InfeasibleRing:
+            continue
+        g2, cv2, det2 = _probe(pos2, y2)
+        if not (g2["pairs"] == 0 and g2["vis"] == 0
+                and _refine_clean(g2)):
+            continue
+        key = (round(cv2, 4), round(det2, 3), -g2["min_clear"], combo)
+        if best is None or key < best[0]:
+            best = (key, pos2, y2, meta2, combo, g2, cv2, det2)
+    if best is None:
+        return None
+    _, pos2, y2, meta2, combo, g2, cv2, det2 = best
+    if clean0 and not (round(cv2, 4) < round(cv0, 4)
+                       or round(det2, 3) < round(det0, 3)):
+        return None
+    rec = {
+        "triggered": True,
+        "baseline": {"global_nn_cv": round(cv0, 4),
+                     "worst_detour": round(det0, 3),
+                     "clean": clean0,
+                     "breaches": {k: g0[k] for k in
+                                  ("pairs", "vis", "coincide", "clr_bad",
+                                   "own_press", "ang_bad", "mut_bad",
+                                   "gap_bad", "snap_fail") if g0[k]}},
+        "picks": combo,
+        "global_nn_cv": round(cv2, 4),
+        "worst_detour": round(det2, 3),
+    }
+    return pos2, y2, meta2, rec
 
 
 def _ring_reposition(nodes, edges, widths, card_h, cfg, adj, ring_plan,
@@ -2151,6 +2375,7 @@ def _layout_candidates(graph, cfg, edges, linestyle, manual):
                                      min_w=cfg.card_min_w,
                                      value_pad=cfg.value_pad_extra)
         widths[v], heights[v] = w, h
+    widths = textmetrics.uniform_card_widths(widths)
     card_h = max(heights.values()) if heights else cfg.card_h
     _timing.mark("card_metrics")
 
@@ -2178,6 +2403,7 @@ def _layout_candidates(graph, cfg, edges, linestyle, manual):
     # ②③ placement: --from-layout manual coordinates, or automatic layering + placement
     _routes_final = None
     _reposition_rec = None
+    _residual_refine_rec = None
     constructed = {}
     from_meta = None
     # ref-scrubbed mode decision trace: every rule evaluation in the deterministic
@@ -2302,11 +2528,27 @@ def _layout_candidates(graph, cfg, edges, linestyle, manual):
                 rows = [[v for v in nodes if y[v] == yy]
                         for yy in sorted({y[v] for v in nodes})]
                 _timing.mark("ring_reposition")
+        # gate blind spots A3/A4 (owner ruling 2026-12-05): delivery-aware
+        # residual re-pick -- global NN CV / detour act on the placement
+        # after routing, not only on the report. Free trigger: an already
+        # clean, compact, direct delivery is a no-op by construction.
+        if (engine == "ring-construct" and ring_plan is not None
+                and ring_plan.get("residuals")):
+            _rr = _residual_refine(nodes, edges, widths, card_h, cfg, adj,
+                                   ring_plan, pos, y)
+            if _rr is not None:
+                pos, y = _rr[0], _rr[1]
+                pos_meta = _rr[2]
+                _residual_refine_rec = _rr[3]
+                rows = [[v for v in nodes if y[v] == yy]
+                        for yy in sorted({y[v] for v in nodes})]
+                _timing.mark("residual_refine")
     return None, {
         "nodes": nodes, "deg0": deg0, "widths": widths, "card_h": card_h,
         "_pl_defer": _pl_defer, "_dense_hub": _dense_hub,
         "_dense_deg_max": _dense_deg_max, "_routes_final": _routes_final,
-        "_reposition_rec": _reposition_rec, "constructed": constructed,
+        "_reposition_rec": _reposition_rec, "_residual_refine_rec": _residual_refine_rec,
+        "constructed": constructed,
         "from_meta": from_meta, "engine": engine, "pos_meta": pos_meta,
         "pos": pos, "y": y, "rows": rows,
         "_mode_rules": _mode_rules, "_form_fallbacks": _form_fallbacks,
@@ -3193,6 +3435,7 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
     _mode_rules = cand["_mode_rules"]
     _form_fallbacks = cand["_form_fallbacks"]
     _reposition_rec = cand["_reposition_rec"]
+    _residual_refine_rec = cand.get("_residual_refine_rec")
     from_meta = cand["from_meta"]
     _pl_defer = cand["_pl_defer"]
     _dense_hub = cand["_dense_hub"]
@@ -3394,8 +3637,17 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
     xs_all = [pos[v] - widths[v] / 2 for v in nodes] + [pos[v] + widths[v] / 2 for v in nodes]
     ys_all = [y[v] - card_h / 2 for v in nodes] + [y[v] + card_h / 2 for v in nodes]
     exs1, eys1 = _edge_geom_bounds()
-    W = int(math.ceil(max(xs_all + exs1))) + cfg.margin
-    H = int(math.ceil(max(ys_all + eys1))) + cfg.margin
+    # gate blind spot D (owner ruling 2026-12-05): uniform padding -- the
+    # viewBox fits the CONTENT bounding box with equal padding on all four
+    # sides (historically the left/top side kept whatever min_x/min_y the
+    # placement produced -- measured 12/12 left/top vs 44/50 right/bottom).
+    # The dx/dy shift above stays alignment-locked (24px / 8px, column snap
+    # and grid untouched); the canvas edge is then set symmetrically to the
+    # actual left/top pad, so right/bottom match within the 8px rounding.
+    _left_pad = min(xs_all + exs1)          # post-shift: distance from x=0
+    _top_pad = min(ys_all + eys1)
+    W = int(math.ceil(max(xs_all + exs1) + _left_pad))
+    H = int(math.ceil(max(ys_all + eys1) + _top_pad))
     W = ((W + 7) // 8) * 8
     H = ((H + 7) // 8) * 8
 
@@ -3490,6 +3742,8 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
         # stay identical to the pre-feature engine -- a no-op never writes.
         if _reposition_rec is not None:
             _mode_trace["post_layout_reposition"] = _reposition_rec
+        if _residual_refine_rec is not None:
+            _mode_trace["post_residual_refine"] = _residual_refine_rec
     # corner legend (single source stdraw/legend.py): the two-entry loop-kind
     # key that replaced the per-loop pills.  Its rect is computed ONCE here on
     # the delivered geometry and shipped in layout.json under

@@ -24,6 +24,15 @@ from . import visibility as _vis
 from . import gates as _gates
 from .anchors import standard_anchors as _std_anchors
 
+# Corner-slot anchor ids (gate blind spot A1, owner ruling 2026-12-05):
+# a delivered corner-slot endpoint projects the arrowhead tip onto the
+# rounded corner arc (tip-to-corner-centre distance = card radius), the
+# "arrow stabbing the corner point" morphology. The engine no longer
+# proposes them: snap / repair ladders and the lens / rail corner
+# batteries skip this set; user-designated anchors (ua_ends) are
+# untouched and stay honestly deliverable.
+_CORNER_IDS = frozenset(("ne", "se", "sw", "nw"))
+
 CLEARANCE = 16          # minimum edge-box clearance (v0.2 hard-gate accounting)
 PRESS_MARGIN = 1        # box-press detection margin px
 ANCHOR_MIN_DEG = 20     # minimum angle between the departure direction and the box-border tangent
@@ -3759,6 +3768,11 @@ class Router:
                                if tg[0] is not None and tg[1] is not None else 0.0)
                 if corner_chord >= LENS_CORNER_MIN_CHORD or golden_tips < LENS_PAIR_MIN_SEP:
                     variants = ["corner", "golden"]
+            # gate blind spot A1 (owner ruling 2026-12-05): corner anchors are
+            # retired from the deliverable vocabulary -- their tips land on
+            # the rounded corner arc -- so the constructed-lens battery keeps
+            # the golden anchor variants only.
+            variants = [v for v in variants if v != "corner"]
             # anchors held by OTHER edges keep their claims
             held = set()
             for j in sorted(routes):
@@ -4773,10 +4787,18 @@ class Router:
         return 0.0
 
     def _corner_pair(self, v, s):
-        """Low/high corner anchor ids on border side s of box v (or (None, None))."""
+        """Low/high corner anchor ids on border side s of box v (or (None, None)).
+
+        Corner anchors are retired from the deliverable vocabulary (gate
+        blind spot A1, owner ruling 2026-12-05): a corner-slot endpoint
+        projects the arrowhead tip onto the rounded corner arc (the "arrow
+        stabbing the corner" morphology), so the lens / rail batteries no
+        longer propose corner pairs -- the scan below sees no corner
+        anchors and honestly returns (None, None), keeping the golden
+        anchor pair instead."""
         cx, cy, hw, hh = self.N[v]
         horiz = s in ("t", "b")
-        ancs = self._box_anchors(v)
+        ancs = [q for q in self._box_anchors(v) if q[0] not in _CORNER_IDS]
         low = high = None
         best_lo = best_hi = None
         for aid, ax, ay in ancs:
@@ -4900,7 +4922,8 @@ class Router:
                     sib_before = self._sibling_cross(i, routes)
                     before_coi = self._coincide_max_span(i, routes)
                     applied = False
-                    cands = sorted(self._box_anchors(v),
+                    cands = sorted((q for q in self._box_anchors(v)
+                                    if q[0] not in _CORNER_IDS),
                                    key=lambda q: (math.hypot(q[1] - p[0],
                                                              q[2] - p[1]), q[0]))
                     for aid, ax, ay in cands:
@@ -5177,10 +5200,12 @@ class Router:
         sib_before = self._sibling_cross(i, routes)
         before_coi = self._coincide_max_span(i, routes)
         rects = [n for vv, n in self.N.items() if vv not in (a, b)]
-        near = sorted(self._box_anchors(v),
+        near = sorted((q for q in self._box_anchors(v)
+                       if q[0] not in _CORNER_IDS),
                       key=lambda q2: (math.hypot(q2[1] - p[0], q2[2] - p[1]),
                                       q2[0]))
-        far = sorted(self._box_anchors(w),
+        far = sorted((q for q in self._box_anchors(w)
+                      if q[0] not in _CORNER_IDS),
                      key=lambda q2: (math.hypot(q2[1] - q[0], q2[2] - q[1]),
                                      q2[0]))
         if not rects:
@@ -5333,7 +5358,8 @@ class Router:
                 jocc_key = (v, jaid)
                 claimants = occ.get(jocc_key, set())
                 occ.pop(jocc_key, None)     # release j's claim for the retry
-                cands_i = sorted(self._box_anchors(v),
+                cands_i = sorted((q for q in self._box_anchors(v)
+                                  if q[0] not in _CORNER_IDS),
                                  key=lambda q: (math.hypot(q[1] - p[0],
                                                            q[2] - p[1]), q[0]))
                 for aid, ax, ay in cands_i:
@@ -5353,7 +5379,8 @@ class Router:
                     jsibb = self._sibling_cross(j, routes)
                     jalt = None
                     jcands = sorted(
-                        (q for q in self._box_anchors(v) if q[0] != aid),
+                        (q for q in self._box_anchors(v)
+                         if q[0] != aid and q[0] not in _CORNER_IDS),
                         key=lambda q: (math.hypot(q[1] - jp0[0],
                                                   q[2] - jp0[1]), q[0]))
                     for jaid2, jax, jay in jcands:
