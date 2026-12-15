@@ -664,6 +664,16 @@ def auto_geometry_report(layout: dict) -> dict:
          else f"{pathd_n} vg paths render/verify consistent (G1 <=4 deg, geometry deviation <=1.5px)"
          if pathd_n else "no vg path_d routes in this graph (trivially passes)"))
 
+    # 15. same_rank hints satisfied (card m3; fires ONLY when hints present --
+    # absent hints leave the report byte-identical, zero-hint path untouched)
+    _sr = (meta.get("same_rank_verification")
+           or meta.get("pos_meta", {}).get("same_rank_verification")
+           if isinstance(meta, dict) else None)
+    if _sr:
+        chk("15. same_rank hints satisfied (rows aligned + list x-order)",
+            bool(_sr.get("satisfied")),
+            str(_sr.get("violations", []))[:160])
+
     report["summary"] = {
         "viewBox": [W, H], "aspect": round(W / H, 3) if H else 0,
         "nodes": len(nodes), "edges": len(edges),
