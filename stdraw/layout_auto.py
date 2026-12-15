@@ -4933,12 +4933,15 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
     widths, card_h = cand["widths"], cand["card_h"]
     edges = list((e.a, e.b) for e in graph.edges)
 
-    # ---- candidate generation (each failure skips that candidate) ----
+    # ---- candidate generation (each failure skips that candidate and is
+    # RECORDED -- a silent drop would hide nondeterministic behavior) ----
     cands = []
+    _errors = {}
     try:
         from . import candidate_layouts as _cl
     except Exception:
         _cl = None
+        _errors["candidate_layouts"] = "import failed"
     if _cl is not None:
         sizes = {v: (widths[v], card_h) for v in nodes}
         for _prog, _tag in (("dot", "graphviz-dot"), ("neato", "graphviz-neato")):
@@ -4946,31 +4949,43 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
                 _c = _cl.graphviz_candidate(graph, nodes, sizes, cfg, _prog)
             except Exception as _exc:
                 _c = None
+                _errors[_tag] = "%s: %s" % (type(_exc).__name__, str(_exc)[:120])
                 if os.environ.get("STDRAW_PORTFOLIO_DEBUG"):
                     print("[portfolio] %s generation failed: %s: %s"
                           % (_tag, type(_exc).__name__, _exc),
                           file=sys.stderr)
             if _c:
                 cands.append(dict(_c, name=_tag))
-            elif os.environ.get("STDRAW_PORTFOLIO_DEBUG"):
-                print("[portfolio] %s candidate unavailable" % _tag,
-                      file=sys.stderr)
+            else:
+                _errors.setdefault(_tag, "generator returned None")
+                if os.environ.get("STDRAW_PORTFOLIO_DEBUG"):
+                    print("[portfolio] %s candidate unavailable" % _tag,
+                          file=sys.stderr)
         try:
             _c = _cl.topology_candidate(graph, nodes, widths, cfg, card_h)
-        except Exception:
+        except Exception as _exc:
             _c = None
+            _errors["topology"] = "%s: %s" % (type(_exc).__name__,
+                                              str(_exc)[:120])
         if _c:
             cands.append(dict(_c, name="topology"))
+        else:
+            _errors.setdefault("topology", "generator returned None")
         try:
             _c = _cl.stress_candidate(graph, nodes, widths, cfg)
-        except Exception:
+        except Exception as _exc:
             _c = None
+            _errors["stress"] = "%s: %s" % (type(_exc).__name__,
+                                            str(_exc)[:120])
         if _c:
             cands.append(dict(_c, name="stress"))
+        else:
+            _errors.setdefault("stress", "generator returned None")
     if not cands:
         v4.setdefault("meta", {})["portfolio"] = {
             "portfolio_winner": "layered", "adopted": False,
             "n_nodes": n,
+            "candidate_errors": _errors,
             "reason": "no challenger candidate generated",
         }
         return v4
@@ -5004,6 +5019,8 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
         try:
             _sc2 = _quick_score(_c["pos"], _c["y"])
         except Exception as _exc:
+            _errors[_c["name"]] = "quick-score %s: %s" % (
+                type(_exc).__name__, str(_exc)[:120])
             if os.environ.get("STDRAW_PORTFOLIO_DEBUG"):
                 print("[portfolio] %s quick-score failed: %s: %s"
                       % (_c["name"], type(_exc).__name__, _exc),
@@ -5082,6 +5099,7 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
         "n_nodes": n,
         "quick_trace": list(_trace),
         "finalists": _finalists,
+        "candidate_errors": _errors,
         "reason": _reason or "no challenger strictly improved the layered "
                              "delivery",
     }
