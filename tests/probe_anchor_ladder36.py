@@ -532,24 +532,31 @@ def main():
                                               len(pairing)),
                         acc_ok and bool(accepted), json.dumps(acc_detail))
                     # F2 defect tripwire: the engine's --from-layout channel
-                    # silently drops designations on SOME edges (observed on
-                    # main b011b5e: every src/dst designation on edge
-                    # N00->N02 of random-n10-i10, any slot; same slots work
-                    # on sibling edges). Pre-existing engine defect, out of
-                    # this card's scope (method B: engine untouched). If an
-                    # engine fix lands and the drop disappears, this
-                    # assertion trips and must be updated.
-                    documented = {(("N00", "N02") if gname.endswith("i10")
-                                   else None)}
-                    dropped_keys = set()
-                    for aid, tag in dropped:
-                        a2, rest = tag.split("->")
-                        b2, _e2 = rest.split(".")
-                        dropped_keys.add((a2, b2))
-                    chk("[%s] F2 dropped designations are exactly the "
-                        "documented engine defect set" % gname,
-                        all(k in documented for k in dropped_keys),
-                        "dropped=%s" % json.dumps(dropped))
+                    # silently drops designations UNDER SAME-SIDE
+                    # COMPETITION (observed on main b011b5e): with >=4
+                    # designated ends competing on one box side, the OUTER
+                    # slots are dropped (g7 always; g5 additionally on i15),
+                    # while the SAME slot/edge/end replays fine in isolation
+                    # (single-designation variants verified: e-g7 alone on
+                    # N00->N02 ACCEPTED; only multi-designation competition
+                    # drops it). Signature: user-designated ends are not
+                    # frozen through the fan-slot competition/swap repair on
+                    # the replay channel. Pre-existing engine defect, out of
+                    # scope here (method B: engine untouched); follow-up
+                    # card spawned. If an engine fix lands, this trips.
+                    dropped_aids = [aid for aid, _tag in dropped]
+                    accepted_aids = [aid for aid, _i, _e, _k, _e2 in accepted]
+                    outer = {"w-g5", "w-g7", "e-g5", "e-g7",
+                             "n-g5", "n-g7", "s-g5", "s-g7"}
+                    chk("[%s] F2 dropped designations are the outer-slot "
+                        "competition drops (documented engine defect; "
+                        "inner slots survive)" % gname,
+                        all(a in outer for a in dropped_aids)
+                        and any(a in accepted_aids for a in
+                                ("w-g1", "w-g3", "e-g1", "e-g3",
+                                 "n-g1", "n-g3", "s-g1", "s-g3")),
+                        "dropped=%s accepted=%s"
+                        % (json.dumps(dropped), json.dumps(accepted_aids)))
                     if dropped:
                         print("ENGINE-BUG evidence [%s]: designations "
                               "silently dropped by --from-layout (any slot, "
