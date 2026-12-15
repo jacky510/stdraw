@@ -88,11 +88,13 @@
 #     window.__stdrawSyncDomGeometry();
 #   - "Reset" restores the initial layout (incl. original path_d rendering,
 #     handle removal, style + fold-point clearing).
-#   - ref-scrubbed standard anchors + endpoint drag: hover a box shows its 16
-#     standard anchors (stdraw/anchors.py caliber, toggleable); every edge's
-#     start/arrow endpoint is individually draggable (topmost #stdraw-eps hit
-#     circles beat the segment hit band), releasing snaps to the nearest
-#     standard anchor of the endpoint's own box, and clicking a visible
+#   - ref-scrubbed standard anchors + endpoint drag: hover a box shows its
+#     36-anchor vocabulary (the legacy 16-set + the ADR-0018 g1..g7 side
+#     ladder; stdraw/anchors.py anchor_point caliber, toggleable); every
+#     edge's start/arrow endpoint is individually draggable (topmost
+#     #stdraw-eps hit circles beat the segment hit band), releasing snaps to
+#     the nearest ladder anchor of the endpoint's own box, and clicking a
+#     visible
 #     anchor explicitly assigns it (nearest incident endpoint). Explicit
 #     designations (userAnchored) travel with the export (edges[].anchors)
 #     and __stdrawApplyLayout edge_anchors; afterwards node drags only
@@ -115,7 +117,7 @@ D.nodes.forEach(function (n) { nodes[n.id] = {x: n.x, y: n.y, w: n.w, h: cardH, 
 svg.querySelectorAll('[data-node]').forEach(function (g) {
   var id = g.getAttribute('data-node');
   if (nodes[id]) nodes[id].g = g;
-  // ref-scrubbed: hovering a box shows its 16 standard anchors (toggleable).
+  // ref-scrubbed: hovering a box shows its 36-anchor vocabulary (toggleable).
   // The anchor dots layer is pointer-events:none — the dots never steal the
   // cursor, so hovering stays on the node group and the dots cannot flicker.
   g.addEventListener('mouseenter', function () {
@@ -398,18 +400,31 @@ function edgeArrowPose(e) {
   return [sl[1][0], sl[1][1],
           Math.atan2(sl[1][1] - sl[0][1], sl[1][0] - sl[0][0]) * 180 / Math.PI];
 }
-// ── ref-scrubbed standard per-box anchor set (16 points) ──
+// ── ref-scrubbed per-box anchor vocabulary (36 = legacy 16 + ADR-0018 ladder) ──
 // Mirror of stdraw/anchors.py (authoritative Python caliber; the probe
-// cross-checks JS vs Python equality). All 16 points sit on the border
-// rectangle inset by ANCHOR_INSET (the routing fan-slot -3 inner-offset
-// caliber): 4 edge midpoints + 4 corner points (never the geometric tip /
-// the rounded rx=7 frame corner) + 2 golden-section points per edge
-// (0.382 / 0.618, clockwise g1/g2 direction — see anchors.py docstring).
+// cross-checks JS vs Python equality per id via anchors.anchor_point). All
+// 36 points sit on the border rectangle inset by ANCHOR_INSET (the routing
+// fan-slot -3 inner-offset caliber): 4 edge midpoints + 4 corner points
+// (never the geometric tip / the rounded rx=7 frame corner) + the numbered
+// side ladder g1..g7 per side at fixed clockwise fractions (ADR-0018:
+// g1/g2 = 0.382 / 0.618 golden pair — byte-stable with the legacy 16-set,
+// clockwise g1/g2 direction — see anchors.py docstring; g3 = 0.5 side
+// midpoint; g4/g5 = 0.25 / 0.75 quarter pair; g6/g7 = 0.125 / 0.875
+// near-corner pair). The first 16 ids/coords/order are byte-stable with
+// anchors.standard_anchors. g3 coincides with its side midpoint, and every
+// midpoint id precedes its -g3 twin in ANCHOR_IDS order, so nearest-anchor
+// ties keep resolving to the legacy midpoint id.
 var ANCHOR_INSET = 3.0, GOLDEN1 = 0.382, GOLDEN2 = 0.618;
+// g3..g7 fractions (g1/g2 are GOLDEN1/GOLDEN2 above); mirrors anchors.py SLOT_FRACS.
+var SLOT_FRACS = {3: 0.5, 4: 0.25, 5: 0.75, 6: 0.125, 7: 0.875};
 var ANCHOR_IDS = ['n', 'e', 's', 'w',
                   'ne', 'se', 'sw', 'nw',
                   'n-g1', 'n-g2', 'e-g1', 'e-g2',
-                  's-g1', 's-g2', 'w-g1', 'w-g2'];
+                  's-g1', 's-g2', 'w-g1', 'w-g2',
+                  'n-g3', 'n-g4', 'n-g5', 'n-g6', 'n-g7',
+                  'e-g3', 'e-g4', 'e-g5', 'e-g6', 'e-g7',
+                  's-g3', 's-g4', 's-g5', 's-g6', 's-g7',
+                  'w-g3', 'w-g4', 'w-g5', 'w-g6', 'w-g7'];
 function stdAnchors(n) {
   var a = n.w / 2 - ANCHOR_INSET, b = nHH(n) - ANCHOR_INSET;
   var cx = n.x, cy = n.y;
@@ -424,7 +439,29 @@ function stdAnchors(n) {
           ['s-g1', cx + a - 2 * a * GOLDEN1, cy + b],
           ['s-g2', cx + a - 2 * a * GOLDEN2, cy + b],
           ['w-g1', cx - a, cy + b - 2 * b * GOLDEN1],
-          ['w-g2', cx - a, cy + b - 2 * b * GOLDEN2]
+          ['w-g2', cx - a, cy + b - 2 * b * GOLDEN2],
+          // ADR-0018 ladder extension (g3..g7 per side; same clockwise
+          // fraction formulas as anchors.anchor_point)
+          ['n-g3', cx - a + 2 * a * SLOT_FRACS[3], cy - b],
+          ['n-g4', cx - a + 2 * a * SLOT_FRACS[4], cy - b],
+          ['n-g5', cx - a + 2 * a * SLOT_FRACS[5], cy - b],
+          ['n-g6', cx - a + 2 * a * SLOT_FRACS[6], cy - b],
+          ['n-g7', cx - a + 2 * a * SLOT_FRACS[7], cy - b],
+          ['e-g3', cx + a, cy - b + 2 * b * SLOT_FRACS[3]],
+          ['e-g4', cx + a, cy - b + 2 * b * SLOT_FRACS[4]],
+          ['e-g5', cx + a, cy - b + 2 * b * SLOT_FRACS[5]],
+          ['e-g6', cx + a, cy - b + 2 * b * SLOT_FRACS[6]],
+          ['e-g7', cx + a, cy - b + 2 * b * SLOT_FRACS[7]],
+          ['s-g3', cx + a - 2 * a * SLOT_FRACS[3], cy + b],
+          ['s-g4', cx + a - 2 * a * SLOT_FRACS[4], cy + b],
+          ['s-g5', cx + a - 2 * a * SLOT_FRACS[5], cy + b],
+          ['s-g6', cx + a - 2 * a * SLOT_FRACS[6], cy + b],
+          ['s-g7', cx + a - 2 * a * SLOT_FRACS[7], cy + b],
+          ['w-g3', cx - a, cy + b - 2 * b * SLOT_FRACS[3]],
+          ['w-g4', cx - a, cy + b - 2 * b * SLOT_FRACS[4]],
+          ['w-g5', cx - a, cy + b - 2 * b * SLOT_FRACS[5]],
+          ['w-g6', cx - a, cy + b - 2 * b * SLOT_FRACS[6]],
+          ['w-g7', cx - a, cy + b - 2 * b * SLOT_FRACS[7]]
          ].map(function (p) { return [p[0], r6(p[1]), r6(p[2])]; });
 }
 function nearestAnchorId(v, px, py) {
@@ -470,8 +507,14 @@ function stdAnchorToward(n, toward, edgeIdx) {
   // the literal nearest anchor on BOTH sides -- identical endpoints; a
   // contested anchor may resolve to different (still on-set) slots and is
   // reported honestly by the certificate either way.
+  // CLI-parity caliber (36-ladder card): this resolver DELIBERATELY stays on
+  // the legacy 16-set — the CLI --from-layout unspecified-end / waypoint
+  // snap resolves via anchors.nearest_anchor (standard_anchors = the
+  // 16-set), so the preview endpoint keeps matching the CLI rerender
+  // byte-for-byte. Explicit designations (dots / click-to-assign /
+  // endpoint-drag release) use the full 36 vocabulary in stdAnchors.
   var bp = anchor(n, toward);
-  var pts = stdAnchors(n).map(function (p) {
+  var pts = stdAnchors(n).slice(0, 16).map(function (p) {
     return [Math.hypot(p[1] - bp[0], p[2] - bp[1]), p[1], p[2]];
   }).sort(function (u, w) { return u[0] - w[0]; });
   var vid = null;
@@ -1416,7 +1459,7 @@ function hideFloat() {
   if (floatC) floatC.style.display = 'none';
 }
 // ══ ref-scrubbed: standard-anchor overlay + per-edge endpoint drag ══
-// Anchor dots: hover a box -> its 16 standard anchors appear (toggleable via
+// Anchor dots: hover a box -> its 36-anchor vocabulary appears (toggleable via
 // #stdraw-anchors-toggle; dots layer is pointer-events:none, click-to-assign
 // is resolved against the LIVE anchor coordinates in onDown). Endpoint drag:
 // every edge renders two endpoint handles in the topmost #stdraw-eps layer;
@@ -2017,8 +2060,9 @@ function onUp(ev) {
     return;
   }
   if (drag.ep) {
-    // ref-scrubbed endpoint release: snap to the nearest standard anchor of the
-    // endpoint's OWN box (deterministic tie -> lower ANCHOR_IDS index) and
+    // ref-scrubbed endpoint release: snap to the nearest ladder anchor of the
+    // endpoint's OWN box (36 vocabulary per ADR-0018; deterministic tie ->
+    // lower ANCHOR_IDS index; midpoint ids precede their -g3 twins) and
     // record the explicit designation; subsequent node drags only re-project
     // this endpoint onto the SAME anchor position.
     var eiU = drag.edge, endU = drag.end;
