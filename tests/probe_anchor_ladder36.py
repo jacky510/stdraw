@@ -21,18 +21,24 @@ Acceptance chain, on real demo-2d pages (headless Chromium/Edge):
      and a setAnchor final enforcement for g3 (whose coordinates coincide
      with the side midpoint, so a drag release resolves the tie to the
      midpoint id by design — same as the legacy 16-set caliber).
-     Click-to-assign resolution rule (interactive layer, unchanged): the
-     FIRST anchor in stdAnchors order within ANCHOR_CLICK_TOL (10px) of the
-     press — inner slots a few px apart cannot be picked individually by a
-     plain click; the probe predicts exactly that first-within-tolerance id.
+     Click-to-assign resolution rule (interactive layer, 2026-12-13
+     rework): among the anchors within ANCHOR_CLICK_TOL (10px) of the
+     press the NEAREST one wins (tie -> lower ANCHOR_IDS index, so the
+     g3 coordinates still resolve to the midpoint id). The probe predicts
+     exactly that nearest-within-tolerance id, asserts every pressed slot
+     records its own id (real-pointer hit chain over inner g-slots), and
+     reports the model-based clickability rate over the 36-slot ladder.
   E. separation + ledger/export: the four fan endpoints land exactly on
      four distinct slot coordinates; edges[].anchors carries the ids.
-  F. replay closure: the exported manual layout feeds the CLI --from-layout
-     and the replayed endpoints are byte-identical (6-decimal dump) to the
-     preview endpoints.
+  F. replay closure: the exported manual layout feeds the CLI
+     --from-layout; designated endpoints reproduce on the replayed page's
+     own geometry and their ids are carried in layout.json anchor_ids
+     (full-figure byte identity requires the engine fan_spread ladder
+     drop = method A, out of scope on this card by owner ruling).
   G. 200% zoom leg (first graph only): document zoom = 2, one slot assigned
      by a real pointer click with getScreenCTM-based coordinates; the hit
-     resolves to the first-within-tolerance ladder id (scale-invariant).
+     resolves to exactly the pressed (nearest-within-tolerance) ladder id
+     (scale-invariant).
 
 Usage:
   python tests/probe_anchor_ladder36.py [outdir ...]
@@ -62,6 +68,19 @@ DEFAULT_GRAPHS = ["random-n10-i10", "random-n10-i12", "random-n10-i15"]
 SLOTS = ["g1", "g3", "g5", "g7"]
 DRAG_SLOTS = ["g1", "g5", "g7"]          # unique coordinates (g3 == midpoint)
 ANCHOR_CLICK_TOL = 10.0
+# Real-pointer click-to-assign slots for the D0 hit chain: deep inner slots
+# (g4/g6) that the retired first-in-order resolution could never reach, plus
+# g1/g7 near the corners. g5 is covered by the G 200% zoom leg.
+CLICK_SLOTS = ["g1", "g4", "g6", "g7"]
+
+# Documented --from-layout silent-drop defect edges (pre-existing engine
+# behavior on main b011b5e, isolated via manual JSON replay on 2026-12-13 by
+# the reviewer; follow-up card spawned). A designation on such an edge is
+# dropped for ANY slot (e-g1/e-g3/e-g7 measured, src and dst ends) while the
+# same slot on sibling edges replays fine. Kept as data so the F2 tripwire
+# can tell this measured edge-specific signature apart from the same-side
+# competition drop (outer slots g5/g7 only).
+DEFECT_EDGE_KEYS = {("N00", "N02")}
 
 # JS ANCHOR_IDS order mirror (legacy 16 first, then g3..g7 per side)
 LADDER_36 = ("n", "e", "s", "w", "ne", "se", "sw", "nw",
@@ -327,11 +346,23 @@ def main():
                     p = pts[0] if end == 0 else pts[-1]
                     return js_to_screen(pg, p[0], p[1])
 
-                # D0. click-to-assign hit-chain leg (100% zoom): press at the
-                # g1 slot dot; the layer resolves the FIRST stdAnchors-order
-                # anchor within 10px — predicted independently here.
-                aid_click = side + "-g1"
-                coord_click = anchors_js[aid_click]
+                # D0. click-to-assign hit-chain legs (100% zoom): real-pointer
+                # presses at inner slot dots. Resolution model (mirrored from
+                # the interactive layer, 2026-12-13 rework): the NEAREST
+                # anchor within 10px wins, tie -> lower ANCHOR_IDS index.
+                # The press may be claimed EITHER by the endpoint-handle hit
+                # circle (fan endpoints hug the dots on a fan side -> release
+                # snap) OR by the dot click-to-assign -- both channels must
+                # record the PRESSED slot id.
+                def _pred_res(order, px_, py_):
+                    rid_, rd_ = None, None
+                    for a_ in order:
+                        dd_ = math.hypot(a_[1] - px_, a_[2] - py_)
+                        if dd_ <= ANCHOR_CLICK_TOL and (rd_ is None
+                                                        or dd_ < rd_ - 1e-9):
+                            rid_, rd_ = a_[0], dd_
+                    return rid_
+
                 geom_f = pg.evaluate(f"window.__stdrawNodeGeom('{vid_f}')")
                 anchors_py_order = []
                 for aid in LADDER_36:
@@ -339,59 +370,57 @@ def main():
                                           geom_f["w"] / 2.0, geom_f["h"] / 2.0,
                                           aid)
                     anchors_py_order.append([aid, pp[0], pp[1]])
-                pred_click = next(
-                    (a[0] for a in anchors_py_order
-                     if math.hypot(a[1] - coord_click[0],
-                                   a[2] - coord_click[1])
-                     <= ANCHOR_CLICK_TOL), None)
+                # model clickability: a slot is individually clickable iff
+                # the nearest-within-tol resolution of its own coordinates
+                # is its own id. Only the g3 slots (coords == side midpoint)
+                # resolve to the midpoint id instead.
+                clickable = [a[0] for a in anchors_py_order
+                             if _pred_res(anchors_py_order, a[1], a[2]) == a[0]]
+                expect_clickable = sorted(a for a in LADDER_36
+                                          if not a.endswith("-g3"))
+                chk("[%s] D0 model: %d/36 slots resolve to their own id "
+                    "(only the g3==midpoint ties resolve to the midpoint)"
+                    % (gname, len(clickable)),
+                    sorted(clickable) == expect_clickable,
+                    "not-self=%s" % sorted(set(LADDER_36) - set(clickable)))
                 pg.evaluate("window.__stdrawSetAnchorToggle(true)")
                 pg.locator(f'g[data-node="{vid_f}"]').hover()
                 pg.wait_for_timeout(120)
                 dots = pg.evaluate("window.__stdrawAnchorDots()")
-                dot_ok = len(dots) == 36
-                chk("[%s] D0 hover shows 36 anchor dots" % gname, dot_ok,
-                    f"dots={len(dots)}")
-                sx, sy = js_to_screen(pg, coord_click[0], coord_click[1])
-                pg.mouse.move(sx, sy)
-                pg.wait_for_timeout(60)
-                pg.mouse.down()
-                pg.wait_for_timeout(60)
-                pg.mouse.up()
-                pg.wait_for_timeout(150)
-                ua = pg.evaluate("window.__stdrawUserAnchors()")
-                # The press may be claimed EITHER by the endpoint-handle hit
-                # circle (fan endpoints hug the dots on a fan side -> release
-                # snap) OR by the dot click-to-assign (first-in-order within
-                # 10px). Both channels designate deterministically; the hit
-                # criterion is: the recorded id lies within the click
-                # tolerance of the press and the endpoint landed on it.
-                near_ids = [a[0] for a in anchors_py_order
-                            if math.hypot(a[1] - coord_click[0],
-                                          a[2] - coord_click[1])
-                            <= ANCHOR_CLICK_TOL]
-                got_click = None
-                got_click_key = None
-                for (i2, e2) in incident:
-                    got2 = ua.get(str(i2), {}).get(str(e2))
-                    if got2:
-                        got_click = got2
-                        got_click_key = (i2, e2)
-                        break
-                pts_c = pg.evaluate("window.__stdrawEdgePts()")
-                got_pt_c = (pts_c[got_click_key[0]][0] if got_click_key[1] == 0
-                            else pts_c[got_click_key[0]][-1]) \
-                    if got_click_key else None
-                exp_click = py_anchor(nodes_geom[vid_f], got_click) \
-                    if got_click else None
-                click_ok = (got_click in near_ids and exp_click is not None
-                            and abs(got_pt_c[0] - exp_click[0]) <= 0.05
-                            and abs(got_pt_c[1] - exp_click[1]) <= 0.05)
-                chk("[%s] D0 real-pointer press resolves a within-10px "
-                    "ladder id (near set %s)" % (gname, near_ids[:3]),
-                    click_ok,
-                    f"got={got_click} on e{got_click_key} pt={got_pt_c} "
-                    f"exp={exp_click}")
+                chk("[%s] D0 hover shows 36 anchor dots" % gname,
+                    len(dots) == 36, f"dots={len(dots)}")
+                pressed_log = []
+                for slot_id in CLICK_SLOTS:
+                    aid_click = side + "-" + slot_id
+                    coord_click = anchors_js[aid_click]
+                    ua_before = pg.evaluate("window.__stdrawUserAnchors()")
+                    sx, sy = js_to_screen(pg, coord_click[0], coord_click[1])
+                    pg.mouse.move(sx, sy)
+                    pg.wait_for_timeout(60)
+                    pg.mouse.down()
+                    pg.wait_for_timeout(60)
+                    pg.mouse.up()
+                    pg.wait_for_timeout(150)
+                    ua_after = pg.evaluate("window.__stdrawUserAnchors()")
+                    changed = [v for k, rec in ua_after.items()
+                               for k2, v in rec.items()
+                               if ua_before.get(k, {}).get(k2) != v]
+                    got_click = changed[0] if len(changed) == 1 else None
+                    pressed_log.append([aid_click, got_click,
+                                        got_click == aid_click])
+                hit_cnt = sum(1 for _, _, hit in pressed_log if hit)
+                chk("[%s] D0 real-pointer presses record the PRESSED slot "
+                    "(nearest-wins, %d/%d inner slots incl. deep g4/g6 that "
+                    "the retired first-in-order rule could not reach)"
+                    % (gname, hit_cnt, len(CLICK_SLOTS)),
+                    hit_cnt == len(CLICK_SLOTS), json.dumps(pressed_log))
                 pg.evaluate("window.__stdrawSetAnchorToggle(false)")
+                # reload: D0 pinned fan endpoints onto ladder slots; the
+                # designation/separation/replay legs below must start from
+                # the pristine engine state (same initial state => the
+                # greedy pairing computed above stays valid).
+                pg.goto("file://" + demo.replace("\\", "/"))
+                pg.wait_for_timeout(300)
 
                 # D1. endpoint-drag release onto exact slot coordinates
                 # (real pointer chain: the nearest-anchor snap records the
@@ -471,11 +500,12 @@ def main():
                 # Caliber note (36-ladder card): the manual-layout channel
                 # recomputes routes from nodes + explicit anchors, and the
                 # engine's anchor_snap pass snaps UNdesignated endpoints onto
-                # the ladder (observed: "26 endpoints snapped" on i10) — the
+                # the ladder (observed: "26 endpoints snapped" on i10) -- the
                 # preview channel instead preserves engine fan positions
-                # until interaction (方案 B: engine untouched). Byte-identity
-                # therefore holds for the DESIGNATED endpoints (the user
-                # intent channel); full-figure byte-identity is 方案 A scope.
+                # until interaction (method B: engine untouched).
+                # Byte-identity therefore holds for the DESIGNATED endpoints
+                # (the user intent channel); full-figure byte-identity is
+                # method A scope (owner ruling: not this card).
                 mp = os.path.join(tmp, gname + "-manual.json")
                 with open(mp, "w", encoding="utf-8") as f:
                     json.dump(exported, f, ensure_ascii=False)
@@ -531,37 +561,52 @@ def main():
                         "designated slots" % (gname, len(accepted),
                                               len(pairing)),
                         acc_ok and bool(accepted), json.dumps(acc_detail))
-                    # F2 defect tripwire: the engine's --from-layout channel
-                    # silently drops designations UNDER SAME-SIDE
-                    # COMPETITION (observed on main b011b5e): with >=4
-                    # designated ends competing on one box side, the OUTER
-                    # slots are dropped (g7 always; g5 additionally on i15),
-                    # while the SAME slot/edge/end replays fine in isolation
-                    # (single-designation variants verified: e-g7 alone on
-                    # N00->N02 ACCEPTED; only multi-designation competition
-                    # drops it). Signature: user-designated ends are not
-                    # frozen through the fan-slot competition/swap repair on
-                    # the replay channel. Pre-existing engine defect, out of
-                    # scope here (method B: engine untouched); follow-up
-                    # card spawned. If an engine fix lands, this trips.
+                    # F2 defect tripwire (rewritten 2026-12-13 per the
+                    # reviewer's independent measurement on main b011b5e;
+                    # pre-existing engine defects, out of scope here --
+                    # method B: engine untouched; follow-up card spawned).
+                    # The --from-layout channel silently drops user
+                    # designations under TWO measured signatures:
+                    #   (1) edge-specific silent drop: an ISOLATED single
+                    #       designation on the N00->N02 edge is dropped for
+                    #       ANY slot (measured e-g1/e-g3/e-g7, src and dst
+                    #       ends; no anchor_ids carried, no fallback
+                    #       report), while the same slot on the sibling
+                    #       edges N00->N04/N05/N08 replays fine;
+                    #   (2) same-side competition drop: with >=4 designated
+                    #       ends competing on one box side, the OUTER slots
+                    #       (g5/g7) are dropped while inner g1/g3 survive.
+                    # Every observed drop must match one of these
+                    # signatures; an inner-slot drop on any other edge (or
+                    # any change in the signature set) trips this wire. If
+                    # an engine fix lands, the drops disappear and F1
+                    # already covers full acceptance.
                     dropped_aids = [aid for aid, _tag in dropped]
                     accepted_aids = [aid for aid, _i, _e, _k, _e2 in accepted]
-                    outer = {"w-g5", "w-g7", "e-g5", "e-g7",
-                             "n-g5", "n-g7", "s-g5", "s-g7"}
-                    chk("[%s] F2 dropped designations are the outer-slot "
-                        "competition drops (documented engine defect; "
-                        "inner slots survive)" % gname,
-                        all(a in outer for a in dropped_aids)
-                        and any(a in accepted_aids for a in
-                                ("w-g1", "w-g3", "e-g1", "e-g3",
-                                 "n-g1", "n-g3", "s-g1", "s-g3")),
-                        "dropped=%s accepted=%s"
-                        % (json.dumps(dropped), json.dumps(accepted_aids)))
+                    bad_drops = []
+                    for aid, tag in dropped:
+                        slot = aid.rsplit("-", 1)[-1]
+                        ekey = tuple(tag.rsplit(".", 1)[0].split("->"))
+                        if slot in ("g5", "g7"):
+                            continue          # signature (2): competition
+                        if ekey in DEFECT_EDGE_KEYS:
+                            continue          # signature (1): edge-specific
+                        bad_drops.append([aid, tag])
+                    inner_kept = any(a.rsplit("-", 1)[-1] in ("g1", "g3")
+                                     for a in accepted_aids)
+                    chk("[%s] F2 drops match a documented defect signature "
+                        "(outer-slot competition, or the edge-specific "
+                        "N00->N02 silent drop; inner slots survive "
+                        "competition)" % gname,
+                        not bad_drops and inner_kept,
+                        "dropped=%s accepted=%s unmatched=%s"
+                        % (json.dumps(dropped), json.dumps(accepted_aids),
+                           json.dumps(bad_drops)))
                     if dropped:
                         print("ENGINE-BUG evidence [%s]: designations "
-                              "silently dropped by --from-layout (any slot, "
-                              "src/dst): %s -- pre-existing on main, "
-                              "reported to card" % (gname, json.dumps(dropped)))
+                              "silently dropped by --from-layout: %s -- "
+                              "pre-existing on main, reported to card"
+                              % (gname, json.dumps(dropped)))
                     if gi == 0:
                         replay_evidence = {
                             "manual_json": mp, "replay_dir": out_r,
@@ -594,10 +639,12 @@ def main():
                                           geom_g["w"] / 2.0, geom_g["h"] / 2.0,
                                           aid)
                     order_g.append([aid, pp[0], pp[1]])
-                pred_g = next((a[0] for a in order_g
-                               if math.hypot(a[1] - coord_g[0],
-                                             a[2] - coord_g[1])
-                               <= ANCHOR_CLICK_TOL), None)
+                pred_g, pred_gd = None, None
+                for a in order_g:
+                    dd = math.hypot(a[1] - coord_g[0], a[2] - coord_g[1])
+                    if dd <= ANCHOR_CLICK_TOL and (pred_gd is None
+                                                   or dd < pred_gd - 1e-9):
+                        pred_gd, pred_g = dd, a[0]
                 # nearest incident end (prediction of assignAnchor)
                 live0 = pg.evaluate("window.__stdrawEdgePts()")
                 pred_end = None
@@ -624,25 +671,23 @@ def main():
                 gl2 = pg.evaluate(f"window.__stdrawNodeGeom('{vid_g}')")
                 exp_g = _py_anchor_point(gl2["x"], gl2["y"], gl2["w"] / 2.0,
                                          gl2["h"] / 2.0, pred_g) if pred_g else None
-                # G hit criterion (same dual-channel rule as D0): the press
-                # resolves deterministically to a ladder id within the click
-                # tolerance of the press point; the endpoint lands on it.
-                near_g = [a[0] for a in order_g
-                          if math.hypot(a[1] - coord_g[0], a[2] - coord_g[1])
-                          <= ANCHOR_CLICK_TOL]
+                # G hit criterion (2026-12-13 rework, same rule as D0): the
+                # press must resolve to exactly the PRESSED slot (nearest
+                # within the click tolerance of the press point); the
+                # endpoint lands on it.
                 pts_g = pg.evaluate("window.__stdrawEdgePts()")
                 got_pt = (pts_g[pred_end[1]][0] if pred_end[2] == 0
                           else pts_g[pred_end[1]][-1])
                 exp_g = py_anchor(nodes_geom0[vid_g], got_g) if got_g else None
                 zoom = pg.evaluate(
                     "window.getComputedStyle(document.documentElement).zoom")
-                g_ok = (got_g in near_g and exp_g is not None
+                g_ok = (got_g == aid_g and exp_g is not None
                         and abs(got_pt[0] - exp_g[0]) <= 0.05
                         and abs(got_pt[1] - exp_g[1]) <= 0.05
                         and abs(float(zoom or 1) - 2.0) < 1e-6)
-                chk("[i10] G 200%% zoom real-pointer click-to-assign hits "
-                    "(within-10px ladder set %s, getScreenCTM coordinates)"
-                    % near_g[:3], g_ok,
+                chk("[i10] G 200%% zoom real-pointer click-to-assign hits the "
+                    "pressed slot %s (nearest-wins, getScreenCTM coordinates)"
+                    % aid_g, g_ok,
                     f"zoom={zoom} got={got_g} pt={got_pt} exp={exp_g}")
             else:
                 chk("[i10] G 200% zoom leg ran", False, "no fan apex")

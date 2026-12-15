@@ -53,7 +53,12 @@ figures and their exported layouts).
   (anchor click-to-assign / endpoint-drag release / `__stdrawSetAnchor` /
   `__stdrawApplyLayout` edge_anchors / export `edges[].anchors`) resolve
   the full ``g1..g7`` ladder -- 36 ids per box. The legacy 16-set prefix
-  stays byte-stable (same ids, coordinates and order). The waypoint /
+  stays byte-stable (same ids, coordinates and order). Anchor
+  click-to-assign resolves the NEAREST anchor within the click tolerance
+  (10 viewBox units; tie -> lower id order, so the g3 coordinates still
+  resolve to the side midpoint) -- first-in-order resolution was retired
+  2026-12-13 after the reviewer measured 160/360 slots unreachable per
+  figure under it. The waypoint /
   unspecified-sibling-end resolvers (JS ``stdAnchorToward`` and the CLI
   ``--from-layout`` unspecified-end snap) deliberately stay on the 16-set
   ``anchors.nearest_anchor`` ladder so the preview endpoint keeps matching
