@@ -132,7 +132,7 @@ def test_dense_deferral_delivers_measured_equals_rendered(tmp_path):
     real_fcp = R.final_crossing_pairs
     probe = {"armed": 0}
 
-    def arming_snap(self, routes, max_sweeps=4):
+    def arming_snap(self, routes, max_sweeps=4, skip=()):
         rp = real_snap(self, routes, max_sweeps)
         probe["armed"] = 2          # inflate the dense branch's post-snap
         return rp                   # crossings account only
@@ -206,7 +206,7 @@ def test_low_density_revert_resyncs_vg_route(monkeypatch):
             v += 1000000
         return v
 
-    def arming_snap(self, routes, max_sweeps=4):
+    def arming_snap(self, routes, max_sweeps=4, skip=()):
         trace.append(("snap", inspect.stack()[1].lineno, len(routes)))
         rep = real_snap(self, routes, max_sweeps)
         probe["armed"] = 1

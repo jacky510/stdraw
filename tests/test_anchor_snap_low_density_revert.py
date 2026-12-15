@@ -188,8 +188,9 @@ def test_auto_path_skips_snap_by_construction(monkeypatch):
     16-anchor set."""
     calls = []
     monkeypatch.setattr(Router, "anchor_snap",
-                        lambda self, routes, max_sweeps=4:
-                        calls.append(1) or real_snap(self, routes, max_sweeps))
+                        lambda self, routes, max_sweeps=4, skip=():
+                        calls.append(1) or real_snap(self, routes, max_sweeps,
+                                                     skip=skip))
     v4, err = _run_auto(CLD)
     placement = v4["meta"].get("placement")
     if placement == "layered":
@@ -213,7 +214,7 @@ def test_low_density_revert_on_degrading_snap(monkeypatch):
     """A degrading snap must be reverted wholesale: the delivered layout is
     identical to the honest pre-snap delivery and the measured reason is on
     stderr."""
-    def degrading_snap(self, routes, max_sweeps=4):
+    def degrading_snap(self, routes, max_sweeps=4, skip=()):
         degrading_snap.pre = {i: copy.deepcopy(routes[i]) for i in routes}
         report = real_snap(self, routes, max_sweeps)
         assert _inject_guaranteed_crossing(self, routes), \
@@ -248,7 +249,7 @@ def test_low_density_revert_on_degrading_snap(monkeypatch):
 def test_low_density_no_revert_without_degradation(monkeypatch):
     """A snap-report change that does NOT worsen crossings/coincidence is
     kept: the probe must not over-trigger."""
-    def shifting_snap(self, routes, max_sweeps=4):
+    def shifting_snap(self, routes, max_sweeps=4, skip=()):
         report = real_snap(self, routes, max_sweeps)
         for i in sorted(routes.keys()):
             pts = routes[i]["points"]
@@ -260,8 +261,8 @@ def test_low_density_no_revert_without_degradation(monkeypatch):
     monkeypatch.setattr(Router, "anchor_snap", shifting_snap)
     v4_shift, err_shift = _run(CLD)
     monkeypatch.setattr(Router, "anchor_snap",
-                        lambda self, routes, max_sweeps=4:
-                        real_snap(self, routes, max_sweeps))
+                        lambda self, routes, max_sweeps=4, skip=():
+                        real_snap(self, routes, max_sweeps, skip=skip))
     v4_ref, _ = _run(CLD)
     assert "REVERTED" not in err_shift
     assert _layout_json(v4_shift) != _layout_json(v4_ref)
@@ -270,7 +271,7 @@ def test_low_density_no_revert_without_degradation(monkeypatch):
 def test_low_density_endpoint_failures_do_not_revert(monkeypatch):
     """Unplaceable endpoints at low density: honest stderr report, no revert,
     no deferral record (deferral stays dense-only)."""
-    def failing_snap(self, routes, max_sweeps=4):
+    def failing_snap(self, routes, max_sweeps=4, skip=()):
         report = real_snap(self, routes, max_sweeps)
         report = dict(report)
         report["failures"] = sorted(
@@ -281,8 +282,8 @@ def test_low_density_endpoint_failures_do_not_revert(monkeypatch):
     monkeypatch.setattr(Router, "anchor_snap", failing_snap)
     v4_fail, err_fail = _run(CLD)
     monkeypatch.setattr(Router, "anchor_snap",
-                        lambda self, routes, max_sweeps=4:
-                        real_snap(self, routes, max_sweeps))
+                        lambda self, routes, max_sweeps=4, skip=():
+                        real_snap(self, routes, max_sweeps, skip=skip))
     v4_ref, _ = _run(CLD)
     assert "REVERTED" not in err_fail
     assert "could not be placed" in err_fail
