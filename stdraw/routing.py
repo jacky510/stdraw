@@ -4703,6 +4703,45 @@ class Router:
                     if _gate_ok():
                         chosen = (list(c[2]), list(c[3]))
                         break
+                if chosen is None and member_vg and not steal_vg:
+                    # 16-anchor straight-chord search (section 21.11
+                    # internal-line default x the 16-anchor default
+                    # attachment caliber): the midline pair failed the
+                    # gates and offset variants may not DELIVER, so
+                    # enumerate the two boxes' standard 16-anchor pairs
+                    # in a deterministic order (chord-direction closeness
+                    # to the delivered detour's displacement, then anchor
+                    # id order) and take the first gate-clean chord.
+                    _ax, _ay, _ahw, _ahh = self.N[a]
+                    _bx, _by, _bhw, _bhh = self.N[b]
+                    _sa = _std_anchors(_ax, _ay, _ahw, _ahh)
+                    _sb = _std_anchors(_bx, _by, _bhw, _bhh)
+                    _p0, _p1 = before_pts[0], before_pts[-1]
+                    _dx, _dy = _p1[0] - _p0[0], _p1[1] - _p0[1]
+                    _blen = math.hypot(_dx, _dy) or 1.0
+                    _ux, _uy = _dx / _blen, _dy / _blen
+                    _cands = []
+                    for _ida, _pax, _pay in _sa:
+                        for _idb, _pbx, _pby in _sb:
+                            _vx = _pbx - _pax
+                            _vy = _pby - _pay
+                            _L = math.hypot(_vx, _vy)
+                            if _L < 1e-6:
+                                continue
+                            _cs = (_vx * _ux + _vy * _uy) / _L
+                            if _cs <= 0.2:      # refuse near-reverse chords
+                                continue
+                            _cands.append((round(-_cs, 6), _ida, _idb,
+                                           _pax, _pay, _pbx, _pby))
+                    _cands.sort()
+                    for _c in _cands:
+                        _, _, _, _pax, _pay, _pbx, _pby = _c
+                        r["kind"] = "line"
+                        r["points"] = [[_pax, _pay], [_pbx, _pby]]
+                        r.pop("steal_holder", None)
+                        if _gate_ok():
+                            chosen = ([_pax, _pay], [_pbx, _pby])
+                            break
                 if chosen is not None:
                     r["straightened_from"] = ("steal-holder-recheck"
                                               if steal_vg else
