@@ -420,9 +420,29 @@ _ANGLE_DS = (0.0, 20.0, -20.0, 40.0, -40.0, 60.0, -60.0, 90.0, -90.0, 120.0, -12
 # re-pick combinatorics deterministically
 RESIDUAL_TRIAL_CAP = 5
 
+# Joint residual balance caps (placement-balance fix): per-residual feasible
+# candidates entering the joint combo family, and the total combo budget --
+# deterministic bounds, the family is enumerated in fixed product order.
+_BALANCE_PER_RESIDUAL_CAP = 8
+_BALANCE_COMBO_CAP = 64
+
+# Fixed-order product (import kept module-level-light: itertools.product bound
+# once at import time)
+from itertools import product as _it_product
+
+# Content-keyed memo of the adopted balance picks: the combo is a pure
+# function of (ring, residuals, widths, card_h, rot) -- the delivery-level
+# feedback ladder re-runs the trial with the same key once per candidate,
+# so without the memo the 64-combo family is enumerated repeatedly for an
+# identical answer.  Content key => batch-order independent (same
+# discipline as the exact-layer memoization); stores picks only, never
+# positions.
+_BALANCE_MEMO = {}
+
 
 def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0,
-               residual_candidates_out=None, forced_residual_picks=None):
+               residual_candidates_out=None, forced_residual_picks=None,
+               balance_cv_trigger=None):
     """Ring placement -> ({v: x}, {v: y}, meta). All-integer 2px grid,
     deterministic.
 
@@ -441,6 +461,13 @@ def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0,
     forced_residual_picks: optional list of ints, one per residual in
     sorted(plan['residuals']) order; residual i takes candidate
     forced[i] of its feasible list instead of index 0. Deterministic.
+
+    balance_cv_trigger: optional float. When given AND the plan is a
+    declared-loop figure AND the greedy residual delivery lands above the
+    trigger on the global NN CV, the joint residual combos (capped family)
+    are enumerated and the strictly better (crossings, CV) one adopted --
+    see the balance block below. Default None = historical behavior,
+    byte-for-byte.
 
     Residual assignment: candidates = in-ring fraction x angle offset
     (ring-neighbor centroid at 0°); each residual (id order) takes the
@@ -591,6 +618,7 @@ def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0,
         return math.sqrt(var) / mean
 
     residual_pos = {}
+    feasible_by_v = {}
     _forced = list(forced_residual_picks) if forced_residual_picks else None
     for _depth, v in enumerate(sorted(plan["residuals"])):
         nbrs = [angles[u] for u in sorted(adj[v]) if u in angles]
@@ -618,12 +646,17 @@ def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0,
                     key = (cross, blocked, round(iso, 6), abs(d),
                            abs(f - 0.42) if zone == "inner" else 1.0 + abs(f - 1.3),
                            px, py)
-                    feasible.append((key, px, py, zone, f))
+                    # 6th element = signed angle offset: the rot-invariant
+                    # candidate identity (zone, d, f) used by the balance
+                    # memo replay (+d/-d are distinct candidates, abs(d) in
+                    # the sort key is not an identity)
+                    feasible.append((key, px, py, zone, f, d))
         if not feasible:
             raise InfeasibleRing(f"residual node {v} has no collision-free candidate")
         feasible.sort(key=lambda t: t[0])
         if residual_candidates_out is not None:
             residual_candidates_out[v] = feasible[:RESIDUAL_TRIAL_CAP]
+        feasible_by_v[v] = feasible
         # default pick = ADR-0022's scan semantics: the inner-zone best is
         # taken as-is only when it is crossing-free AND corridor-clean
         # (the historical early exit); otherwise the globally best-key
@@ -637,13 +670,188 @@ def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0,
             best = inner[0]
         else:
             best = feasible[0]
-        _, px, py, zone, f = best
+        _, px, py, zone, f, _dsign = best
         pos[v], y[v] = px, py
         placed[v] = _rect(v, px, py)
         residual_pos[v] = [zone, round(f, 3)]
         for u in sorted(adj[v]):
             if u in pos:
                 segs.append(((px, py), (pos[u], y[u]), frozenset((v, u))))
+    # ---- joint residual spacing balance (placement-balance engine fix) ----
+    # The greedy per-residual pick minimises each residual's OWN key in id
+    # order; the joint family can reach a globally uniform spacing the greedy
+    # order cannot express (measured on the shifting-the-burden figure:
+    # greedy CV 0.252 at every greedy pick, joint combos CV 0.000-0.002 --
+    # the manual house baseline sits at CV 0.070, and 0.15 is unreachable
+    # under the greedy pick at ANY ring radius, rotations included).  When
+    # the greedy delivery lands above the trigger, the joint combos over the
+    # capped per-residual feasible lists are enumerated (deterministic
+    # product order) and adopted ONLY on a strictly better
+    # (straight-proxy crossings, global NN CV) key -- an already balanced
+    # placement is a byte-for-byte no-op.  Scoped to declared-loop figures
+    # (the ring family's product surface, same scope as the detour
+    # feedback); generic topology-detected rings keep the historical bytes.
+    balance_rec = None
+    if (balance_cv_trigger is not None and _forced is None
+            and plan.get("declared_loop") and residual_pos
+            and not plan.get("deg0")):
+
+        def _cv_of(pts):
+            n = len(pts)
+            if n < 2:
+                return 0.0
+            nns = [min(math.hypot(pts[i][0] - pts[j][0],
+                                  pts[i][1] - pts[j][1])
+                       for j in range(n) if j != i) for i in range(n)]
+            mean = sum(nns) / n
+            if mean <= 1e-9:
+                return 0.0
+            var = sum((d - mean) ** 2 for d in nns) / n
+            return math.sqrt(var) / mean
+
+        def _joint_cross(pdict, ydict):
+            """Straight-proxy crossings of a full placement: centre segments
+            over edge pairs with disjoint endpoint sets (module _seg_cross)."""
+            seen = set()
+            segs2 = []
+            for a, b in edges:
+                key = (a, b) if a < b else (b, a)
+                if key in seen or a not in pdict:
+                    continue
+                seen.add(key)
+                segs2.append(((pdict[a], ydict[a]), (pdict[b], ydict[b]),
+                              frozenset((a, b))))
+            c = 0
+            for i in range(len(segs2)):
+                for j in range(i + 1, len(segs2)):
+                    if segs2[i][2] & segs2[j][2]:
+                        continue
+                    if _seg_cross(segs2[i][0], segs2[i][1],
+                                  segs2[j][0], segs2[j][1]):
+                        c += 1
+            return c
+
+        _cv0 = _cv_of([(pos[u], y[u]) for u in pos])
+        _memo_key = (tuple(ring), tuple(sorted(plan["residuals"])),
+                     tuple(sorted((v, widths.get(v, 96)) for v in widths)),
+                     card_h, bool(_forced))
+        # NB: rot_deg is deliberately NOT in the key -- the candidate FEATURES
+        # (zone, fraction, angle offset) are rot invariants (the whole
+        # candidate family rotates with the ring).  Feasible-LIST INDICES are
+        # NOT: collision geometry differs per rot, so the memo stores the
+        # adopted feature tuples and the replay re-resolves them against the
+        # current rot's feasible lists (measured: index replay across rots
+        # silently re-picked the wrong candidates, CV 0.115 -> 0.259).
+        if _cv0 > balance_cv_trigger and _memo_key in _BALANCE_MEMO:
+            # direct reconstruction: rebuild each adopted residual position
+            # from its rot-invariant feature (zone -> fraction, signed angle
+            # offset) with the SAME arithmetic the candidate enumeration
+            # uses, then re-verify collision-freedom at THIS rot's
+            # grid-rounded coordinates.  (Feasible-list membership is only
+            # approximately rot invariant -- 2px rounding makes a candidate
+            # collision-free at rot 0 overlap a ring card at rot 115,
+            # measured -- so list-index replay silently breaks; direct
+            # reconstruction + an explicit _free-equivalent check degrades
+            # to the enumeration below only on a real collision.)
+            _feats = _BALANCE_MEMO[_memo_key]
+            _rp, _ry = {}, {}
+            _rrects = [_rect(u, pos[u], y[u]) for u in ring]
+            _okall = True
+            for v, (bzone, bdsign, bfrac) in zip(sorted(plan["residuals"]),
+                                                 _feats):
+                nbrs = [angles[u] for u in sorted(adj[v]) if u in angles]
+                _ang0 = (math.atan2(sum(math.sin(a) for a in nbrs),
+                                    sum(math.cos(a) for a in nbrs))
+                         if nbrs else 0.0)
+                _ang = _ang0 + math.radians(bdsign)
+                px = int(round((cx + bfrac * r * math.cos(_ang)) / 2) * 2)
+                py = int(round((cy + bfrac * r * math.sin(_ang)) / 2) * 2)
+                rx0, ry0, rx1, ry1 = _rect(v, px, py)
+                for ux0, uy0, ux1, uy1 in _rrects:
+                    if (rx0 < ux1 + 18 and ux0 < rx1 + 18
+                            and ry0 < uy1 + 18 and uy0 < ry1 + 18):
+                        _okall = False
+                        break
+                if not _okall:
+                    break
+                _rp[v], _ry[v] = px, py
+                _rrects.append((rx0, ry0, rx1, ry1))
+            if _okall:
+                _gpos, _gy = dict(pos), dict(y)
+                _gcross = _joint_cross(_gpos, _gy)
+                _jpos = dict(pos); _jpos.update(_rp)
+                _jy = dict(y); _jy.update(_ry)
+                _bcv = _cv_of([(_jpos[u], _jy[u]) for u in _jpos])
+                _bcross = _joint_cross(_jpos, _jy)
+                # the replayed combo must still beat THIS rot's greedy on the
+                # adoption key (the other-rot memo is a hint, not a verdict);
+                # anything worse falls through to the enumeration below
+                if ((_bcross, round(_bcv, 6))
+                        < (_gcross, round(_cv0, 6))):
+                    pos.update(_rp)
+                    y.update(_ry)
+                    for _i, v in enumerate(sorted(plan["residuals"])):
+                        residual_pos[v] = [_feats[_i][0], _feats[_i][2]]
+                    balance_rec = {
+                        "features": [list(f) for f in _feats],
+                        "cv_before": round(_cv0, 4),
+                        "cv_after": round(_bcv, 4),
+                        "cross_before": int(_gcross),
+                        "cross_after": int(_bcross),
+                    }
+        if (_cv0 > balance_cv_trigger and balance_rec is None):
+            # first enumeration for this key, OR the memo replay failed to
+            # resolve: the 2px grid rounding makes the feasible candidate set
+            # only APPROXIMATELY rot invariant -- a candidate collision-free
+            # at rot 0 can overlap a ring card at rot 115 (measured:
+            # ('inner', 90.0, 0.18) free at rot 0, colliding at rot 115), so
+            # a failed replay falls back to the full enumeration for THIS rot
+            _vlist = sorted(feasible_by_v)
+            _per = [range(min(len(feasible_by_v[v]),
+                              _BALANCE_PER_RESIDUAL_CAP)) for v in _vlist]
+            _n_combos = 1
+            for _r in _per:
+                _n_combos *= len(_r)
+            if _n_combos <= _BALANCE_COMBO_CAP:
+                _cross0 = _joint_cross(pos, y)
+                best = None
+                for combo in _it_product(*_per):
+                    if all(k == 0 for k in combo):
+                        continue    # the greedy delivery, already measured
+                    try:
+                        bpos, by, _bmeta = place_ring(
+                            plan, widths, card_h, cfg, adj, edges,
+                            rot_deg=rot_deg,
+                            forced_residual_picks=list(combo))
+                    except InfeasibleRing:
+                        continue
+                    bcv = _cv_of([(bpos[u], by[u]) for u in bpos])
+                    bcross = _joint_cross(bpos, by)
+                    key = (bcross, round(bcv, 6), combo)
+                    if best is None or key < best[0]:
+                        best = (key, bpos, by, bcv, bcross)
+                if (best is not None
+                        and (best[0][0], best[0][1])
+                        < (_cross0, round(_cv0, 6))):
+                    _key, bpos, by, bcv, bcross = best
+                    pos, y = dict(bpos), dict(by)
+                    _picks = list(best[0][2])
+                    for _depth, v in enumerate(_vlist):
+                        _f = feasible_by_v[v][_picks[_depth]]
+                        residual_pos[v] = [_f[3], round(_f[4], 3)]
+                    balance_rec = {
+                        "picks": [int(k) for k in _picks],
+                        "cv_before": round(_cv0, 4),
+                        "cv_after": round(bcv, 4),
+                        "cross_before": int(_cross0),
+                        "cross_after": int(bcross),
+                    }
+                    _BALANCE_MEMO[_memo_key] = [
+                        (feasible_by_v[v][_picks[_i]][3],
+                         feasible_by_v[v][_picks[_i]][5],
+                         round(feasible_by_v[v][_picks[_i]][4], 3))
+                        for _i, v in enumerate(_vlist)]
+
     if plan["deg0"]:
         total = sum(widths[v] for v in plan["deg0"]) + 18 * (len(plan["deg0"]) + 1)
         cur = max(cfg.margin, cx - total / 2)
@@ -663,6 +871,9 @@ def place_ring(plan, widths, card_h, cfg, adj, edges, rot_deg=0.0,
             "trigger": plan.get("trigger"),
             "chord_crossings": plan.get("chord_crossings", 0),
             "residuals": {v: info for v, info in residual_pos.items()},
+            # placement balance provenance (absent when the greedy pick was
+            # already balanced -- bytes unchanged for unaffected figures)
+            **({"balance": balance_rec} if balance_rec else {}),
             # T14: the @main-forced ring selection record (absent when the
             # ranking picked the ring on its own — hints-free bytes unchanged)
             **({"hint_main": plan["hint_main"]}

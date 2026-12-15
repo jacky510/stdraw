@@ -314,9 +314,12 @@ def legend_svg(rec, T):
         ink = T["loop_r"] if kind == "R" else T["loop_b"]
         out.append(f'<path d="M {sx0:.1f} {cy:.1f} L {sx1:.1f} {cy:.1f}"'
                    f' fill="none" stroke="{ink}" stroke-width="{SWATCH_W:g}"/>')
-        # the main-edge arrowhead shape, tip on the sample's right end
+        # the main-edge arrowhead shape at the sample's MIDPOINT (owner rule
+        # 2026-12-06: arrows sit on the segment midpoint, direction by
+        # heading; the legend sample reads the same convention as the edges)
+        _smx = (sx0 + sx1) / 2.0
         out.append(f'<path d="M 0 0 L -7 -3 L -7 3 Z" fill="{ink}"'
-                   f' transform="translate({sx1:.1f} {cy:.1f})"/>')
+                   f' transform="translate({_smx:.1f} {cy:.1f})"/>')
         out.append(f'<text x="{tx:.1f}" y="{cy:.1f}" text-anchor="start"'
                    f' dominant-baseline="middle" font-size="{LEGEND_FS:g}"'
                    f' fill="{ink}">{_html.escape(text)}</text>')

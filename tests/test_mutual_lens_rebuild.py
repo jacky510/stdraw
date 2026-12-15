@@ -33,7 +33,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from stdraw.anchors import rail_tip, rounded_tip, standard_anchors  # noqa: E402
+from stdraw.anchors import rounded_tip, rail_tip, standard_anchors
+from stdraw.annotations import edge_arrow_pose
 from stdraw.dsl import parse  # noqa: E402
 from stdraw.gates import LENS_BULGE_MIN, arc_bulge  # noqa: E402
 from stdraw.layout_auto import layout  # noqa: E402
@@ -162,36 +163,57 @@ def test_rounded_tip_js_mirror_equals_python():
                                   "growth-and-underinvestment", "success-to-the-successful",
                                   "shifting-the-burden"])
 def test_golden_arrow_tips_on_the_rounded_frame(name):
+    """Arrowhead caliber (owner rule 2026-12-06): every delivered arrow
+    sits on the PATH MIDPOINT with the heading carrying direction -- the
+    pose re-measured with the same source function the delivery layer used
+    (annotations.edge_arrow_pose).  The old arrival-tip-on-frame caliber is
+    retired (the tip used to bury ~3px in the card body)."""
     _, v4, cert = _run(_golden(name), name)
-    assert _outside_tips(v4) == []
+    for e in v4["edges"]:
+        r = e["route"]
+        if r.get("rail"):
+            # a railed edge draws the offset rail: the pose is the rail
+            # polyline's own midpoint, not the centre chord's
+            pose = edge_arrow_pose(r["rail"])
+        else:
+            pose = edge_arrow_pose(r["points"], r.get("ctrl"))
+        assert pose is not None
+        assert math.hypot(pose[0] - e["arrow"][0],
+                          pose[1] - e["arrow"][1]) <= 0.11, (e["a"], e["b"])
+        assert abs((pose[2] - e["arrow_angle"] + 180.0) % 360.0 - 180.0) <= 0.11
+    assert cert["reports"]["arrows_at_midpoint"] is True
     assert cert["grade"] == "best"
 
 
 def test_golden_arrow_tips_follow_the_route_end():
-    """Non-railed tips move only on corner anchors (the measured golden
-    slide is the 1.56px sagitta); a railed tip rides the rail's own end
-    (collinear with the rail).  The route ends themselves are untouched --
-    the certificate caliber reads the route."""
+    """Superseded by the midpoint caliber (owner rule 2026-12-06): the
+    arrowhead no longer rides the route end -- it sits on the path midpoint,
+    so its distance from the arrival end is at most the half-path length.
+    The route ends themselves stay untouched -- the certificate caliber
+    reads the route."""
     _, v4, _ = _run(_golden("growth-and-underinvestment"), "g")
-    moved = 0
     for e in v4["edges"]:
-        end, tip = e["route"]["points"][-1], e["arrow"]
-        d = math.hypot(tip[0] - end[0], tip[1] - end[1])
-        if e["route"].get("rail"):
-            # the drawn line is the rail, not the centre chord: the tip is
-            # recomputed from the rail end and must stay on the rail's ray
-            rail = e["route"]["rail"]
-            ux, uy = rail[-1][0] - rail[-2][0], rail[-1][1] - rail[-2][1]
-            n = math.hypot(ux, uy)
-            cross = abs((tip[0] - rail[-2][0]) * uy
-                        - (tip[1] - rail[-2][1]) * ux) / n
-            assert cross <= 0.5, (e["a"], e["b"], round(cross, 2))
-            continue
-        assert d <= 2.5
-        if d > 0.05:
-            moved += 1
-            assert _signed_outside(end, v4["nodes"][e["b"]], 22.0) > 1.0
-    assert moved >= 2
+        r = e["route"]
+        end = r["points"][-1]
+        d = math.hypot(e["arrow"][0] - end[0], e["arrow"][1] - end[1])
+        chord = math.hypot(end[0] - r["points"][0][0],
+                           end[1] - r["points"][0][1])
+        if r.get("rail"):
+            # the drawn line is the rail, not the centre chord: the pose is
+            # the rail polyline's own midpoint
+            pose = edge_arrow_pose(r["rail"])
+        else:
+            pose = edge_arrow_pose(r["points"], r.get("ctrl"))
+        assert pose is not None
+        assert math.hypot(e["arrow"][0] - pose[0],
+                          e["arrow"][1] - pose[1]) <= 0.11
+        # the arrowhead left the arrival end (midpoint pose): on any route
+        # whose PATH is non-degenerate the pose differs from the end; the
+        # bound is the half-PATH length (an arc bulges off its chord)
+        path = sum(math.hypot(q[0] - pp[0], q[1] - pp[1])
+                   for pp, q in zip(r["points"][:-1], r["points"][1:])) or chord
+        assert path > 1.0           # degenerate-only guard for the fixture
+        assert d <= path / 2.0 + 1.0
 
 
 # -- 3. closed-ring rebuild --
@@ -326,37 +348,49 @@ def _perp_dist_to_last_seg(tip, pts):
     return abs((tip[0] - pts[-2][0]) * uy - (tip[1] - pts[-2][1]) * ux) / n
 
 
+def _seg_closest(px, py, ax, ay, bx, by):
+    dx, dy = bx - ax, by - ay
+    L2 = dx * dx + dy * dy
+    t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / L2))
+    return (ax + t * dx, ay + t * dy)
+
+
 @pytest.mark.parametrize("name", _RAIL_FIGS + _RAIL_EXAMPLES)
 def test_rail_arrow_tip_rides_the_rail(name):
-    """A railed edge draws route['rail'], so the arrowhead tip must be
-    recomputed from the rail end: collinear with the rail's last segment
-    (<= 0.5px) and still on/at the rounded frame (never outside)."""
+    """A railed edge draws route['rail'], so the arrowhead pose must come
+    from the RAIL polyline's own midpoint (owner rule 2026-12-06): the pose
+    sits on the drawn rail (<= 0.5px from the rail polyline)."""
     _, v4, _ = _run(_cld_text(name), name)
-    hh = v4["meta"].get("cardH", 44) / 2.0
     railed = [e for e in v4["edges"] if e["route"].get("rail")]
     assert railed, "fixture must deliver rails (the rail is the default fallback)"
     for e in railed:
         rail = e["route"]["rail"]
-        d = _perp_dist_to_last_seg(e["arrow"], rail)
+        pose = edge_arrow_pose(rail)
+        assert pose is not None
+        d = min(math.hypot(pose[0] - cx2, pose[1] - cy2)
+                for (ax, ay), (bx, by) in zip(rail[:-1], rail[1:])
+                for cx2, cy2 in [_seg_closest(pose[0], pose[1], ax, ay, bx, by)])
         assert d <= 0.5, (e["a"], e["b"], round(d, 2))
-        out = _signed_outside(e["arrow"], v4["nodes"][e["b"]], hh)
-        assert out <= 0.05, (e["a"], e["b"], round(out, 2))
+        assert math.hypot(e["arrow"][0] - pose[0],
+                          e["arrow"][1] - pose[1]) <= 0.11
 
 
-def test_non_rail_arrow_tips_keep_the_chord_caliber():
-    """Regression lock: without a rail the tip still comes from the route
-    chord (the rounded-corner projection class is untouched)."""
+def test_non_rail_arrow_tips_keep_the_midpoint_caliber():
+    """Regression lock: without a rail the pose still comes from the route
+    (midpoint caliber, single source edge_arrow_pose)."""
     for name in _RAIL_FIGS + _RAIL_EXAMPLES + ("limits-to-growth",):
         _, v4, _ = _run(_cld_text(name), name)
-        hh = v4["meta"].get("cardH", 44) / 2.0
         for e in v4["edges"]:
             if e["route"].get("rail"):
                 continue
-            pts = e["route"]["points"]
-            n = v4["nodes"][e["b"]]
-            tip = rounded_tip(pts[-2], pts[-1], n["x"], n["y"],
-                              n["w"] / 2.0, hh, R)
-            assert e["arrow"] == [round(tip[0], 1), round(tip[1], 1)]
+            r = e["route"]
+            pose = edge_arrow_pose(r["points"], r.get("ctrl"))
+            assert pose is not None
+            # the delivered pose was computed on UNROUNDED route points and
+            # the test recomputes on the rounded dump: 0.15px tolerance
+            assert math.hypot(e["arrow"][0] - pose[0],
+                              e["arrow"][1] - pose[1]) <= 0.15
+            assert abs(e["arrow_angle"] - pose[2]) <= 0.15
 
 
 def test_rail_tip_helper_lands_on_outline_along_the_rail_ray():

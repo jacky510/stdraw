@@ -63,6 +63,14 @@ ANCHOR_SNAP_DENSE_E_OVER_N = 1.6
 # is compared (see _layout_candidates) with the penalty in the score.
 RING_DETOUR_TRIGGER = 1.1
 RING_CV_PENALTY_TRIGGER = 0.35
+# Joint residual spacing balance trigger (placement-balance fix): a
+# declared-loop ring whose greedy residual delivery lands above this global
+# NN CV re-picks the residual combination jointly.  Band basis: the manual
+# house baseline sits at CV 0.070 and the acceptance band of the corpus
+# fixture is CV <= 0.15 -- the greedy pick's 0.25 floor is unreachable to
+# the band under ANY ring radius or rotation (measured family sweep), so
+# the balance must happen at the residual-combination level.
+RING_CV_BALANCE_TRIGGER = 0.15
 _RING_FEEDBACK_TOP_K = 3
 # final-delivery repair (corridor nudge + corner-hit re-anchor) runs ONCE
 # per outer layout() -- disabled inside the feedback ladder's recursive
@@ -1179,7 +1187,9 @@ def _ring_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
     try:
         pos, y, meta = ringlayout.place_ring(plan, widths, card_h, cfg, adj,
                                              edges,
-                                             rot_deg=(_rot_pin or 0.0))
+                                             rot_deg=(_rot_pin or 0.0),
+                                             balance_cv_trigger=(
+                                                 RING_CV_BALANCE_TRIGGER))
     except ringlayout.InfeasibleRing:
         return _why("trial: constructed placement infeasible (InfeasibleRing)")
 
@@ -1236,11 +1246,25 @@ def _ring_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
         return routes, None
 
     routes, gate_err = _gates_routes(pos, y)
+    if gate_err and ((meta.get("ring") or {}).get("balance")):
+        # the joint balance must never cost the ring its trial gate: fall
+        # back to the historical greedy placement (which the gate accepted
+        # before the balance existed) -- the balance optimises spacing, it
+        # is not allowed to flip the whole figure off the ring engine
+        try:
+            pos, y, meta = ringlayout.place_ring(plan, widths, card_h, cfg,
+                                                 adj, edges,
+                                                 rot_deg=(_rot_pin or 0.0))
+        except ringlayout.InfeasibleRing:
+            return _why("trial: constructed placement infeasible (InfeasibleRing)")
+        routes, gate_err = _gates_routes(pos, y)
     if gate_err:
         return _why(gate_err)
 
     plan0 = plan
     plan = dict(plan)
+    # adopted joint balance picks (rot invariant; see _score_rot)
+    _balance_picks = ((meta.get("ring") or {}).get("balance") or {}).get("picks")
     cv0, iso0 = _ring_regularity_penalty(pos, y)
     det0 = _ring_detour_worst(routes, edges)
     plan["penalty"] = {"spacing_cv": round(cv0, 4),
@@ -1273,9 +1297,17 @@ def _ring_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
         # coarse neighbor of the best window scores badly -- so
         # coarse-to-fine around the coarse best misses them entirely).
         def _score_rot(rot):
+            # the balance combo is a rot invariant (the residual candidate
+            # angles rotate with the ring), so the family is enumerated ONCE
+            # at rot 0 and the scan re-plays the adopted picks via the forced
+            # channel -- a 64-combo recursion per rot would multiply the
+            # scan cost ~64x for a metric that cannot change (measured:
+            # ranking scan >180s with per-rot balance vs seconds with the
+            # forced replay)
             try:
                 rpos, ry, rmeta = ringlayout.place_ring(
-                    plan0, widths, card_h, cfg, adj, edges, rot_deg=rot)
+                    plan0, widths, card_h, cfg, adj, edges, rot_deg=rot,
+                    forced_residual_picks=_balance_picks or None)
             except ringlayout.InfeasibleRing:
                 return None
             rr, err = _gates_routes(rpos, ry)
@@ -2815,7 +2847,14 @@ def _layout_candidates(graph, cfg, edges, linestyle, manual):
                 _ls = _placement_penalty_score(_lay_cand[0], _lay_cand[1],
                                                nodes, widths, card_h,
                                                cfg, edges)
-                if _ls < _rs:
+                # @main hint is an explicit author instruction (T14): a
+                # hint-forced ring keeps its placement unless it carries
+                # hard-gate proxy FAILS -- a detour/cv loss alone must not
+                # flip the author's engine choice (placement-balance caliber:
+                # the balance buys CV and may cost detour on hint-forced
+                # figures; the layered fallback must not win on that alone)
+                _hint_forced = bool(ring_plan.get("hint_main"))
+                if _ls < _rs and not (_hint_forced and _rs[0] == 0):
                     pos, y, rows, engine, pos_meta, deg0 = _lay_cand[:6]
                     _routes_final, constructed = _lay_cand[6], _lay_cand[7]
                     _st.pos, _st.y, _st.rows = pos, y, rows
@@ -3657,6 +3696,16 @@ def _route_stage_anchor_snap(router, routes, engine, er_presets, edges,
         _timing.mark("anchor_snap.gate_eval_pre")
         _snap_report = router.anchor_snap(routes)
         _timing.mark("anchor_snap.snap")
+        # gate regressions = crossings / line-line coincidence worsening
+        # ONLY (placement-balance caliber, aligned with the low-density
+        # branch below): endpoint snap failures alone no longer revert the
+        # whole snap.  The former all-or-nothing revert also discarded the
+        # mutual-pair joint mirror pass, leaving a side-mismatched pair
+        # delivered with its chords tilted apart (the wedge the manual
+        # baseline measures 0) even though every other endpoint had snapped
+        # clean -- the unanchored endpoints keep being reported honestly by
+        # the certificate's anchors_standard gate, which is measured on the
+        # delivered coordinates either way.
         _regress = []
         _post_pairs = router.final_crossing_pairs(routes)
         if _post_pairs > _pre_pairs:
@@ -3781,6 +3830,22 @@ def _route_stage_lens_post(router, routes, engine, er_presets,
     if er_presets is None and engine != "lens-construct":
         routes = router.fan_slot_reorder(routes, frozen=_frozen)
         _timing.mark("repair:fan_slot_reorder")
+    # steal-holder terminal recheck, FINAL state (placement-balance caliber):
+    # the lens claim steal (inside mutual_lens_construct above) displaces
+    # holders into the vg family and straighten_degenerate_arcs re-checks
+    # their plain chord -- but at THAT point later repairs (joint snap /
+    # arrival flip / lens rebuild) had not yet run, and their endpoint moves
+    # can free the holder's corridor (measured: workbuddy limits-to-growth
+    # potential->rate and probe classic-cld potential->rate /
+    # sideeffect->crowding delivered as vg while the final-state straight
+    # chord clears gates.STRAIGHTEN).  One more gate-checked pass on the
+    # final routes converts exactly those holders; an already-converted or
+    # still-blocked holder is a byte-for-byte no-op (fixed ladders, no
+    # threshold relaxed).
+    if er_presets is None:
+        router.straighten_degenerate_arcs(routes, frozen=set(),
+                                          loop_members=())
+        _timing.mark("repair:steal_holder_final_recheck")
     router_pairs = router.final_crossing_pairs(routes)
     return routes, router_pairs
 
@@ -3895,6 +3960,7 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
     from .themes import LIGHT as _THEME_LIGHT
     _LOOP_COLORS = {"R": _THEME_LIGHT["loop_r"], "B": _THEME_LIGHT["loop_b"]}
     # frame corner radius the arrowhead tip is projected onto (anchors.rounded_tip)
+    from . import annotations as _ann
     from .themes import DEFAULT_STATIC_THEME as _THEME_STATIC, get as _theme_get
     _CARD_RADIUS = float(_theme_get(_THEME_STATIC)["card_radius"])
 
@@ -3904,20 +3970,33 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
         kinds = sorted(_edge_loops.get((a, b), ()))
         loop_color = (_LOOP_COLORS[kinds[0]] if len(set(kinds)) == 1
                       else None)
-        # arrowhead tip: a corner anchor hangs outside the rounded frame
-        # (radius = theme card_radius), so the delivered tip is the route
-        # end projected onto the frame outline along the last segment;
-        # route points / anchors stay as routed (certificate caliber)
+        # arrowhead pose: the PATH MIDPOINT (owner rule 2026-12-06) -- the
+        # arrival-end tip used to bury 3px into the target card body and
+        # stayed occluded under it during drags; the midpoint pose carries
+        # direction by heading alone.  Route points / anchors stay as routed
+        # (certificate caliber untouched); the pose rides edge.arrow /
+        # edge.arrow_angle for the renderer and the interactive layer
+        # (single source stdraw.annotations.edge_arrow_pose).
         _pts_i = info["points"]
-        # a railed edge draws the offset rail, not the centre chord: the
-        # arrowhead tip must be recomputed from the rail's own end -- the
-        # rail ray meets the rounded outline (render reads the same polyline)
         if info.get("rail"):
-            _tip = _rail_tip(info["rail"][-2], info["rail"][-1], pos[b], y[b],
-                             widths[b] / 2.0, card_h / 2.0, _CARD_RADIUS)
+            # a railed edge draws the offset rail, not the centre chord
+            _pose = _ann.edge_arrow_pose(info["rail"])
+        elif info["kind"] == "arc":
+            _pose = _ann.edge_arrow_pose(_pts_i, info.get("ctrl"))
         else:
-            _tip = _rounded_tip(_pts_i[-2], _pts_i[-1], pos[b], y[b],
-                                widths[b] / 2.0, card_h / 2.0, _CARD_RADIUS)
+            _pose = _ann.edge_arrow_pose(_pts_i)
+        if _pose is None:
+            # degenerate route: keep the historical arrival-end projection
+            # so the edge never loses its arrow
+            if info.get("rail"):
+                _tip = _rail_tip(info["rail"][-2], info["rail"][-1], pos[b], y[b],
+                                 widths[b] / 2.0, card_h / 2.0, _CARD_RADIUS)
+                _pose = (_tip[0], _tip[1], 0.0)
+            else:
+                _tip = _rounded_tip(_pts_i[-2], _pts_i[-1], pos[b], y[b],
+                                    widths[b] / 2.0, card_h / 2.0, _CARD_RADIUS)
+                _dx, _dy = _pts_i[-1][0] - _pts_i[-2][0], _pts_i[-1][1] - _pts_i[-2][1]
+                _pose = (_tip[0], _tip[1], math.degrees(math.atan2(_dy, _dx)))
         e = {"a": a, "b": b, "polarity": getattr(graph.edges[i], "polarity", "+"),
              "loop_kinds": kinds,
              "loop_color": loop_color,
@@ -3925,7 +4004,8 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
                        "points": [[round(px, 1), round(py, 1)]
                                   for px, py in info["points"]]},
              "anchors": {"a": list(info["points"][0]), "b": list(info["points"][-1])},
-             "arrow": [round(_tip[0], 1), round(_tip[1], 1)],
+             "arrow": [round(_pose[0], 1), round(_pose[1], 1)],
+             "arrow_angle": round(_pose[2], 1),
              "route_cross_edges": int(info.get("cross_edges", 0))}  # diagnostic value from the evaluation period
         # schema sync (multi-slot anchor vocabulary): an edge DELIVERED on a
         # user-designated anchor (DSL @anchors or --from-layout edges[].anchors;
@@ -4762,4 +4842,26 @@ def _layout_pipeline(graph, cfg, linestyle, manual):
                                      v4, _rots)
     if _NUDGE_CTX.get():
         v4 = _nudge_v4_body(v4, cfg, graph)
+    # arrow pose re-derived on the FINAL delivered geometry (量到的=画出的;
+    # placement-balance caliber): post-assembly mutators (the corridor
+    # nudge / corner-hit re-anchor above, the §21.11 loop-member vg
+    # terminal recheck's re-anchored chords) change route points without
+    # touching the pose computed at first derivation -- a stale midpath
+    # arrow must never ship (measured: probe classic-cld sideeffect->crowding,
+    # pose 9.24px off the delivered chord).  Same single source
+    # annotations.edge_arrow_pose, same rail/arc/line branches; for an
+    # unmutated edge this is the same function on the same points --
+    # byte-identical.  A pose that cannot be recomputed keeps the first one.
+    from . import annotations as _ann_final
+    for _e in (v4.get("edges") or ()):
+        _rt = _e.get("route") or {}
+        if _rt.get("rail"):
+            _rp = _ann_final.edge_arrow_pose(_rt["rail"])
+        elif _rt.get("kind") == "arc" and _rt.get("ctrl") is not None:
+            _rp = _ann_final.edge_arrow_pose(_rt["points"], _rt.get("ctrl"))
+        else:
+            _rp = _ann_final.edge_arrow_pose(_rt.get("points") or [])
+        if _rp is not None:
+            _e["arrow"] = [round(_rp[0], 1), round(_rp[1], 1)]
+            _e["arrow_angle"] = round(_rp[2], 1)
     return v4
