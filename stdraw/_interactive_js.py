@@ -150,12 +150,28 @@ var edges = D.edges.map(function (e) {
   var pts = e.pts, arc = !!e.arc && !!e.ctrl && pts.length >= 2;
   if (arc) pts = quad(pts[0], e.ctrl, pts[pts.length - 1], 12);
   pts = pts.map(cp);
+  // Via caliber, two delivery kinds (engine truth, read back from layout):
+  // - vg routes: via = FULL corner polyline (endpoint box corners INCLUDED;
+  //   a straight blocker-shot delivers exactly the 2 endpoint corners, a
+  //   true wrap delivers 3-4). corners = via, unchanged from the original
+  //   `>= 3` gate -- a 2-point via is a straight shot with ZERO interior
+  //   corners, so no bend handles is correct, not a dropped-corner bug.
+  // - waypoints routes (--from-layout replay): via = INTERIOR folds only
+  //   (layout_auto delivers wp[1:-1]); pts is the full polyline. corners =
+  //   pts. The old gate silently dropped bend handles on every reload of a
+  //   1-2 fold user edge -- the real inherited product gap.
+  var hasVia = !!(e.via && e.via.length >= 1);
+  var corners0 = null;
+  if (hasVia) {
+    if (e.via.length >= 3) corners0 = e.via.map(cp);
+    else if (pts.length === e.via.length + 2) corners0 = pts.map(cp);
+  }
   return {a: e.a, b: e.b, pol: e.pol, arc: arc,
           ctrl0: arc ? cp(e.ctrl) : null,
           ctrl: arc ? cp(e.ctrl) : null,
           pa0: cp(pts[0]), pb0: cp(pts[pts.length - 1]),
-          via: (e.via && e.via.length >= 3) ? e.via.map(cp) : null,
-          corners: (e.via && e.via.length >= 3) ? e.via.map(cp) : null,
+          via: hasVia ? e.via.map(cp) : null,
+          corners: corners0,
           pts: pts, base: pts.map(cp), d0: null, delay: !!e.delay, dm: null, dm0: null};
 });
 edges.forEach(function (e, i) {
@@ -2411,7 +2427,14 @@ function reset() {
     try {
     e.pts = e.base.map(cp);
     e.ctrl = (e.arc && e.ctrl0) ? cp(e.ctrl0) : null;   // restore live ctrl too
-    e.corners = e.via ? e.via.map(cp) : null;
+    // corners follow the init dual caliber: vg via = full corner polyline;
+    // waypoints via = interior folds over the full pts polyline (see the
+    // edges map at init)
+    e.corners = null;
+    if (e.via && e.via.length >= 1) {
+      if (e.via.length >= 3) e.corners = e.via.map(cp);
+      else if (e.pts.length === e.via.length + 2) e.corners = e.pts.map(cp);
+    }
     var g = visG(i);
     if (!g) return;
     var paths = g.querySelectorAll('path');

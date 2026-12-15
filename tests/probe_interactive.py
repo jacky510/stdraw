@@ -719,6 +719,7 @@ def main():
             lay = load(os.path.join(out_a, "layout.json"))
             # fixture: a straight/arc edge (a,b) + third node c pressed onto the segment midpoint -> CLI yields vg
             found = None
+            found2 = None
             for e0 in lay["edges"]:
                 if e0["route"]["kind"] not in ("line", "arc"):
                     continue
@@ -751,14 +752,27 @@ def main():
                         for i_vg, x_vg in vg:
                             va, vb = x_vg["a"], x_vg["b"]
                             if c not in (va, vb):
-                                found = (i_vg, va, vb, c, out_m, manual, mpth)
-                                break
+                                # true-wrap fixture only: via = FULL corner
+                                # polyline (engine caliber, endpoint box
+                                # corners included), so a 2-point via is a
+                                # straight blocker-shot with ZERO interior
+                                # corners -- legitimately no bend handles.
+                                # The pinning/replay chain below needs real
+                                # interior corners (>= 3 via points).
+                                if len(x_vg["route"].get("via") or []) >= 3:
+                                    found = (i_vg, va, vb, c, out_m,
+                                             manual, mpth)
+                                    break
+                                if found2 is None:
+                                    found2 = (i_vg, va, vb, c, out_m,
+                                              manual, mpth)
                     if found:
                         break
                 if found:
                     break
-            chk("vg fixture built (blocker forces vg fold line)", found is not None,
-                str(found[:4]) if found else "")
+            chk("vg fixture built (blocker forces vg wrap, via >= 3 corners)",
+               found is not None,
+                str(found[:4]) if found else f"degenerate-only {found2[:4] if found2 else ''}")
             if found:
                 EIDX, a, b, c, out_m, manual, mpth = found
                 vg = load(os.path.join(out_m, "layout.json"))["edges"][EIDX]
@@ -767,11 +781,21 @@ def main():
                 pg.wait_for_timeout(300)
                 hs = pg.evaluate("window.__stdrawHandles()")
                 via = vg["route"]["via"]
-                chk("handles rendered at via corners",
-                   len(hs) == len(via) - 2 and
+                # engine caliber: vg via = FULL corner polyline (endpoint box
+                # corners included), so interior bend handles = via[1:-1] --
+                # the fixture guarantees >= 3 via points, i.e. real interior
+                # corners. Bidirectional position match against the interior
+                # slice (handles sit exactly on the wrap corners).
+                hs_vg = [h for h in hs if h[0] == EIDX]
+                interior = via[1:-1]
+                chk("handles rendered at via corners (interior slice)",
+                   len(hs_vg) == len(interior) and
                    all(any(abs(h[2] - q[0]) < 0.6 and abs(h[3] - q[1]) < 0.6
-                           for q in via) for h in hs),
-                   f"{len(hs)} handles vs {len(via) - 2} corners")
+                           for q in interior) for h in hs_vg) and
+                   all(any(abs(h[2] - q[0]) < 0.6 and abs(h[3] - q[1]) < 0.6
+                           for h in hs_vg) for q in interior),
+                   f"{len(hs_vg)} handles on edge {EIDX} vs "
+                   f"{len(interior)} interior corners of {len(via)} via")
 
                 # Drag the endpoint node: cross-check frame by frame against the Python recompute (proof of
                 # recomputation, not pinning). The initial pts are CLI dense geometry (incl. fillet arc samples); JS
@@ -847,19 +871,10 @@ def main():
                 pg.wait_for_timeout(120)
                 hs = [h for h in pg.evaluate("window.__stdrawHandles()")
                       if h[0] == EIDX]
-                if not hs:
-                    # forced-probe seam guard: the demo page currently
-                    # drops 2-point vg via lists (the interactive init
-                    # requires >=3; the engine emits exactly 2 blocker
-                    # corners), so the bend handles -- and this whole
-                    # pinning/export/replay chain -- cannot run. Honest
-                    # FAIL, never an IndexError crash: the anchor section
-                    # below must stay reachable. Inherited main defect,
-                    # tracked off-card.
-                    chk("vg handle pinning chain runnable", False,
-                        "no bend handles on the fixture page (interactive"
-                        " init drops 2-point vg via, >=3 threshold) -- "
-                        "inherited, off-card")
+                # forced-probe seam retired (this card): the interactive init
+                # now normalizes the engine's interior-corner via caliber, so
+                # 2-corner vg polylines get their bend handles and the
+                # pinning/export/replay chain below runs for real.
                 if hs:
                     chk("handles restorable after reset", len(hs) >= 1, str(hs[:2]))
                     # identical pinning: press then release immediately (waypoints = original corners, geometry unchanged)
@@ -901,6 +916,58 @@ def main():
                        pg.evaluate("window.__stdrawPinned()") == [] and
                        len(pg.evaluate("window.__stdrawHandles()")) >= 1)
 
+                    # reload the replay page: a waypoints edge with < 3
+                    # interior folds must still expose its bend handles. The
+                    # old interactive gate required via >= 3, and waypoints
+                    # via carries INTERIOR folds only -- every 1-2 fold user
+                    # edge came back handle-less after export/reload (the
+                    # inherited product gap this card fixes).
+                    pg.goto("file://" +
+                            os.path.join(out_wp, "demo-2d.html")
+                            .replace("\\", "/"))
+                    pg.wait_for_timeout(300)
+                    wp_idx = pg.evaluate(
+                        "(function(){var d=JSON.parse(document.getElementById("
+                        "'stdraw-data').textContent);"
+                        "for (var i=0;i<d.edges.length;i++){"
+                        "if (d.edges[i].a===%r && d.edges[i].b===%r) return i;}"
+                        "return -1;})()" % (a, b))
+                    hs_wp = [h for h in pg.evaluate("window.__stdrawHandles()")
+                             if h[0] == wp_idx]
+                    chk("waypoints replay page: bend handles survive reload "
+                        "(< 3 interior folds)",
+                       wp_idx >= 0 and len(hs_wp) == len(want),
+                       f"idx={wp_idx} handles={len(hs_wp)} folds={len(want)}")
+
+            # == via-2-point degenerate leg: a straight blocker-shot vg route
+            # delivers via = the 2 endpoint box corners (FULL corner polyline
+            # caliber) -- zero interior corners, so the page must render the
+            # same straight polyline (initial identity) with NO bend handles.
+            # This re-records the old "2-point via = dropped corners"
+            # attribution honestly: nothing is dropped, the 2 points ARE the
+            # endpoints.
+            if found2:
+                D2, a2, b2, c2, out2 = found2[:5]
+                vg2 = load(os.path.join(out2, "layout.json"))["edges"][D2]
+                via2 = vg2["route"].get("via") or []
+                pts_delivery = vg2["route"]["points"]
+                pg.goto("file://" +
+                        os.path.join(out2, "demo-2d.html").replace("\\", "/"))
+                pg.wait_for_timeout(300)
+                pts2 = pg.evaluate(f"window.__stdrawEdgePts({D2})")
+                hs2 = [h for h in pg.evaluate("window.__stdrawHandles()")
+                       if h[0] == D2]
+                same = (len(pts2) == len(pts_delivery) and
+                        all(abs(p[0] - q[0]) < 0.05 and abs(p[1] - q[1]) < 0.05
+                            for p, q in zip(pts2, pts_delivery)))
+                chk("degenerate vg (via <= 2): page polyline == delivery "
+                    "(initial identity)",
+                   same, f"page={pts2[:3]} delivery={pts_delivery[:3]}")
+                chk("degenerate vg (via <= 2): no interior corners -> "
+                    "no bend handles",
+                   len(hs2) == 0 and len(via2) <= 2,
+                   f"handles={len(hs2)} via={len(via2)}")
+
             # == ref-scrubbed: segment drag / floating bendpoint / merge lifecycle ==
             # CDP real mouse only (pointerType mouse via Playwright input).
             # UX caliber: drawio/bpmn-io segment-move + .djs-bendpoint.floating.
@@ -924,18 +991,20 @@ def main():
               };
               const segs = pts.length - 1;
               let midHit = null, offHit = null;
+              const vert = (s) => Math.abs(pts[s + 1][1] - pts[s][1]) >
+                                 Math.abs(pts[s + 1][0] - pts[s][0]);
               for (let s = 0; s < segs; s++) {
                 if (interiorOnly && (s === 0 || s === segs - 1)) continue;
                 const mx = (pts[s][0] + pts[s + 1][0]) / 2;
                 const my = (pts[s][1] + pts[s + 1][1]) / 2;
                 const [cx, cy] = toC(mx, my);
-                if (!midHit && hitEdge(cx, cy)) midHit = {x: mx, y: my, seg: s};
+                if (!midHit && hitEdge(cx, cy)) midHit = {x: mx, y: my, seg: s, vert: vert(s)};
                 if (!offHit) {
                   const px = pts[s][0] + (pts[s + 1][0] - pts[s][0]) * 0.3;
                   const py = pts[s][1] + (pts[s + 1][1] - pts[s][1]) * 0.3;
                   const [cx2, cy2] = toC(px, py);
                   if (hitEdge(cx2, cy2) && Math.hypot(px - mx, py - my) > 8)
-                    offHit = {x: px, y: py, seg: s};
+                    offHit = {x: px, y: py, seg: s, vert: vert(s)};
                 }
                 if (midHit && offHit) break;
               }
@@ -1014,13 +1083,20 @@ def main():
             chk("floating handle hides off-edge",
                pg.evaluate("window.__stdrawFloating()") is None)
 
-            # floating drag-away >=4px: adopt geometry + create exactly one point
+            # floating drag-away >=4px: adopt geometry + create exactly one point.
+            # Drag PERPENDICULAR to the picked segment: a drag along a vertical
+            # segment's own axis parks the new fold point within the 6px
+            # merge-back tolerance of the polyline, and the (correct) merge-back
+            # lifecycle deletes it on release -- orientation-blind fixture, not
+            # a product bug (three-tree inherited FAIL root cause, this card).
+            dax = 55 if picked["mid"]["vert"] else 0
+            day = 0 if picked["mid"]["vert"] else 55
             pg.mouse.move(hx, hy)
             pg.wait_for_timeout(100)
             pg.mouse.down()
             pg.wait_for_timeout(40)
             for t in (0.25, 0.5, 0.75, 1.0):
-                pg.mouse.move(hx, hy - 55 * t)
+                pg.mouse.move(hx + dax * t, hy + day * t)
                 pg.wait_for_timeout(20)
             pg.mouse.up()
             pg.wait_for_timeout(150)
