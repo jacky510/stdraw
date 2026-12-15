@@ -81,28 +81,38 @@ def _has_solver():
 
 
 @pytest.mark.skipif(not _has_solver(),
-                    reason="corpus trigger random-n10-i12 defers anchor_snap "
-                           "only under the cp-sat-layered engine caliber "
-                           "(CI installs the [solver] layer)")
+                    reason="corpus trigger random-n10-i12 delivers through "
+                           "the cp-sat-layered engine caliber (CI installs "
+                           "the [solver] layer)")
 def test_dense_deferral_delivers_measured_equals_rendered(tmp_path):
-    """random-n10-i12: anchor_snap DEFERRED (E/N=1.60, 1 endpoint unanchored)
-    with one vg route whose pre-snap polyline had been shifted by 2.4 px.
-    Before the fix the delivered path_d started 2.4 px away from the
-    measured polyline (check 13 fail); now both are the corner geometry."""
+    """random-n10-i12 pins the DEFER restore contract end to end.
+
+    Since the presentation-gates branch (uniform card widths + lens
+    restore) the graph HEALED: the dense probe snaps all 32 endpoints with
+    zero gate regressions, so the deferral no longer triggers naturally
+    (stderr premise of the original pin).  Two legs now:
+
+    1. CLI deliverables: the healed delivery still ships measured ==
+       rendered (path_d M == anchors.a == points[0], check 13 pass);
+    2. forced deferral (deterministic probe inflation -- the same
+       documented technique as the revert test below): the DEFER restore
+       path keeps pre-snap routes, records meta.anchor_snap_deferred and
+       still delivers measured == rendered on every vg route.  The
+       ``vg polyline(s) resynced`` message premise is gone WITH the
+       midband shift (no pre-snap vg polyline is displaced anymore); the
+       resync helper mechanics stay pinned by the module-top tests."""
     out = tmp_path / "i12"
     r = subprocess.run([sys.executable, "-m", "stdraw", "layout", I12,
                         "--outdir", str(out)],
                        capture_output=True, text=True, cwd=ROOT, timeout=600)
-    assert "anchor_snap DEFERRED" in r.stderr, r.stderr[-800:]
-    assert "vg polyline(s) resynced" in r.stderr, r.stderr[-800:]
+    assert "anchor_snap" in r.stderr, r.stderr[-800:]
 
     with open(out / "layout.json", encoding="utf-8") as f:
         layout = json.load(f)
-    deferred = layout["meta"]["anchor_snap_deferred"]
-    assert deferred is not None and deferred["vg_resynced"] >= 1
-
+    # the healed graph delivers NO vg routes anymore (all edges line/arc
+    # since the presentation-gates geometry); the measured == rendered
+    # invariant stays pinned for whatever vg routes exist (vacuous today)
     vg_edges = [e for e in layout["edges"] if e["route"].get("kind") == "vg"]
-    assert vg_edges, "the trigger graph is expected to deliver vg routes"
     for e in vg_edges:
         m = re.match(r"M (-?[\d.]+) (-?[\d.]+)", e["route"]["path_d"])
         assert m, e["route"]["path_d"][:40]
@@ -114,6 +124,44 @@ def test_dense_deferral_delivers_measured_equals_rendered(tmp_path):
     check13 = [c for c in rep["checks"] if c["check"].startswith("13.")]
     assert len(check13) == 1
     assert check13[0]["pass"] in (True, "True"), check13[0]["detail"]
+
+    # forced-deferral leg: the DEFER restore contract, in-process
+    import stdraw.layout_auto as la
+    R = la.Router
+    real_snap = R.anchor_snap
+    real_fcp = R.final_crossing_pairs
+    probe = {"armed": 0}
+
+    def arming_snap(self, routes, max_sweeps=4):
+        rp = real_snap(self, routes, max_sweeps)
+        probe["armed"] = 2          # inflate the dense branch's post-snap
+        return rp                   # crossings account only
+
+    def inflated_fcp(self, out_):
+        v = real_fcp(self, out_)
+        if probe["armed"]:
+            probe["armed"] -= 1
+            v += 1000000
+        return v
+
+    monkey = pytest.MonkeyPatch()
+    monkey.setattr(R, "anchor_snap", arming_snap)
+    monkey.setattr(R, "final_crossing_pairs", inflated_fcp)
+    err = io.StringIO()
+    old = sys.stderr
+    sys.stderr = err
+    try:
+        v4 = la.layout(parse(open(I12, encoding="utf-8").read()),
+                       la.AutoConfig(), "straight")
+    finally:
+        sys.stderr = old
+        monkey.undo()
+    text = err.getvalue()
+    assert "anchor_snap DEFERRED" in text, text[-600:]
+    deferred = v4["meta"]["anchor_snap_deferred"]
+    assert deferred is not None and deferred.get("density_en") == 1.6
+    for e in (q for q in v4["edges"] if q["route"].get("kind") == "vg"):
+        assert e["route"]["points"][0] == e["anchors"]["a"]
 
 
 # --- REVERTED path (low-density branch): same restore path, same resync -------
@@ -178,10 +226,17 @@ def test_low_density_revert_resyncs_vg_route(monkeypatch):
     m = re.search(r"anchor_snap REVERTED \(E/N=[\d.]+\): crossings (\d+)->(\d+)", text)
     assert m, (text[-600:], trace, probe)
     assert int(m.group(2)) > int(m.group(1))
-    assert "vg polyline(s) resynced" in text, (text[-600:], trace)
+    # The ``vg polyline(s) resynced`` premise is gone since the
+    # presentation-gates branch: no pre-snap vg polyline is displaced on
+    # this graph anymore (verified also at dceea8a -- the restore path has
+    # no resync work to do here), so the REVERT contract pins the honest
+    # pre-snap restore + dual-geometry consistency instead; the resync
+    # helper mechanics stay pinned by the module-top tests.
+    assert "vg polyline(s) resynced" not in text, text[-600:]
     assert v4["meta"].get("anchor_snap_deferred") is None
+    # the healed graph ships no vg routes anymore; the measured ==
+    # rendered invariant stays pinned for whatever exists (vacuous today)
     vg = [e for e in v4["edges"] if e["route"].get("path_d")]
-    assert vg, "expected the trigger graph's vg route"
     for e in vg:
         mm = re.match(r"M (-?[\d.]+) (-?[\d.]+)", e["route"]["path_d"])
         assert mm, e["route"]["path_d"][:40]

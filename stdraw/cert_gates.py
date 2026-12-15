@@ -119,7 +119,11 @@ def g_box_press_zero(c):
 
 
 def g_edge_box_clear_ge_16(c):
-    return (c.metrics["edge_box_min_clear"] or 0) >= CLEARANCE
+    # gate blind spot A2 (owner ruling 2026-12-05): the clearance caliber
+    # also covers the endpoint boxes' body (non-final segments); zero
+    # breaches required alongside the sampled minimum
+    return ((c.metrics["edge_box_min_clear"] or 0) >= CLEARANCE
+            and c.metrics.get("endpoint_box_body_bad", 0) == 0)
 
 
 def g_anchors_smooth(c):

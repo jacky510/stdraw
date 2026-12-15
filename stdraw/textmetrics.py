@@ -179,6 +179,25 @@ def text_width(s: str, fs: float, bold: bool = False) -> float:
     return est * SAFETY
 
 
+def uniform_card_widths(widths: dict) -> dict:
+    """Unify card widths across a figure (owner ruling 2026-12-05).
+
+    Slot-based anchors offset from the card centre by a fraction of the
+    half-width (anchors.py golden slots): unequal card widths give unequal
+    slot offsets, so a mutual pair cannot form parallel rails (measured:
+    widths 96 vs 108 wedge the pair by 1.8 deg). All cards take the median
+    estimated width; a card whose own estimate exceeds the median keeps its
+    width -- the documented exception for a label too long for the unified
+    box. Heights are already uniform via card_h. Deterministic: upper
+    median on the sorted widths.
+    """
+    if len(widths) < 2:
+        return dict(widths)
+    ws = sorted(widths.values())
+    unified = ws[len(ws) // 2]
+    return {v: max(w, unified) for v, w in widths.items()}
+
+
 def card_size(label: str, value: str, fs_title: float, fs_value: float,
               pad: float = None, min_w: int = 96, min_h: int = 44,
               value_pad: float = None):
