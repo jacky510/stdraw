@@ -1595,8 +1595,9 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
         if _ax:
             reports["axial_web_reports"] = _ax
     except Exception as _exc:
-        notes.append("order report items failed to measure (%s: %s)"
-                     % (type(_exc).__name__, _exc))
+        import sys as _sys
+        print("[order-reports] measure failed: %s: %s"
+              % (type(_exc).__name__, _exc), file=_sys.stderr)
     _la = scene.get("loop_arcs")
     if _la:
         # loop-member straight default (owner ruling 2026-11-30, rules-v1

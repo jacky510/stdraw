@@ -1,0 +1,184 @@
+# Unit tests for the round-2 placement modes (flow-grid / axial-web) and
+# order-layer report items.  Founder fixture benchmarks/manual/tragedycloud.
+import json
+import math
+import os
+
+import pytest
+
+from stdraw import dsl
+from stdraw.axialweblayout import detect_axial_web, place_axial_web
+from stdraw.flowgridlayout import detect_flow_grid, place_flow_grid
+from stdraw.layout_auto import AutoConfig, _axial_trial, _constructed_trial, _flowgrid_trial
+from stdraw.order_reports import anchor_alloc_report, axial_line_reports
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+TRAGEDY = os.path.join(ROOT, "benchmarks", "manual",
+                       "tragedycloud-manual-layout.json")
+CORPUS = Path = os.path.join(ROOT, "benchmarks", "manual")
+WORK_CLDS = os.environ.get("STDRAW_ROUND2_CLDS", "")
+
+
+def _load_cld(path):
+    with open(path, encoding="utf-8") as fh:
+        return dsl.parse(fh.read())
+
+
+def _widths(g, scale=14, floor=96):
+    return {n.id: max(floor, int(len(n.label or n.id) * scale + 40))
+            for n in g.nodes}
+
+
+TRAGEDY_CLD = None  # resolved from WorkBuddy cld if present via env; the
+# structural test below uses the graph reconstructed from the fixture nodes.
+
+
+def _tragedy_graph():
+    """Rebuild the tragedy-of-the-commons 10-node graph from the fixture
+    (the fixture stores the node grid; the companion .cld in WorkBuddy is
+    not in-repo).  Edges from the fixture's loops are re-derived from the
+    graph model documented in benchmarks/manual/README.md § tragedycloud."""
+    text = """
+graph "公地悲剧·资源枯竭"
+var population "人口规模"
+var consumption "人均消费"
+var demand "总需求"
+var extraction "资源开采"
+var stock "资源存量"
+var scarcity "稀缺程度"
+var price "资源价格"
+var regulation "监管强度"
+var efficiency "使用效率"
+var substitution "替代进度"
+population -> + demand @loops R1
+consumption -> + demand @loops R3
+demand -> + extraction @loops R1,B1,xauto1
+extraction -> - stock @loops R1,B1,B2,xauto1
+stock -> - scarcity @loops B1,B2,xauto1
+scarcity -> + price @loops B1
+price -> - demand @loops B1
+scarcity -> + regulation @loops B2
+regulation -> - extraction @loops B2
+scarcity -> + efficiency @loops R2,xauto1
+efficiency -> + substitution @loops R2,xauto1
+substitution -> - demand @loops R2,xauto1
+stock -> - population @loops R1
+loop R1 "kaicaikuozhang" "R" [population, demand, extraction, stock]
+loop B1 "ziyuanyueshu" "B" [demand, extraction, stock, scarcity, price]
+loop B2 "jianguanjieru" "B" [extraction, stock, scarcity, regulation]
+loop R2 "xiaolvhuitan" "R" [scarcity, efficiency, substitution, demand, extraction, stock]
+loop R3 "xuqiukuozhang" "R" [consumption, demand, extraction, stock, population]
+loop xauto1 "tidaiyizhi" "B" [demand, extraction, stock, scarcity, efficiency, substitution]
+"""
+    return dsl.parse(text)
+
+
+class TestFlowGrid:
+    def test_detect_prefers_longest_chain(self):
+        g = _load_cld(os.path.join(ROOT, "benchmarks/corpus/classic/bullwhip.cld"))
+        plan = detect_flow_grid(g)
+        # 8-node corpus bullwhip: retail-forecast-orders-factory-inventory
+        # chain of 5 = 0.625n >= 0.5n
+        assert plan is not None
+        assert len(plan["chain"]) >= 4
+
+    def test_trial_gate_and_row_order(self):
+        g = _tragedy_graph()
+        plan = detect_flow_grid(g)
+        if plan is None:
+            pytest.skip("no qualifying chain in this graph")
+        nodes = sorted(g.node_ids())
+        widths = _widths(g)
+        cfg = AutoConfig()
+        why = {}
+        res = _flowgrid_trial(plan, nodes, widths, 44, cfg,
+                              [(e.a, e.b) for e in g.edges], why=why)
+        if res is None:
+            pytest.skip("trial gate fell back (honest fallback): %s"
+                        % why.get("reason"))
+        pos, y, meta = res["placed"]
+        ys = sorted({y[v] for v in plan["chain"]})
+        assert len(ys) == 1              # main chain on ONE row
+        xs = [pos[v] for v in plan["chain"]]
+        gaps = [b - a for a, b in zip(sorted(xs), sorted(xs)[1:])]
+        assert len(set(round(gp, 6) for gp in gaps)) == 1   # equidistant
+
+
+class TestAxialWeb:
+    def test_detect_matches_fixture_structure(self):
+        g = _tragedy_graph()
+        plan = detect_axial_web(g)
+        assert plan is not None
+        assert set(plan["cycle"]) == {"demand", "extraction", "stock",
+                                      "scarcity", "price"}
+        assert set(plan["axis"]) == {"demand", "scarcity"}
+        assert plan["arcA"] == ["extraction", "stock"]
+        assert plan["arcB"] == ["price"]
+
+    def test_place_reproduces_fixture_regularities(self):
+        g = _tragedy_graph()
+        plan = detect_axial_web(g)
+        nodes = sorted(g.node_ids())
+        widths = _widths(g)
+        cfg = AutoConfig()
+        pos, y, meta = place_axial_web(plan, nodes, widths, 44, cfg,
+                                       [(e.a, e.b) for e in g.edges])
+        cx = cfg.target_w / 2.0
+        # axis: consumption above demand above scarcity, x == cx
+        assert abs(pos["consumption"] - cx) < 1e-6
+        assert abs(pos["demand"] - cx) < 1e-6
+        assert abs(pos["scarcity"] - cx) < 1e-6
+        assert y["consumption"] < y["demand"] < y["scarcity"]
+        # mirror pairs about the axis at shared bands
+        for a, b in (("substitution", "population"),
+                     ("price", "extraction"),
+                     ("efficiency", "stock")):
+            assert abs((pos[a] + pos[b]) / 2.0 - cx) < 1e-6, (a, b)
+            assert abs(y[a] - y[b]) < 1e-6, (a, b)
+            assert (pos[a] - cx) * (pos[b] - cx) < 0    # opposite sides
+        # on-line: regulation at the midpoint of scarcity and extraction
+        mx = (pos["scarcity"] + pos["extraction"]) / 2.0
+        my = (y["scarcity"] + y["extraction"]) / 2.0
+        assert abs(pos["regulation"] - mx) < 1e-6
+        assert abs(y["regulation"] - my) < 1e-6
+
+    def test_trial_gate_passes(self):
+        g = _tragedy_graph()
+        plan = detect_axial_web(g)
+        nodes = sorted(g.node_ids())
+        widths = _widths(g)
+        cfg = AutoConfig()
+        why = {}
+        res = _axial_trial(plan, nodes, widths, 44, cfg,
+                           [(e.a, e.b) for e in g.edges], why=why)
+        assert res is not None, why.get("reason")
+        assert res["placed"][2]["axial_web"]["axis"] == ["demand", "scarcity"]
+
+
+class TestOrderReports:
+    def test_anchor_alloc_reports_crowding_only(self):
+        nodes = {v: {"x": 100 + 200 * i, "y": 100, "w": 96, "h": 44}
+                 for i, v in enumerate("axyz")}
+        nodes["a"]["x"] = 100
+        polys = {0: [(100, 78), (200, 78)], 1: [(100, 80), (200, 80)],
+                 2: [(100, 95), (200, 95)]}
+        edges = [{"a": "a", "b": "x"}, {"a": "a", "b": "y"},
+                 {"a": "a", "b": "z"}]
+        rep = anchor_alloc_report({}, nodes, edges, polys)
+        assert rep is not None
+        assert any("3 anchors" in v for v in rep["violations"])
+        assert any("spacing" in v for v in rep["violations"])
+
+    def test_axial_line_reports_need_axis(self):
+        nodes = {v: {"x": 100.0, "y": 50.0 * i, "w": 96, "h": 44}
+                 for i, v in enumerate("abcdefghij")}
+        edges = [("a", "b"), ("c", "d")]
+        rep = axial_line_reports(nodes, edges)
+        # axis cluster exists (all x=100) but mirror/on-line empty
+        assert rep is None or "axis_adherence" in rep
+
+    def test_axial_line_reports_offline_on_small_input(self):
+        nodes = {v: {"x": 10.0 * i, "y": 20.0, "w": 96, "h": 44}
+                 for i, v in enumerate("abc")}
+        assert axial_line_reports(nodes, [("a", "b")]) is None

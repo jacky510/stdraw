@@ -12,8 +12,8 @@ import math
 
 
 def _side_of(point, rect):
-    """Which border of rect=(x,y,w,h) the point lies on ('N','S','W','E')."""
-    x, y, w, h = rect
+    """Which border of rect={'x','y','w','h'} the point lies on."""
+    x, y, w, h = rect["x"], rect["y"], rect["w"], rect["h"]
     dx = abs(abs(point[0] - x) - w / 2.0)
     dy = abs(abs(point[1] - y) - h / 2.0)
     if dx <= dy:
@@ -48,10 +48,8 @@ def anchor_alloc_report(scene, nodes, edges, polys):
     min_spacing = None
     for v in sorted(per_side):
         for side in sorted(per_side[v]):
-            pts = sorted(per_side[v][side],
-                         key=lambda p: (p[0] + p[1]))
+            pts = sorted(per_side[v][side], key=lambda p: (p[0] + p[1]))
             n = len(pts)
-            per_side[v].setdefault("_counts", {})[side] = n
             if n > ANCHOR_PER_SIDE_MAX:
                 violations.append("%s side %s: %d anchors (max %d)"
                                   % (v, side, n, ANCHOR_PER_SIDE_MAX))
@@ -63,7 +61,7 @@ def anchor_alloc_report(scene, nodes, edges, polys):
                     violations.append("%s side %s: anchor spacing %.1fpx "
                                       "(min %.0f)" % (v, side, d,
                                                       ANCHOR_SIDE_MIN_PX))
-    counts = {v: {k: c for k, c in d.items()}
+    counts = {v: {side: len(pts) for side, pts in d.items()}
               for v, d in per_side.items()}
     return {
         "per_side_max": max((c for d in counts.values()
