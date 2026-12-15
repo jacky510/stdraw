@@ -3561,8 +3561,12 @@ def _route_stage_manual(cfg, graph, manual, edges, nodes_px, routes,
                             for (a, b), sel in sorted(manual_anchors.items())}
                 print("[stdraw] manual fallback: user-styled routes breached "
                       "hard gates; engine routing took over: " +
-                      "; ".join(f"{e['edge']} ({e['reason']})"
-                                for e in _fb_edges))
+                      "; ".join(
+                          f"{e['edge']} ({e['reason']})"
+                          + (f" anchors={e['user_anchors']}"
+                             if e.get("user_anchors") else "")
+                          for e in _fb_edges),
+                      file=sys.stderr)
     # DSL @anchors designation accounting (0.10.1): the engine's own verdict
     # per declared edge -- applied, or fallback with a reason code.  Empty
     # list on graphs without @anchors (no record may be invented).
