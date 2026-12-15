@@ -1579,3 +1579,47 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 - `tests/golden/baseline.json`：重祝福（§21.5，本卡明令授权）。
 - `STDRAW_PIN`（8777 消费 classic-cld 产物）：pin 升级须与引擎发版对齐；本卡不 bump 不发版（版本收尾须 jacky 在场批），8777 侧字节漂移以本登记为准如实回报，禁静默更新。
 - 去开关不可逆：`STDRAW_MUTUAL_RAIL` 不再存在（不重开）；如需回退形态 = revert 本分支，非开关动作。
+
+---
+
+## 22. 登记 #22：呈现质量门盲区 caliber + 均一方框 + 残差收口四机制（presentation-gates ∪ residual-closeout 合入主干，2026-12-07）
+
+### 22.1 批准来源与变更内容
+
+- **批准**：呈现质量姊妹卡二次裁决 A'（jacky 2026-12-05，原批准评论在案）（jacky 2026-12-05，分支不并 main、根因修复与并 main 门移交收口卡）+ 收口门修订（owner 2026-12-06「通过」，default 转达：全量 pytest 0 红 + A/B sweep 无 grade 回退 + 金标准 8/8 重祝福 + demos/publishing 重渲 + 分支并 main；CV≤0.15 与靶图角弧两项 xfail 移交布位引擎均衡卡，验收带不放宽）。
+- **变更内容**（CHANGELOG Unreleased）：① 呈现质量六机制（角弧门 / 端点框净距 / 布位 CV 惩罚与绕行反馈 / 均一方框 uniform_card_widths / viewBox 居中 / 残差 refine opt-in `STDRAW_REFINE=1`）；② 透镜几何恢复（corner 变体对互指透镜电池复-admit + Router._lens_claim_steal 确定性 claim 收复）；③ final-delivery 修复族（走廊 nudge + 角弧终修后置一次 + 证书级验收 fail-set 不增才保留）；④ corner-hit 量器同源 + 豁免逐条记账（`metrics.anchor_exemptions`：user-designated / closed-lens-pair / lens-chain，不再静默豁免）；⑤ claim-steal holder 终态弦复检（straighten 扩展，`straightened_from="steal-holder-recheck"`）；⑥ anchor_snap 探针量器与交付采样同源（parity 具备，refine 保持 opt-in——默认开实测 burden 两测试文件 12 分钟未完，成本数字留档代码注释）。
+
+### 22.2 两腿口径
+
+- 基线腿 = 主干 `9b564d0`（合空树检出）；改后腿 = `feat/residual-closeout`（81136ad..f3b1414；sweep 腿与最终树引擎等价——f3b1414 仅动 demos/gallery 资产）。同机双腿串行，`benchmarks/tools/sweep_tiers.py --tier full`，`cp-sat-layered`（Python 3.12 + ortools 9.15）。
+- 对比口径：**grade 逐图**（收口门 = 无 grade 回退）；字节漂移按授权放行不逐图判劣；n30 抽样 5 图双腿均 rc=3 秒拒（n≤20 能力上限硬限，未跑任何 n30 计算，两腿同拒无回退可能）。
+
+### 22.3 汇总（实测）
+
+| 项 | 数 |
+|---|---|
+| A 档比对图（双腿均出交付物） | 60（classic 20 + random n10×20 + n20×20） |
+| **grade 回退** | **0** |
+| grade 升级 | 1（random-n10-i15 uncertified→best） |
+| classic 20 图 | **20/20 best→best**（呈现质量卡期间的 fishing-collapse / population-logistic / success-to-the-successful 经走廊 nudge 全部回 best） |
+| random 40 图 grade | 逐图持平（uncertified / crossed-certified 分布不变） |
+| rc=0 图字节漂移 | 45/45 全漂移（授权行为变更，本登记即放行载体） |
+| rc 类变化 | 1 图：random-n10-i03 基线腿 rc=0 → 改后腿 rc=1（见 22.4） |
+| 双腿 rc=1（既有失败） | 14 图分布一致（§0.1 已知边界：交叉软目标未达等） |
+| 全量 pytest | **730 passed, 1 skipped, 4 xfailed, 0 failed**（1:09:42；4 xfail = burden CV 带 ×2 + hdd-wide-tickers ×2，strict，均移交布位引擎均衡卡） |
+| 金标准 | **8/8 ALL GREEN 重祝福**（全部 best，e9570e1） |
+| 发布面 | check_publishing_face OK（3 demo pin + 4 gallery pin，f3b1414） |
+| 语言门 K / D0 / 泄漏门 | 绿 / 出图 --skip-3d 遵守 / clean |
+
+### 22.4 逐图质量对比与漂移归因
+
+- **n10-i03（唯一 rc 类变化，诚实降级）**：基线腿 geo summary 0（仅 `topology_form_fallback` 门红）；改后腿 +4 门红（`anchors_standard` / `lines_no_coincidence` / `visual_crossings_zero` / 交叉 check 1），grade 持平 uncertified。归因：presentation 分支布位几何（均匀方框改变 ring-construct 交付）；较 dceea8a 中间态门红 **5→4**（`edge_box_clear_ge_16` 已被走廊 nudge 治愈 −1）。残余 4 红属布位引擎级（与 CV 带、靶图角弧同类），移交布位引擎均衡卡，本卡不代修。
+- **classic 20 图**：线型/标签/净距逐图有漂移（直线默认 + 透镜恢复 + 均一方框），grade 全 best、交叉 0；净距经走廊 nudge 修复后无 §0.1 类塌陷（min_clear 不再 2.7–8.0px 级）。
+- **random 40 图**：grade 逐图持平；1 图升级（n10-i15）；字节全漂移。
+- **hdd-wide-tickers（tests/data 夹具，非语料图）**：comb tier-1 fan 5 源 × 44px 盒竖边只有 ~3 个角弧安全槽位（角弧区占边长 ±8px）→ anchors_standard + hub_edges_straight 门红 → uncertified；head→stx/wdc 被 snap tier-2 joint detour 改走底边 vg。strict xfail 2 项 + 全部证据（槽位 287.3/292.0/296.7 安全、304.0 角弧命中 dist 14.0）随卡移交布位引擎均衡卡。
+
+### 22.5 冻结基线处置与 byte-pinned 消费方
+
+- `tests/golden/baseline.json`：8/8 重祝福（e9570e1，授权保留至届时全绿兑现）；`tests/baselines/` ortho-v1 未动。
+- `STDRAW_PIN`（8777 消费 classic-cld 产物）：本轮引擎字节漂移以本登记如实回报，禁静默更新；pin 升级须与引擎发版对齐（版本收尾须 jacky 在场批）。
+- 残差 refine 保持 opt-in（`STDRAW_REFINE=1`）：默认开实测会让全量与 sweep 膨胀数倍（burden 两测试文件 12 分钟未完，每触发图最多 25 组合 × 全链探针）；parity 量器同源已具备。
