@@ -280,3 +280,139 @@ def stress_candidate(graph, nodes, widths, cfg, ideal_l=STRESS_IDEAL_L):
     out_pos, out_y, rows = _quantize_rows(nodes, widths, pos_f, cfg)
     return {"pos": out_pos, "y": out_y, "rows": rows,
             "meta": {"source": "stress", "ideal_L": ideal_l}}
+# ---- maneuver arm: planar face realization (visibility repr.) ----
+# docs/maneuver-grammar.md: the signature-triggered move grammar.  The
+# planarity signature (the core embeds without crossings) triggers the
+# face-realization move: every face of the planar embedding becomes a
+# visible geometric region, wires run strictly vertical, zero crossings by
+# construction (Rosenstiehl-Tarjan visibility representation -- the same
+# construction core the planarized deletion source reuses after edge
+# deletion; here with NO deletion because the signature already holds).
+# Signature miss (non-planar core / construction failure) returns None and
+# is recorded by the portfolio's candidate_errors -- honest, never silent.
+MANEUVER_SOURCE = "maneuver"
+MANEUVER_MAX_ST = 64            # outer-face enumeration cap (resource rule)
+
+
+def maneuver_candidate(graph, nodes, widths, cfg, card_h):
+    """Planar face-realization candidate for the n>10 portfolio maneuver
+    arm.  None when the core is non-planar (signature miss) or the
+    construction fails; the portfolio records both outcomes in
+    candidate_errors."""
+    import networkx as nx
+    from .model import Edge as _Edge, Graph as _Graph, Node as _Node
+    from .planar import LayoutConfig, PlanarLayout
+    from .routing import Router as _Router
+    edge_list = sorted(graph.edges, key=lambda e: (e.a, e.b))
+    core_edges = [tuple(sorted((e.a, e.b))) for e in edge_list]
+    if not core_edges:
+        return None
+    probe = nx.Graph()
+    probe.add_nodes_from(sorted({v for e in core_edges for v in e}))
+    probe.add_edges_from(core_edges)
+    if not nx.is_planar(probe):
+        return None                      # signature miss: non-planar core
+    id2n = graph.id2node()
+    sub = _Graph(
+        name="maneuver-planar",
+        nodes=[_Node(id=id2n[v].id, label=id2n[v].label, value=id2n[v].value,
+                     group=id2n[v].group, extra_w=id2n[v].extra_w)
+               for v in nodes],
+        edges=[_Edge(a=e.a, b=e.b, polarity="+") for e in edge_list])
+    min_gap = getattr(cfg, "min_gap", 16)
+    lc = LayoutConfig(card_h=card_h, pitch=cfg.pitch, top=cfg.top,
+                      card_gap=min_gap, gap_col=min_gap,
+                      fs_title=cfg.fs_title, fs_value=cfg.fs_value)
+    try:
+        pl = PlanarLayout(sub, lc)
+    except Exception:
+        return None
+    # the portfolio's card-metrics contract: packing must use the caller's
+    # uniform widths (the geometry the delivery guard measures), not the
+    # module's analytic re-estimate from raw label text
+    pl.card_w = {v: int(widths[v]) for v in nodes}
+    # outer-face enumeration over the fixed rotation system: the visibility
+    # construction is 0-crossing in the wire model for EVERY outer face,
+    # but the delivered straight-anchor routes differ per construction, so
+    # the arm enumerates them and emits the one with the fewest
+    # construction-layer Router crossing pairs (planarized-source precedent:
+    # a prescribed CONSTRUCTION parameter computed before any candidate
+    # exists in the pipeline -- not a downstream-quality filter).  The
+    # module's own aspect score breaks ties, discovery order last.
+    try:
+        rot, dummy = pl.augment(pl.build_rotation())
+    except Exception:
+        return None
+    edges_t = [(e.a, e.b) for e in edge_list]
+    seen_y = set()
+    best = None                     # (pairs, score, idx, pos, yv, s, t)
+    used = 0
+    for a, b in edges_t:
+        for s, t in ((a, b), (b, a)):
+            if used >= MANEUVER_MAX_ST:
+                break
+            st1 = pl._stage1_candidate(rot, s, t)
+            if not st1:
+                continue
+            key = tuple(sorted(st1[0].items()))
+            if key in seen_y:
+                continue
+            seen_y.add(key)
+            try:
+                r = pl._stage2_candidate(rot, dummy, s, t, st1[0], st1[1],
+                                         st1[2])
+                v4 = pl.stage3(r[5], r[9], r[7])
+            except AssertionError:
+                continue
+            used += 1
+            out = v4.get("nodes") or {}
+            if not all(v in out for v in nodes):
+                continue
+            pos = {v: int(out[v]["x"]) for v in nodes}
+            yv = {v: int(out[v]["y"]) for v in nodes}
+            try:
+                router = _Router({v: (pos[v], yv[v], widths[v], card_h)
+                                  for v in nodes},
+                                 edges_t, cfg.clearance, cfg.pitch)
+                pairs = int(router.final_crossing_pairs(router.route_all()))
+            except Exception:
+                pairs = None
+            if pairs is None:
+                continue
+            entry = (pairs, r[0], used, pos, yv, s, t)
+            if best is None or entry[:3] < best[:3]:
+                best = entry
+        if used >= MANEUVER_MAX_ST:
+            break
+    if best is None:
+        # no viable construction: fall back to the module's own best
+        try:
+            v4 = pl.run()
+        except Exception:
+            return None
+        out = v4.get("nodes") or {}
+        if not all(v in out for v in nodes):
+            return None
+        pos = {v: int(out[v]["x"]) for v in nodes}
+        yv = {v: int(out[v]["y"]) for v in nodes}
+        meta_pairs = None
+        st_used = None
+    else:
+        pairs, _score, _used, pos, yv, s, t = best
+        meta_pairs = pairs
+        st_used = [s, t]
+    rows = defaultdict(list)
+    for v in nodes:
+        rows[yv[v]].append(v)
+    row_list = [sorted(rows[ry], key=lambda v: pos[v]) for ry in sorted(rows)]
+    meta = {"source": MANEUVER_SOURCE,
+            "engine": "planar-visibility",
+            "planarity": "core-planar",
+            "constructions_enumerated": used,
+            "st_capped": used >= MANEUVER_MAX_ST}
+    if meta_pairs is not None:
+        meta["construction_router_pairs"] = meta_pairs
+    if st_used is not None:
+        meta["outer_face"] = list(st_used)
+    return {"pos": pos, "y": yv, "rows": row_list, "meta": meta}
+

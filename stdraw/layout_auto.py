@@ -4995,6 +4995,16 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
             cands.append(dict(_c, name="stress"))
         else:
             _errors.setdefault("stress", "generator returned None")
+        try:
+            _c = _cl.maneuver_candidate(graph, nodes, widths, cfg, card_h)
+        except Exception as _exc:
+            _c = None
+            _errors["maneuver"] = "%s: %s" % (type(_exc).__name__,
+                                              str(_exc)[:120])
+        if _c:
+            cands.append(dict(_c, name="maneuver"))
+        else:
+            _errors.setdefault("maneuver", "generator returned None")
     if not cands:
         v4.setdefault("meta", {})["portfolio"] = {
             "portfolio_winner": "layered", "adopted": False,

@@ -1,0 +1,128 @@
+# -*- coding: utf-8 -*-
+"""Maneuver arm tests (planar face-realization candidate, n>10 portfolio).
+
+Scope guards:
+  - the planarity signature triggers the face-realization move on a planar
+    core and never fires on a non-planar core (None, recorded honestly);
+  - the construction is deterministic (two calls, identical positions);
+  - the portfolio's card-metrics contract holds: row y values sit on the
+    AutoConfig pitch grid, in-row center gaps respect min_gap;
+  - portfolio integration: the candidate enters the quick trace (n>10
+    layered domain); the n<=10 domain never sees it (existing portfolio
+    gate tests cover the gate itself).
+"""
+import os
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from stdraw.layout_auto import AutoConfig
+from stdraw import candidate_layouts as cl
+from stdraw.model import Edge, Graph, Node
+
+
+def _planar_synth(n_nodes=12):
+    """Deterministic planar graph: cycle spine + two pendant nodes."""
+    ids = ["n%02d" % i for i in range(n_nodes)]
+    edges = [Edge(a=ids[i], b=ids[(i + 1) % (n_nodes - 2)], polarity="+")
+             for i in range(n_nodes - 2)]
+    edges.append(Edge(a=ids[n_nodes - 2], b=ids[0], polarity="+"))
+    edges.append(Edge(a=ids[n_nodes - 1], b=ids[1], polarity="+"))
+    return Graph(name="maneuver-synth",
+                 nodes=[Node(id=v, label=v) for v in ids], edges=edges)
+
+
+def _nonplanar_synth(n_nodes=12):
+    """K5 core (non-planar signature) + chain filler."""
+    ids = ["n%02d" % i for i in range(n_nodes)]
+    edges = [Edge(a=ids[i], b=ids[j], polarity="+")
+             for i in range(5) for j in range(i + 1, 5)]
+    edges += [Edge(a=ids[i], b=ids[i + 1], polarity="+")
+              for i in range(5, n_nodes - 1)]
+    return Graph(name="maneuver-nonplanar",
+                 nodes=[Node(id=v, label=v) for v in ids], edges=edges)
+
+
+def _metrics(graph, cfg):
+    from stdraw import textmetrics
+    nodes = sorted(graph.node_ids())
+    widths, heights = {}, {}
+    for v in nodes:
+        nd = graph.id2node()[v]
+        w, h = textmetrics.card_size(nd.label, nd.value, cfg.fs_title,
+                                     cfg.fs_value, min_w=cfg.card_min_w,
+                                     value_pad=cfg.value_pad_extra)
+        widths[v], heights[v] = w, h
+    widths = textmetrics.uniform_card_widths(widths)
+    card_h = max(heights.values())
+    return nodes, widths, card_h
+
+
+class ManeuverArmTests(unittest.TestCase):
+
+    def test_planar_core_produces_candidate(self):
+        cfg = AutoConfig()
+        g = _planar_synth()
+        nodes, widths, card_h = _metrics(g, cfg)
+        c = cl.maneuver_candidate(g, nodes, widths, cfg, card_h)
+        self.assertIsNotNone(c)
+        self.assertEqual(c["meta"]["source"], "maneuver")
+        self.assertEqual(c["meta"]["engine"], "planar-visibility")
+        self.assertEqual(sorted(c["pos"]), nodes)
+
+    def test_nonplanar_core_returns_none(self):
+        cfg = AutoConfig()
+        g = _nonplanar_synth()
+        nodes, widths, card_h = _metrics(g, cfg)
+        self.assertIsNone(cl.maneuver_candidate(g, nodes, widths, cfg, card_h))
+
+    def test_determinism(self):
+        cfg = AutoConfig()
+        g = _planar_synth()
+        nodes, widths, card_h = _metrics(g, cfg)
+        c1 = cl.maneuver_candidate(g, nodes, widths, cfg, card_h)
+        c2 = cl.maneuver_candidate(g, nodes, widths, cfg, card_h)
+        self.assertEqual(c1["pos"], c2["pos"])
+        self.assertEqual(c1["y"], c2["y"])
+        self.assertEqual(c1["rows"], c2["rows"])
+
+    def test_pitch_grid_and_row_gaps(self):
+        cfg = AutoConfig()
+        g = _planar_synth()
+        nodes, widths, card_h = _metrics(g, cfg)
+        c = cl.maneuver_candidate(g, nodes, widths, cfg, card_h)
+        ys = sorted({c["y"][v] for v in nodes})
+        for y in ys:
+            self.assertEqual(y % cfg.pitch, cfg.top % cfg.pitch)
+        for row in c["rows"]:
+            ordered = sorted(row, key=lambda v: c["pos"][v])
+            for a, b in zip(ordered, ordered[1:]):
+                gap = (c["pos"][b] - c["pos"][a]
+                       - widths[a] / 2.0 - widths[b] / 2.0)
+                self.assertGreaterEqual(gap, cfg.min_gap - 2.0)
+
+    def test_portfolio_quick_trace_lists_maneuver(self):
+        # chain spine + stride-2 extras: outerplanar (planarity signature
+        # holds) and NOT ring-detected, so the portfolio's layered domain
+        # gate (engine in cp-sat/construct) admits it
+        from stdraw.layout_auto import layout
+        cfg = AutoConfig()
+        ids = ["n%02d" % i for i in range(14)]
+        edges = [Edge(a=ids[i], b=ids[i + 1], polarity="+")
+                 for i in range(13)]
+        edges += [Edge(a=ids[i], b=ids[i + 2], polarity="+")
+                  for i in range(0, 12, 2)]
+        g = Graph(name="maneuver-layered-synth",
+                  nodes=[Node(id=v, label=v) for v in ids], edges=edges)
+        v4 = layout(g, cfg, "straight")
+        pf = (v4.get("meta") or {}).get("portfolio")
+        self.assertIsNotNone(pf)
+        trace = pf.get("quick_trace") or []
+        self.assertTrue(any(t.startswith("maneuver=(p") for t in trace),
+                        trace)
+
+
+if __name__ == "__main__":
+    unittest.main()

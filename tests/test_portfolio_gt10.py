@@ -311,7 +311,7 @@ class PortfolioEndToEndTests(unittest.TestCase):
         self.assertTrue(pf.get("quick_trace"))
         self.assertIn(pf.get("portfolio_winner"),
                       ("layered", "graphviz-dot", "graphviz-neato",
-                       "topology", "stress"))
+                       "topology", "stress", "maneuver"))
         self.assertIn("reason", pf)
         self.assertIn("finalists", pf)
         self.assertIn(pf.get("arm"),
