@@ -443,6 +443,12 @@ ROUND_GUARD = 0.15     # conservative margin for delivery rounding (0.1px): bord
 # facing-normal chord by 90 - ANCHOR_MIN_DEG - atan(2*LENS_K).
 LENS_CORNER_MIN_CHORD = 98.0
 LENS_PAIR_MIN_SEP = 12.0   # closed-lens separation floor (lens_pair_min_sep_ge_12 caliber)
+# wedge band of the delivered-chord meter (metrics.MUTUAL_WEDGE_DEG; same
+# value re-declared here -- importing metrics from routing is circular)
+_MUTUAL_WEDGE_DEG = 1.0
+# registry-24 joint parallel-chord search: gate-checked builds per pair cap
+# (deterministic order; the cap bounds the lens-build cost, not the search)
+_JOINT_LENS_MAX_BUILDS = 128
 LENS_SIDE_VEC = {"N": (0.0, -1.0), "S": (0.0, 1.0), "E": (1.0, 0.0), "W": (-1.0, 0.0)}
 LENS_LEFT_TURN = {"E": "N", "N": "W", "W": "S", "S": "E"}
 LENS_RIGHT_TURN = {"E": "S", "S": "W", "W": "N", "N": "E"}
@@ -3718,7 +3724,8 @@ class Router:
                 skim = d if skim is None else min(skim, d)
         return body, skim
 
-    def _lens_claim_steal(self, routes, required, i1, i2):
+    def _lens_claim_steal(self, routes, required, i1, i2,
+                          caliber="comparative"):
         """Deterministic claim steal-back for the constructed-lens battery.
 
         The corner-anchor retirement displaced endpoint claims onto the
@@ -3805,20 +3812,43 @@ class Router:
                     trial["ctrl"] = list(ctrl)
                 routes[j] = trial
                 st = self._edge_stats(j, routes)
-                ok = (st[0] <= hbase[0]
-                      and (st[1] is None or hbase[1] is None
-                           or st[1] >= hbase[1] - 0.5)
-                      and st[2] >= ANCHOR_MIN_DEG
-                      and self._own_press(j, routes) <= hown
-                      and self._sibling_cross(j, routes) <= hsib)
+                if caliber == "certificate":
+                    # registry-24 joint re-anchor caliber: ABSOLUTE delivery
+                    # gates (the same floor the certificate measures), not
+                    # the comparative non-degradation ladder -- a move that
+                    # stays gate-green is admissible even when it hands a
+                    # few px of margin back (the wedge pair needs BOTH
+                    # holders to move in one reconfiguration)
+                    ok = (st[0] == 0
+                          and (st[1] is None
+                               or st[1] >= self.cl - PRESS_MARGIN - 1e-6)
+                          and st[2] >= ANCHOR_MIN_DEG
+                          and self._own_press(j, routes) == 0
+                          and self._sibling_cross(j, routes) == 0)
+                else:
+                    ok = (st[0] <= hbase[0]
+                          and (st[1] is None or hbase[1] is None
+                               or st[1] >= hbase[1] - 0.5)
+                          and st[2] >= ANCHOR_MIN_DEG
+                          and self._own_press(j, routes) <= hown
+                          and self._sibling_cross(j, routes) <= hsib)
                 if ok and len(pts) >= 3:
                     _body, _skim = self._endpoint_body_min(j, pts)
                     ok = ((_body if _body is not None else 1e9)
                           >= self.cl - PRESS_MARGIN - 1e-6
-                          and (_skim if _skim is not None else 1e9)
-                          >= (_bskim if _bskim is not None else 1e9) - 0.5)
+                          and ((_skim if _skim is not None else 1e9)
+                               >= ((_bskim if _bskim is not None else 1e9)
+                                   - 0.5 if caliber == "comparative"
+                                   else self.cl - PRESS_MARGIN - 1e-6)))
                 if ok and check_angle:
                     ok = self._cert_angle_ok(j, routes)
+                if not ok and os.environ.get("STDRAW_TRACE_STEAL"):
+                    import sys as _s
+                    _stx = self._edge_stats(j, routes)
+                    print("[steal-try-fail] pts_end=%s stats=%s base=%s own=%s/%s sib=%s/%s cert_ang=%s"
+                          % (pts[end], _stx, hbase, self._own_press(j, routes), hown,
+                             self._sibling_cross(j, routes), hsib,
+                             self._cert_angle_ok(j, routes)), file=_s.stderr)
                 return ok
 
             def _try_vg(far_pt, near_pt, via):
@@ -3949,10 +3979,144 @@ class Router:
                 if placed:
                     break
             if not placed:
+                if os.environ.get("STDRAW_TRACE_STEAL"):
+                    import sys as _s
+                    print("[steal-refusal] required=%s missing=%s holder=%s end=%s"
+                          % (required, missing, self.edges[j], end), file=_s.stderr)
                 for jj, c in undo:
                     routes[jj] = c
                 return None
         return undo, rec
+
+    def _reanchor_route_shape(self, r, pa, pb):
+        """Shape-preserving re-anchor trials (registry-24): translate a
+        delivered route onto new endpoint anchors without changing its
+        family -- lines become the straight segment, arcs translate the
+        ctrl in lockstep with BOTH endpoint deltas and then run the
+        ARC_CTRL_SCALE_LADDER rescale around the new chord midpoint (the
+        same construction the claim-steal's arc branch uses), with the
+        Bezier re-discretized on the same sample count.  Returns a list of
+        trial route dicts (NOT gate-checked) -- empty when the family is
+        not translatable (vg / poly / waypoints stay put)."""
+        kind = r.get("kind")
+        old0, old1 = list(r["points"][0]), list(r["points"][-1])
+        out = []
+        if kind == "arc" and r.get("ctrl") is not None:
+            # straight-chord rung FIRST: a refused pair's documented
+            # fallback morphology is the plain parallel line (battery
+            # caller caliber) and a straight chord cannot bow into a
+            # sibling's corridor the way a fat arc can
+            t = dict(r)
+            t["kind"] = "line"
+            t["points"] = [list(pa), list(pb)]
+            t.pop("ctrl", None)
+            out.append(t)
+        if kind == "line" and r.get("ctrl") is None                 and len(r["points"]) == 2:
+            t = dict(r)
+            t["points"] = [list(pa), list(pb)]
+            out.append(t)
+            return out
+        if kind == "arc" and r.get("ctrl") is not None:
+            ctrl = list(r["ctrl"])
+            _tc = [ctrl[0] + (pa[0] - old0[0]) + (pb[0] - old1[0]),
+                   ctrl[1] + (pa[1] - old0[1]) + (pb[1] - old1[1])]
+            _am = [(pa[0] + pb[0]) / 2.0, (pa[1] + pb[1]) / 2.0]
+            _n = max(len(r["points"]) - 1, 2)
+            # bounded rung subset (registry-24): the full 9-rung ladder
+            # squared over 4-anchor candidates dominates the battery cost;
+            # 6 rungs keep the rescale range that measurably passes
+            for f in (1.0, 0.85, 1.15, 0.7, 1.3, 0.55):
+                c2 = [_am[0] + (_tc[0] - _am[0]) * f,
+                      _am[1] + (_tc[1] - _am[1]) * f]
+                t = dict(r)
+                t["points"] = quad_points(pa, c2, pb, _n)
+                t["ctrl"] = list(c2)
+                out.append(t)
+            return out
+        return out
+
+    def _joint_shape_gates(self, routes, i1, i2):
+        """ABSOLUTE certificate-caliber gate battery over a re-anchored
+        mutual pair (registry-24 shape channel).  Kept for callers that
+        need the both-edges-at-once verdict; the search uses the split
+        per-edge legs + separation so t1 failures prune t2 rungs."""
+        return (self._joint_shape_edge_legs(routes, i1)
+                and self._joint_shape_edge_legs(routes, i2)
+                and self._joint_shape_sep(routes, i1, i2))
+
+    def _joint_shape_edge_legs(self, routes, i):
+        """Per-edge legs of the registry-24 shape gate: press 0, crossings
+        0, sibling crossings 0, own-box body 0, clearance >= the
+        certificate floor, anchor angles >= ANCHOR_MIN_DEG, certificate
+        angle ok, and no corner-hit tip on either delivered endpoint (a
+        shape pair is NOT a closed lens, so the closed-pair corner
+        exemption does not apply).  Independent of the sibling edge's
+        own rung."""
+        from .anchors import rounded_tip as _rtip
+        from .themes import get as _tget
+        from .themes import DEFAULT_STATIC_THEME as _DT
+        card_r = float(_tget(_DT)["card_radius"])
+        _trace = os.environ.get("STDRAW_TRACE_SHAPE")
+        _i = i
+        _st = self._edge_stats(_i, routes)
+        if _st[0] != 0 or _st[3] != 0:
+            if _trace:
+                print("[shape-refuse] edge %d press=%s cross=%s" % (_i, _st[0], _st[3]), file=sys.stderr)
+            return False
+        if _st[1] is not None and _st[1] < self.cl - PRESS_MARGIN - 1e-6:
+            if _trace:
+                print("[shape-refuse] edge %d clear=%s" % (_i, _st[1]), file=sys.stderr)
+            return False
+        if _st[2] < ANCHOR_MIN_DEG:
+            if _trace:
+                print("[shape-refuse] edge %d angle=%s" % (_i, round(_st[2],1)), file=sys.stderr)
+            return False
+        if self._own_press(_i, routes) != 0:
+            if _trace:
+                print("[shape-refuse] edge %d own=%s" % (_i, self._own_press(_i, routes)), file=sys.stderr)
+            return False
+        if self._sibling_cross(_i, routes) != 0:
+            if _trace:
+                print("[shape-refuse] edge %d sib=%s" % (_i, self._sibling_cross(_i, routes)), file=sys.stderr)
+            return False
+        if not self._cert_angle_ok(_i, routes):
+            if _trace:
+                print("[shape-refuse] edge %d cert_angle" % _i, file=sys.stderr)
+            return False
+        pts = routes[_i]["points"]
+        for _v, _idx in ((self.edges[_i][0], 0),
+                         (self.edges[_i][1], len(pts) - 1)):
+            cx, cy, hw, hh = self.N[_v]
+            tip = _rtip(pts[-2] if _idx else pts[1], pts[_idx],
+                        cx, cy, hw, hh, card_r)
+            dx, dy = abs(tip[0] - cx), abs(tip[1] - cy)
+            if dx > hw - card_r and dy > hh - card_r:
+                ccx = cx + (hw - card_r) * (1 if tip[0] >= cx else -1)
+                ccy = cy + (hh - card_r) * (1 if tip[1] >= cy else -1)
+                if math.hypot(tip[0] - ccx, tip[1] - ccy) <= card_r + 0.5:
+                    return False
+        return True
+
+    def _joint_shape_sep(self, routes, i1, i2):
+        """Joint leg: the re-anchored pair stays >= LENS_PAIR_MIN_SEP
+        apart (registry-24 shape channel)."""
+        _sep = min_pair_dist(
+            sample_polyline(routes[i1]["points"], step=4),
+            sample_polyline(routes[i2]["points"], step=4))
+        if _sep is None or _sep < LENS_PAIR_MIN_SEP:
+            return False
+        return True
+
+    def _route_chord_tilt_deg(self, r):
+        """Chord tilt of a delivered route in the wedge-meter caliber
+        (metrics.mutual_wedge_pairs: atan2(|dy|, |dx|) on the delivered
+        endpoint anchors)."""
+        pts = r["points"]
+        dx = pts[-1][0] - pts[0][0]
+        dy = pts[-1][1] - pts[0][1]
+        if abs(dx) < 1e-9 and abs(dy) < 1e-9:
+            return None
+        return math.degrees(math.atan2(abs(dy), abs(dx)))
 
     def mutual_lens_construct(self, routes, frozen=()):
         """Rebuild non-lens mutual pairs as the constructed lens-chain double arc.
@@ -4190,14 +4354,289 @@ class Router:
                     for j, c in steal_undo:
                         routes[j] = c
             else:
-                # every variant refused: tilt-only -> honest tilt exemption;
-                # otherwise the gate-checked reasons travel on the row
-                if tilts and claimed + len(tilts) == len(attempts) and not [
-                        a for a in attempts if a.split(":")[1] not in ("tilt", "claimed")]:
-                    row.update(status="tilt", chord_tilt_deg=max(tilts),
-                               anchors=None, reasons=attempts)
-                else:
-                    row.update(status="blocked", reasons=attempts)
+                # every variant refused: registry-24 joint parallel-chord
+                # re-anchor search -- for a pair whose DELIVERED chords
+                # tilt apart (the wedge residual, registry #23 #7) the
+                # golden/corner templates cannot fix (their mirror chords
+                # are only parallel on a stacked placement), enumerate the
+                # full 4-anchor combination space (both chords' ends free
+                # to pick different anchors) and keep the first gate-clean
+                # parallel-chord lens; anchors claimed by other edges go
+                # through the joint claim steal (both holders re-seated in
+                # ONE reconfiguration -- the single-steal gap of #23).
+                _t1 = self._route_chord_tilt_deg(routes[i1])
+                _t2 = self._route_chord_tilt_deg(routes[i2])
+                _built_joint = False
+                _built_shape = False
+                if (_t1 is not None and _t2 is not None
+                        and abs(_t1 - _t2) > _MUTUAL_WEDGE_DEG):
+                    _nrm = LENS_SIDE_VEC[d]
+                    _ids_a = [q[0] for q in self._box_anchors(A)]
+                    _ids_b = [q[0] for q in self._box_anchors(B)]
+                    _cur_1a = list(routes[i1]["points"][0])
+                    _cur_1b = list(routes[i1]["points"][-1])
+                    _cur_2a = list(routes[i2]["points"][0])
+                    _cur_2b = list(routes[i2]["points"][-1])
+
+                    def _disp(_p1a, _p1b, _p2a, _p2b):
+                        return (math.hypot(_p1a[0] - _cur_1a[0],
+                                           _p1a[1] - _cur_1a[1])
+                                + math.hypot(_p1b[0] - _cur_1b[0],
+                                             _p1b[1] - _cur_1b[1])
+                                + math.hypot(_p2a[0] - _cur_2a[0],
+                                             _p2a[1] - _cur_2a[1])
+                                + math.hypot(_p2b[0] - _cur_2b[0],
+                                             _p2b[1] - _cur_2b[1]))
+
+                    def _tilt_off_normal(p, q):
+                        dd = math.hypot(q[0] - p[0], q[1] - p[1])
+                        if dd < 1e-9:
+                            return 180.0
+                        cc = abs((q[0] - p[0]) * _nrm[0]
+                                 + (q[1] - p[1]) * _nrm[1]) / dd
+                        return math.degrees(math.acos(max(0.0, min(1.0, cc))))
+
+                    def _chord_press_clean(p, q):
+                        for _bx, _by, _bhw, _bhh in (self.N[A], self.N[B]):
+                            _n = max(2, int(math.hypot(q[0] - p[0],
+                                                       q[1] - p[1]) / 8.0) + 1)
+                            for _k in range(1, _n):
+                                _x = p[0] + (q[0] - p[0]) * _k / _n
+                                _y = p[1] + (q[1] - p[1]) * _k / _n
+                                if (_bx - _bhw + 6 < _x < _bx + _bhw - 6
+                                        and _by - _bhh + 6 < _y
+                                        < _by + _bhh - 6):
+                                    return False
+                        return True
+
+                    _cand = []
+                    for _la in _ids_a:
+                        _p1a = _pt(A, _la)
+                        for _lb in _ids_b:
+                            _p1b = _pt(B, _lb)
+                            for _ra in _ids_a:
+                                if _ra == _la:
+                                    continue
+                                _p2a = _pt(A, _ra)
+                                for _rb in _ids_b:
+                                    if _rb == _lb:
+                                        continue
+                                    _p2b = _pt(B, _rb)
+                                    _w = abs(self._route_chord_tilt_deg(
+                                        {"points": [_p1a, _p1b]})
+                                        - self._route_chord_tilt_deg(
+                                        {"points": [_p2b, _p2a]}))
+                                    if _w > _MUTUAL_WEDGE_DEG:
+                                        continue
+                                    _tt1 = _tilt_off_normal(_p1a, _p1b)
+                                    _tt2 = _tilt_off_normal(_p2b, _p2a)
+                                    if _tt1 > tilt_max or _tt2 > tilt_max:
+                                        continue
+                                    if seg_cross(_p1a, _p1b, _p2b, _p2a):
+                                        continue
+                                    if not (_chord_press_clean(_p1a, _p1b)
+                                            and _chord_press_clean(_p2b,
+                                                                   _p2a)):
+                                        continue
+                                    _sep = min_pair_dist(
+                                        sample_polyline([_p1a, _p1b]),
+                                        sample_polyline([_p2b, _p2a]))
+                                    if _sep is None or \
+                                            _sep < LENS_PAIR_MIN_SEP:
+                                        continue
+                                    _corners = sum(
+                                        1 for _x in (_la, _lb, _ra, _rb)
+                                        if _x in _CORNER_IDS)
+                                    _cand.append((
+                                        _corners,
+                                        round(_disp(_p1a, _p1b, _p2a, _p2b), 1),
+                                        round(_w, 3),
+                                        round(max(_tt1, _tt2), 3),
+                                        round(math.hypot(_p1b[0] - _p1a[0],
+                                                         _p1b[1] - _p1a[1]), 3),
+                                        _la, _lb, _ra, _rb))
+                    _cand.sort()
+                    if os.environ.get("STDRAW_TRACE_SHAPE"):
+                        print("[joint] cand pool size=%d" % len(_cand), file=sys.stderr)
+                    _builds = 0
+                    for (_nc, _dp, _w, _tt, _cl, _la, _lb, _ra, _rb) in _cand:
+                        if _builds >= _JOINT_LENS_MAX_BUILDS:
+                            break
+                        ps, pd = _pt(A, _la), _pt(B, _lb)
+                        qs, qd = _pt(A, _ra), _pt(B, _rb)
+                        if ps is None or pd is None or qs is None or qd is None:
+                            continue
+                        _req = [(A, _la), (B, _lb), (A, _ra), (B, _rb)]
+                        if any(_r in held for _r in _req):
+                            _steal = self._lens_claim_steal(routes, _req,
+                                                            i1, i2,
+                                                            caliber="certificate")
+                            if _steal is None:
+                                attempts.append(
+                                    "joint:%s%s/%s%s:claimed"
+                                    % (_la, _lb, _ra, _rb))
+                                _builds += 1
+                                continue
+                            _s_undo, _s_rec = _steal
+                        else:
+                            _s_undo, _s_rec = None, None
+                        pb_, pa_ = qd, qs
+                        chord = math.hypot(pd[0] - ps[0], pd[1] - ps[1])
+                        chord2 = math.hypot(pa_[0] - pb_[0],
+                                            pa_[1] - pb_[1])
+                        cmean = (chord + chord2) / 2.0
+                        routes[i1] = _arc(ps, pd, LENS_LEFT_TURN[d], cmean)
+                        routes[i2] = _arc(pb_, pa_, LENS_RIGHT_TURN[d],
+                                          cmean)
+                        _ok = True
+                        for _i in (i1, i2):
+                            if not _gates.edge_gate_check(
+                                    self, _i, routes, base,
+                                    _gates.LENS_CONSTRUCT):
+                                _ok = False
+                                break
+                        _sep = min_pair_dist(
+                            sample_polyline(routes[i1]["points"], step=4),
+                            sample_polyline(routes[i2]["points"], step=4))
+                        if _sep is None or _sep < LENS_PAIR_MIN_SEP:
+                            _ok = False
+                        if _ok:
+                            _closed2, _, _ = self._pair_lens_state(
+                                i1, i2, routes)
+                            row.update(status="built", closed=_closed2,
+                                       sep=round(_sep, 1),
+                                       chord_tilt_deg=round(_tt1, 1),
+                                       chord=round(chord, 1),
+                                       anchors=["joint", [_la, _lb],
+                                                [_ra, _rb]],
+                                       joint_wedge_deg=_w,
+                                       width_over_chord=None)
+                            if _s_rec:
+                                row["steal"] = _s_rec
+                            _builds += 1
+                            _built_joint = True
+                            break
+                        _reasons = []
+                        for _i in (i1, i2):
+                            _st = self._edge_stats(_i, routes)
+                            _st0 = base.stats[_i]
+                            if _st[0] > _st0[0]:
+                                _reasons.append("press:%d" % _i)
+                            if _st[3] > _st0[3]:
+                                _reasons.append("cross:%d" % _i)
+                            if (_st[1] is not None
+                                    and _st[1] < self.cl - PRESS_MARGIN
+                                    - 1e-6):
+                                _reasons.append("clearance:%d:%.1f"
+                                                % (_i, _st[1]))
+                            if _st[2] < ANCHOR_MIN_DEG:
+                                _reasons.append("angle:%d:%.1f"
+                                                % (_i, _st[2]))
+                            if self._own_press(_i, routes) > base.own[_i]:
+                                _reasons.append("ownbox:%d" % _i)
+                            if self._sibling_cross(_i, routes) > base.sib[_i]:
+                                _reasons.append("sibling:%d" % _i)
+                            if not self._cert_angle_ok(_i, routes):
+                                _reasons.append("cert_angle:%d" % _i)
+                        if _sep is None or _sep < LENS_PAIR_MIN_SEP:
+                            _reasons.append("sep:%s" % (_sep if _sep is None
+                                                        else round(_sep, 1)))
+                        attempts.append("joint:%s%s/%s%s:%s"
+                                        % (_la, _lb, _ra, _rb,
+                                           ",".join(_reasons)))
+                        for _i in (i1, i2):
+                            routes[_i] = saved[_i]
+                        if _s_undo is not None:
+                            for _j, _c in _s_undo:
+                                routes[_j] = _c
+                        # (b) shape-preserving parallel-chord re-anchor
+                        # (registry-24): the fat-lens build cannot meet the
+                        # delivery gates on a tilted pair (measured:
+                        # sibling/cert_angle on every 36.7-deg candidate),
+                        # but the delivered shape family (arcs, ctrl
+                        # lockstep + rescale ladder) re-anchored onto the
+                        # SAME parallel-chord combination can -- judged on
+                        # the ABSOLUTE certificate gates, not the lens
+                        # build.  The pair stays a non-lens (status blocked
+                        # + reasons = the accounted exemption); the wedge
+                        # meter reads the new anchors and reads 0.
+                        if any(_r in held for _r in _req):
+                            _steal2 = self._lens_claim_steal(
+                                routes, _req, i1, i2,
+                                caliber="certificate")
+                            if _steal2 is None:
+                                attempts.append(
+                                    "joint-shape:%s%s/%s%s:claimed"
+                                    % (_la, _lb, _ra, _rb))
+                                _builds += 1
+                                continue
+                            _s2u, _s2r = _steal2
+                        else:
+                            _s2u, _s2r = None, None
+                        _trials = []
+                        _b_ok = True
+                        for _i, _pa, _pb in ((i1, ps, pd), (i2, pb_, pa_)):
+                            _ts = self._reanchor_route_shape(routes[_i],
+                                                             _pa, _pb)
+                            if not _ts:
+                                _b_ok = False
+                                break
+                            _trials.append((_i, _ts))
+                        if _b_ok:
+                            # install rung combinations (registry-24): the
+                            # per-edge legs (press / cross / clearance /
+                            # angles / own-box / siblings / corner-hit) do
+                            # NOT depend on the sibling edge's rung, so a
+                            # t1 whose legs fail skips ALL of t2's rungs;
+                            # only the pair-separation leg is joint.
+                            _saved2 = {i: routes[i] for i in (i1, i2)}
+                            _b_ok = False
+                            _map = dict(_trials)
+                            for _t1 in _map[i1]:
+                                routes[i1] = _t1
+                                if not self._joint_shape_edge_legs(routes,
+                                                                   i1):
+                                    continue
+                                for _t2 in _map[i2]:
+                                    routes[i2] = _t2
+                                    if self._joint_shape_edge_legs(routes,
+                                                                   i2)                                             and self._joint_shape_sep(routes,
+                                                                      i1, i2):
+                                        _b_ok = True
+                                        break
+                                if _b_ok:
+                                    break
+                            if not _b_ok:
+                                routes[i1] = _saved2[i1]
+                                routes[i2] = _saved2[i2]
+                        if _b_ok:
+                            attempts.append("joint-shape:%s%s/%s%s:adopted"
+                                            % (_la, _lb, _ra, _rb))
+                            row.update(status="blocked", reasons=attempts,
+                                       joint_wedge_deg=_w,
+                                       anchors=["joint-shape", [_la, _lb],
+                                                [_ra, _rb]])
+                            if _s2r:
+                                row["steal"] = _s2r
+                            _built_joint = True
+                            _built_shape = True
+                            break
+                        attempts.append("joint-shape:%s%s/%s%s:refused"
+                                        % (_la, _lb, _ra, _rb))
+                        for _i in (i1, i2):
+                            routes[_i] = saved[_i]
+                        if _s2u is not None:
+                            for _j, _c in _s2u:
+                                routes[_j] = _c
+                        _builds += 1
+                if not _built_joint and not _built_shape:
+                    if tilts and claimed + len(tilts) == len(attempts) and not [
+                            a for a in attempts if a.split(":")[1] not in
+                            ("tilt", "claimed")]:
+                        row.update(status="tilt", chord_tilt_deg=max(tilts),
+                                   anchors=None, reasons=attempts)
+                    else:
+                        row.update(status="blocked", reasons=attempts)
             if row.get("status") == "built":
                 continue
             if row.get("status") == "tilt":
@@ -5326,7 +5765,7 @@ class Router:
                 high = aid
         return low, high
 
-    def anchor_snap(self, routes, max_sweeps=4):
+    def anchor_snap(self, routes, max_sweeps=4, skip=()):
         """Delivery-layer endpoint snapping to the 16 standard per-box anchor set (card ref-scrubbed).
 
         Owner ruling (docs/adr/ADR-0001): the 16 standard connection points (ref-scrubbed) must
@@ -5359,7 +5798,11 @@ class Router:
         certificate's anchors_standard gate counts them).  Waypoint-kind
         edges are exempt from both: their endpoints already sit on the
         16-anchor set by construction (layout_auto override caliber) and
-        are not counted as failures.  Deterministic:
+        are not counted as failures.  ``skip`` (registry-24): edge indexes
+        excluded from snapping entirely -- the constructed-route freeze
+        caliber (comb tier-1 fan: the trial gate rechecked the injected
+        geometry, so the delivery layer honors it instead of re-seating
+        its endpoints).  Deterministic:
         fixed order + fixed ladder, no RNG.
         """
         occ = {}
@@ -5396,6 +5839,11 @@ class Router:
             changed = False
             for i in sorted(routes):
                 a, b = self.edges[i]
+                if i in skip:
+                    # constructed-route freeze (registry-24): the trial
+                    # gate already rechecked this geometry; the delivered
+                    # endpoints are the constructed ones, byte-for-byte
+                    continue
                 if routes[i].get("kind") == "waypoints":
                     # User-anchored waypoint edges are FROZEN here (same
                     # exemption as tier 2 below): their delivered endpoints

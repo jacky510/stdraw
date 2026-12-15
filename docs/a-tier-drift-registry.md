@@ -1646,7 +1646,7 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 | 靶图（转嫁负担）auto | grade best、门 13/13、全局 CV **0.0**（≤0.15 达标；均衡前 0.252）、角弧 0、交叉 0、绕行 **1.0002**（≤1.1）、8/8 边直线、箭头全部线段中点 |
 | **grade 回退** | **0**（grade 升级 0；classic **20/20 best→best**） |
 | 全量 pytest | 735 passed, 2 skipped, 3 xfailed, 0 failed (1:15:26; 3 xfail = wide-comb strict x2 + burden auto wedge residual x1, all registered) |
-| ci_checks | all phases green except the wide-comb pre-existing gap (B-layer hub_edges_straight + anchors_standard, proven identical on main faf5836 = pre-existing, not introduced here; golden 8/8 / conformance 93/93 / language gate K / publishing face / D0 / t15 refusal leg all green) |
+| ci_checks | 全相位绿，唯 wide-comb 既存缺口除外（B 层 hub_edges_straight + anchors_standard，在 main faf5836 上实证逐字节相同 = 既存缺口、非本卡引入；金标准 8/8 / conformance 93/93 / 语言门 K / 发布面 / D0 / t15 拒绝腿全绿） |
 | 金标准 | 8/8 ALL GREEN（baseline identical） |
 | conformance | **93/93 = 100%、非 Y8 = 0**（16 锚位弦搜索后终测） |
 | 发布面 | check_publishing_face OK（3 demo pin + 4 gallery pin，最终码重渲 + manifest 重钉） |
@@ -1670,3 +1670,53 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 
 - follow-up 卡：**多边协同重锚机制**（靶图互指楔形 2 对 + wide-comb 角弧槽位死结），证据与验收带在卡面。
 
+
+## 24. 登记 #24：多边协同重锚/槽位分配——互指楔形联合平行弦重锚 + comb 角弧安全槽位联合分配（#23 移交残差收口，2026-12-08）
+
+### 24.1 批准来源与变更内容
+
+- **批准**：布位残差卡（default 派单 2026-12-07，承接 #23.6 移交的两类同族死结）。
+- **变更内容**：
+  ① **互指楔形联合平行弦重锚**（`routing.py`）：lens 电池全拒的倾角对（|t1−t2|>1°）进入 4 锚组合空间全枚举（倾角带 ≤1°、off-normal ≤tilt_max、无交叉、弦压净、对距 ≥12px 预筛，候选按 (角锚数, 位移, 带宽, 倾角, 弦长) 确定序）；被占锚经 **certificate 口径 claim-steal**（press=0、clearance≥cl−1、own=0、sib=0 的绝对门，替代旧 −0.5px 非退化比较门——双锚必须一次重配置同时腾出）联合腾挪；脂肪透镜构建撞 cert_angle/sibling 时降 **保形重锚**（弧 ctrl 锁步平移 + 缩放梯 6 档 + 直线 rung 优先），按绝对门逐边腿（press/cross/clearance/angle/own/sib/corner-hit）验收 + 联合 sep 腿，per-edge 腿无关 sibling rung 先查先剪（~6×）。对保持 blocked+reasons（accounted 豁免），楔形量器读新锚=0。
+  ② **comb 角弧安全槽位联合分配**（`comblayout.py`）：安全区宽 = 2×(hh−R)，R 与渲染/证书同源（themes DEFAULT_STATIC_THEME 经 themes.get）；安全带容量 (2×(hh−R))//FAN_SEP_MIN+1 槽 sitting on facing 竖边，极端行溢出顶/底**真边线平面**（y=cy±hh、x 在角弧安全跨内）；镜像对称按 2px 网格族容差。
+  ③ **anchor_snap 尊重构造冻结**（`layout_auto.py`）：comb-construct 引擎传 frozen 集，snap 不再把 constructed 扇端点重排成 vg（joint-detour 正是 wide-comb 死结另一半）；其他引擎不传（字节零漂移）。
+  ④ 证书门 13→14：楔形带（mutual_wedge ≤1°）升格为硬门。
+
+### 24.2 两腿口径
+
+- 基线腿 = main `abba92b`（.worktrees/base-leg detached 检出，2026-12-07 22:34 完成）；改后腿 = 本卡分支最终码，**独占机单腿净重跑**（2026-12-08 03:21 完成），双腿同预算 `sweep_tiers.py --tier A` 默认 900s。
+- **卡腿首跑作废记录**：崩溃 worker 遗留的自动接力链（--budget 1500）与新挂链（默认 900）并发写同一 outdir（n20-i18 双记录实证），index 混预算混并发 → 全进程清场、删腿、单腿净重跑；最终比对证据只用净跑腿。
+- 比对 = grade 门（best>certified>uncertified，0 回退 = PASS）+ rc 类变化逐图归因；本卡为授权行为变更，不做字节逐图判劣。
+
+### 24.3 汇总（实测）
+
+| 项 | 数 |
+|---|---|
+| 靶图（转嫁负担）auto | grade best、门 **14/14**、blocking []、**mutual_wedge_pairs = 0**（#23 残留 2 对 @10.96° → 0）、crossings 0、spacing_cv 0.115 |
+| wide-comb（hdd-wide-tickers） | grade **best**、门 **15/15**、comb-bilateral、line_kind_counts {line: 11}（hub 全直线） |
+| 全量 pytest | **739 passed, 1 skipped, 36 subtests, 0 failed**（1:46:07；#23 的 3 条 xfail 全部转正通过：burden auto wedge ×1 + wide-comb strict ×2） |
+| 目标 3 测试定向复跑 | 3 passed in 333s（逐条 PASSED） |
+| 金标准 | 8/8 baseline identical（机制只对楔形对触发，金标准图零触发、零漂移）；无需再祝福 |
+| A 档双腿 sweep | **NO-GRADE-REGRESSION（PASS）**：60 图比对、**grade 回退 0**、升级 0、classic **20/20 best→best**、**rc 类变化 0**（净重跑双腿同预算 900s、独占机串行） |
+| ci_checks | **全绿（CI_EXIT=0，"All CI checks passed"）**：金标准 8/8 ALL GREEN、发布面门 OK、FONT-INDEPENDENCE 8/8、conformance 地板、D0、语言门 K 全绿。首跑两红均非引擎问题并已修复：① demo pin 过期（classic-cld 授权漂移的预期结果，发布面重渲治愈）；② #23 登记表内一段英文长句触语言门（改中文） |
+| 发布面 | **check_publishing_face OK**（3 demo pin + 4 gallery pin，最终码重渲 + manifest 重钉 + gallery 4 PNG 重拍） |
+| 泄漏门 | clean（改动源码 7 文件 + commit message 无卡号/本机绝对路径，实测 grep 零命中） |
+
+### 24.4 残差与逐图归因
+
+- **sweep 漂移归因（4 classic 图，全部 grade/门持平或改善，rc 零变化）**：
+  - brand-flywheel：楔形 1→**0**（ad_effect↔awareness 治愈）；
+  - fishing-collapse：楔形 1→**0**（catch_amount↔quota 治愈）；
+  - classic-cld-growth-and-burden：楔形 2→1（crowding↔quickfix 治愈）；**残差 crowding↔fundamental**：联合搜索全候选未过绝对门，对保持 blocked+reasons（accounted 豁免），grade best / 15/15 不变；
+  - induced-demand：布局逐边零变化，漂移仅在证书记账（car_trips↔congestion 的 joint 尝试拒绝原因列表更详尽）；楔形 1→1（该对几何上无可行平行弦，如实登记）。
+- random 族字节零漂移（除上表 rc 集合外无任何布局变化）；n20 rc=1 图为基线即有的独立失败（基线腿同图同 rc，非预算超时——TIMEOUT 会记 "TIMEOUT" 而非 rc=1）。
+- **靶图（burden-shift）楔形 2→0**（fundamental↔problem、problem↔symptom_fix 全治愈，wedge==0）；**wide-comb（hdd-wide-tickers）uncertified→best**（grade best、15/15 门、hub 11 线全直线）。
+
+### 24.5 冻结基线处置与 byte-pinned 消费方
+
+- `tests/golden/baseline.json`：8/8 baseline identical，无需再祝福。
+- `STDRAW_PIN`（8777 classic-cld）：classic-cld-growth-and-burden 产物 4 文件字节漂移（layout/certificate/demo/geometry_report，楔形 2→1 的联合重锚所致，grade 与门不变）——以本登记如实回报，禁静默更新；pin 升级须与引擎发版对齐。
+
+### 24.6 移交
+
+- **无移交**：两类死结均收口（互指楔形机制化、wide-comb 转正）。残余如实登记：classic-cld 的 crowding↔fundamental、induced-demand 的 car_trips↔congestion 两对楔形无可行平行弦（blocked+reasons 在案，grade/门不受影响）；n20 rc=1 图为基线即有的独立失败。
