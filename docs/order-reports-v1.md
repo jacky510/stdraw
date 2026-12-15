@@ -15,8 +15,8 @@
 | `arc_length_cv` | 同文件 `arc_length_cv_report`，证书 `reports` | **报告项**（环口径主指标） | ring 模式且环节点 ≥10；radial 模式且环节点 ≥10 |
 | `role_alignment` | 同文件 `role_alignment_report`，证书 `reports` | **报告项** | spine-wing / comb-bilateral 模式且 n≥10 |
 | `axial_web_reports`（`axis_adherence` / `line_mirror_error` / `on_line_placement`） | 同文件 `axial_line_reports`，证书 `reports` | **报告项**（先报告、不阻塞 grade，数据积累后再裁定升门） | n≥10 且结构实测命中（≥3 节点轴簇 ≤6px / 镜像边对 / 线上取位 ≤5px） |
-| flow-grid 模式 | `stdraw/flowgridlayout.py` + `mode_registry`（tier 6，pre-layered） | **placement 模式**（trial 门裁决） | 仅当无任何结构模式命中（sym/bowtie/spine/comb/column/ring/radial/lens 全空）且主链 ≥0.5n |
-| axial-web 模式 | `stdraw/axialweblayout.py` + `mode_registry`（tier 7，pre-layered）+ layout_auto 内与 ring 在位者的惩罚竞争 | **placement 模式**（trial 门 + 严格更优裁决） | pre-layered：仅当 flow-grid 亦未命中且种子节点存在 4..6 边简单环（按环成员平均度选环）；ring 在位竞争：仅 n≥10 且 trial 通过且惩罚分**严格更优**（平局保 ring，字节稳定） |
+| flow-grid 模式 | `stdraw/flowgridlayout.py`（detect/place/trial + `portfolio_candidate`） | **gt10 portfolio 候选源**（P2 严格更优裁决） | n>10 进 portfolio（与 maneuver 臂同门）；n=10 激活为本卡待拍板项（实测：corpus random-n10 链长 9-10/10 与目标图不可分，激活必破 n≤10 字节冻结） |
+| axial-web 模式 | `stdraw/axialweblayout.py`（detect/place/trial + `portfolio_candidate`） | **gt10 portfolio 候选源**（P2 严格更优裁决） | 同上；founder fixture 回渲 best/0 交叉为形态对照基线 |
 
 ## 2. 锚位分配约束（v2 任务 6）——候选过滤，不是证书门
 

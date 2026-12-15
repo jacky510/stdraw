@@ -119,11 +119,13 @@ def detect_axial_web(graph, why=None):
         if why is not None:
             why["reason"] = "core too small (<4 nodes)"
         return None
-    if len(core) < 10:
-        # n>=10 family gate (round-2 spec v3 task C; smaller graphs keep
-        # their existing engine byte-for-byte)
+    if len(core) <= 10:
+        # INTERIM family gate (round-2): n>10 only -- same measured
+        # conflict as flow-grid (corpus random-n10 figures carry k=4..6
+        # cycles through their max-degree node just like the founder
+        # fixture); n=10 activation awaits the owner ruling.
         if why is not None:
-            why["reason"] = "n<10: below the axial-web family gate"
+            why["reason"] = "n<=10: below the interim axial-web family gate"
         return None
     adj = _adj(edges)
     deg = {v: len(adj.get(v, ())) for v in core}
@@ -336,3 +338,25 @@ def place_axial_web(plan, nodes, widths, card_h, cfg, edges):
     meta = {"axial_web": {"axis": [u, v], "cycle": list(cycle),
                           "arcA": list(arcA), "arcB": list(arcB)}}
     return pos, y, meta
+
+
+def portfolio_candidate(graph, nodes, widths, cfg, card_h):
+    """gt10 portfolio entrant (P2 caliber adoption): {"pos","y","rows",
+    "meta"} or None -- the founder-fixture axial-web reading, hard-gate
+    trialed here; adoption itself is the portfolio's delivered-certificate
+    decision."""
+    why = {}
+    plan = detect_axial_web(graph, why=why)
+    if plan is None:
+        return None
+    edges = [(e.a, e.b) for e in graph.edges]
+    from .layout_auto import _axial_trial
+    res = _axial_trial(plan, sorted(nodes), widths, card_h, cfg, edges,
+                       why=why)
+    if res is None:
+        return None
+    pos, y, meta = res["placed"]
+    rows = [[v for v in nodes if y[v] == yy]
+            for yy in sorted({y[v] for v in nodes})]
+    return {"pos": pos, "y": y, "rows": rows,
+            "meta": dict(meta, source="axial-web")}

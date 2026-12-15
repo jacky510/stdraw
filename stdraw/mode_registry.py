@@ -31,8 +31,6 @@ from .anchors import standard_anchors as _std_anchors  # noqa: F401 (vocab point
 M6 = ("sym", "bw", "sw", "comb", "column", "ring")
 M7 = M6 + ("radial",)
 M8 = M7 + ("lens",)
-M9 = M8 + ("flowgrid",)
-M10 = M9 + ("axial",)
 
 
 class ChainState:
@@ -59,7 +57,7 @@ class ChainState:
         self.family = None          # extension point 1 (reserved)
         self.plans = {"sym": None, "bw": None, "sw": None, "comb": None,
                       "column": None, "ring": None, "radial": None,
-                      "lens": None, "flowgrid": None, "axial": None}
+                      "lens": None}
         self.pos = None
         self.y = None
         self.rows = None
@@ -233,25 +231,8 @@ MODE_CHAIN = [
      "trial": "stdraw.layout_auto._lens_trial",
      "hit_policy": "on_activity",
      "guard": lambda st: not any(st.plans[k] is not None for k in M7)},
-    # flow-grid (round-2 spec task 5, owner caliber "main chain reads as a
-    # flow"): pre-layered fallback slot -- evaluated ONLY when no structural
-    # mode matched, so every figure with a structural plan keeps its trace,
-    # compute and bytes unchanged (zero-drift by construction).
-    {"rule": "flow-grid", "tier": 6, "plan_key": "flowgrid",
-     "detect": "stdraw.flowgridlayout.detect_flow_grid",
-     "trial": "stdraw.layout_auto._flowgrid_trial",
-     "hit_policy": "on_detect",
-     "guard": lambda st: not any(st.plans[k] is not None for k in M8)},
-    # axial-web (round-2 spec v3 task C, founder fixture
-    # benchmarks/manual/tragedycloud): line-first family, same pre-layered
-    # slot, evaluated only when flow-grid also missed.
-    {"rule": "axial-web", "tier": 7, "plan_key": "axial",
-     "detect": "stdraw.axialweblayout.detect_axial_web",
-     "trial": "stdraw.layout_auto._axial_trial",
-     "hit_policy": "on_detect",
-     "guard": lambda st: not any(st.plans[k] is not None for k in M9)},
     {"rule": "layered (existing path)", "record": True,
-     "guard": lambda st: not any(st.plans[k] is not None for k in M10)},
+     "guard": lambda st: not any(st.plans[k] is not None for k in M8)},
 ]
 
 
@@ -286,8 +267,6 @@ PLACE_CHAIN = [
     {"plan_key": "ring", "place": "stdraw.layout_auto._place_ring"},
     {"plan_key": "radial", "place": "stdraw.layout_auto._place_radial"},
     {"plan_key": "lens", "place": "stdraw.layout_auto._place_lens"},
-    {"plan_key": "flowgrid", "place": "stdraw.layout_auto._place_flowgrid"},
-    {"plan_key": "axial", "place": "stdraw.layout_auto._place_axial"},
     {"plan_key": None, "place": "stdraw.layout_auto._place_layered"},
 ]
 

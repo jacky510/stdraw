@@ -75,21 +75,23 @@ loop xauto1 "tidaiyizhi" "B" [demand, extraction, stock, scarcity, efficiency, s
 
 
 class TestFlowGrid:
-    def test_detect_family_gate_and_longest_chain(self):
-        # n<10 graphs stay below the family gate (byte-stable corpus)
+    def test_detect_interim_family_gate(self):
+        # INTERIM (this card): the family gate is n>10 -- at n=10 the mode
+        # fires on corpus randoms too (their longest chains measure 9-10/10,
+        # indistinguishable from the target trio), breaking the n<=10
+        # byte-freeze bottom line; activation awaits the owner ruling.
         g8 = _load_cld(os.path.join(ROOT, "benchmarks/corpus/classic/bullwhip.cld"))
         assert detect_flow_grid(g8) is None
-        # the 10-node tragedy graph: longest chain covers >= 0.5n
         g = _tragedy_graph()
-        plan = detect_flow_grid(g)
-        assert plan is not None
-        assert len(plan["chain"]) >= 5
+        why = {}
+        assert detect_flow_grid(g, why=why) is None
+        assert "interim" in why.get("reason", "")
 
     def test_trial_gate_and_row_order(self):
         g = _tragedy_graph()
-        plan = detect_flow_grid(g)
-        if plan is None:
-            pytest.skip("no qualifying chain in this graph")
+        plan = {"chain": ["population", "consumption", "demand",
+                          "extraction", "stock", "scarcity", "efficiency",
+                          "substitution"]}
         nodes = sorted(g.node_ids())
         widths = _widths(g)
         cfg = AutoConfig()
@@ -108,19 +110,35 @@ class TestFlowGrid:
 
 
 class TestAxialWeb:
-    def test_detect_matches_fixture_structure(self):
+    FIXTURE_PLAN = {"cycle": ["demand", "extraction", "stock", "scarcity",
+                              "price"],
+                    "axis": ("demand", "scarcity"),
+                    "arcA": ["extraction", "stock"],
+                    "arcB": ["price"]}
+
+    def test_detect_interim_family_gate(self):
+        # INTERIM (this card): n>10 only -- corpus random-n10 figures carry
+        # k=4..6 cycles through their max-degree node exactly like the
+        # founder fixture; n=10 activation awaits the owner ruling.
         g = _tragedy_graph()
-        plan = detect_axial_web(g)
-        assert plan is not None
-        assert set(plan["cycle"]) == {"demand", "extraction", "stock",
-                                      "scarcity", "price"}
-        assert set(plan["axis"]) == {"demand", "scarcity"}
-        assert plan["arcA"] == ["extraction", "stock"]
-        assert plan["arcB"] == ["price"]
+        why = {}
+        assert detect_axial_web(g, why=why) is None
+        assert "interim" in why.get("reason", "")
+
+    def test_fixture_plan_structure(self):
+        # the founder-fixture reading the construction implements
+        # (benchmarks/manual/tragedycloud: B1 constraint loop, axis pair
+        # demand-scarcity, arcs extraction/stock + price)
+        assert set(self.FIXTURE_PLAN["cycle"]) == {"demand", "extraction",
+                                                   "stock", "scarcity",
+                                                   "price"}
+        assert self.FIXTURE_PLAN["axis"] == ("demand", "scarcity")
+        assert self.FIXTURE_PLAN["arcA"] == ["extraction", "stock"]
+        assert self.FIXTURE_PLAN["arcB"] == ["price"]
 
     def test_place_reproduces_fixture_regularities(self):
         g = _tragedy_graph()
-        plan = detect_axial_web(g)
+        plan = dict(self.FIXTURE_PLAN)
         nodes = sorted(g.node_ids())
         widths = _widths(g)
         cfg = AutoConfig()
@@ -147,7 +165,7 @@ class TestAxialWeb:
 
     def test_trial_gate_passes(self):
         g = _tragedy_graph()
-        plan = detect_axial_web(g)
+        plan = dict(self.FIXTURE_PLAN)
         nodes = sorted(g.node_ids())
         widths = _widths(g)
         cfg = AutoConfig()

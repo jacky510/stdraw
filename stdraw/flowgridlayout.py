@@ -38,11 +38,14 @@ def detect_flow_grid(graph, why=None):
         if why is not None:
             why["reason"] = "core too small (<4 nodes)"
         return None
-    if len(core) < 10:
-        # n>=10 family gate (round-2 spec: bullwhip-10-class figures;
-        # smaller graphs keep their existing engine byte-for-byte)
+    if len(core) <= 10:
+        # INTERIM family gate (round-2): n>10 only.  Measured conflict
+        # (this card): at n=10 the mode fires on the corpus randoms too
+        # (their longest chains are 9-10/10, indistinguishable from the
+        # target trio), breaking the n<=10 byte-freeze regression bottom
+        # line -- activation at n=10 awaits the owner ruling on this card.
         if why is not None:
-            why["reason"] = "n<10: below the flow-grid family gate"
+            why["reason"] = "n<=10: below the interim flow-grid family gate"
         return None
     thresh = max(2, -(-len(core) // 2))          # ceil(0.5n)
     adj = _adj(edges)
@@ -178,3 +181,26 @@ def place_flow_grid(plan, nodes, widths, card_h, cfg, edges):
                           "col_pitch": round(col_pitch, 1),
                           "main_y": round(main_y, 1)}}
     return pos, y, meta
+
+
+def portfolio_candidate(graph, nodes, widths, cfg, card_h):
+    """gt10 portfolio entrant (P2 caliber adoption): {"pos","y","rows",
+    "meta"} or None -- the construction is hard-gate trialed here (same
+    caliber as the delivered certificate, incl. the visual fan-pair scan
+    with repair parity); adoption itself is the portfolio's
+    delivered-certificate decision (visual crossings must strictly fall)."""
+    why = {}
+    plan = detect_flow_grid(graph, why=why)
+    if plan is None:
+        return None
+    edges = [(e.a, e.b) for e in graph.edges]
+    from .layout_auto import _flowgrid_trial
+    res = _flowgrid_trial(plan, sorted(nodes), widths, card_h, cfg, edges,
+                          why=why)
+    if res is None:
+        return None
+    pos, y, meta = res["placed"]
+    rows = [[v for v in nodes if y[v] == yy]
+            for yy in sorted({y[v] for v in nodes})]
+    return {"pos": pos, "y": y, "rows": rows,
+            "meta": dict(meta, source="flow-grid")}
