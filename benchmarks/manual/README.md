@@ -127,7 +127,8 @@ placement) and relative geometric regularities as the samples.
   quote-level JSON typos; repaired byte-minimally (backup kept outside the
   repo, diff limited to quote characters, strict parse + tolerant-parse
   node-coordinate cross-check both pass before registration).
-- **Graph**: `气候-碳循环-政策` (climate-carbon-policy, 18 nodes / 18 edges).
+- **Graph**: climate-carbon-policy (18 nodes / 18 edges); the JSON's
+  own `graph` field carries the original CJK display name.
 - **viewBox**: 744×816.
 - **Structural regularities** (measured from this file):
   - horizontal bands: y~280 (energy/forest/fire/temp), y~444 (gdp/damage),
@@ -145,7 +146,8 @@ placement) and relative geometric regularities as the samples.
 - **Origin**: owner hand-drag export ("healthcare gold"); same repair
   discipline as climate-policy above (5 quote-level fixes, coordinate
   cross-check passed).
-- **Graph**: `医疗资源挤兑` (healthcare-capacity, 15 nodes / 10 edges).
+- **Graph**: healthcare-capacity (15 nodes / 10 edges); the JSON's
+  own `graph` field carries the original CJK display name.
 - **viewBox**: 528×728.
 - **Structural regularities** (measured from this file):
   - horizontal bands: y~266 (quality/hire), y~339 (load/staff), y~440
@@ -159,12 +161,14 @@ placement) and relative geometric regularities as the samples.
 ## tragedycloud-manual-layout.json
 
 - **Origin**: exported via "Export layout" after jacky hand-dragged the
-  nodes on the demo-2d interactive page (original file name
-  `公地悲剧·资源枯竭-manual-layout.json`, 2026-12-15); re-rendered through
+  nodes on the demo-2d interactive page (original file name = the CJK
+  display name + `-manual-layout.json` suffix, downloaded 2026-12-15);
+  re-rendered through
   `--from-layout` at grade best / 0 crossings / min card gap 61.6 / CV 0.287.
   The exported JSON carries the node grid + per-edge anchor pins; the full
   graph (10n/13e/6 loops) comes from the companion `.cld` source.
-- **Graph**: `公地悲剧·资源枯竭` (tragedy-of-the-commons 10-node variant).
+- **Graph**: tragedy-of-the-commons 10-node variant; the JSON's own
+  `graph` field carries the original CJK display name.
 - **viewBox**: 800×728.
 - **Structural regularities** (measured, verbatim from the hand-off review):
   - central spine axis: consumption(435,97) / demand(434,236) /

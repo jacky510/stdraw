@@ -302,7 +302,7 @@ MANEUVER_MAX_ST = 64            # outer-face enumeration cap (resource rule)
 # order layer deliver vc=0).  MANEUVER_MAX_ST stays the resource cap.
 MANEUVER_TOP_K = 4
 # Order layer (default review ruling 2026-12-15, round-1 item 3; owner
-# caliber "秩序 = 审美正分"): band regularity, horizontal span, central
+# caliber "order = aesthetic credit"): band regularity, horizontal span, central
 # void and long-diagonal fans are CONSTRUCTION-PARAMETER penalties -- same
 # precedent as the planarized source's prescribed construction parameters:
 # applied before any candidate exists in the pipeline, never a downstream
