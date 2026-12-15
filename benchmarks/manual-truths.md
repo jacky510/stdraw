@@ -17,6 +17,9 @@ fixture files themselves).
 | 5 | `benchmarks/manual/random-n10-i00-manual-layout.json` | random-n10-i00 | jacky hand-drag, export (2026-11-16); spine-wing reverse-form-gate fixture — `benchmarks/manual/README.md` § random-n10-i00 |
 | 6 | `benchmarks/manual/random-n10-i05-manual-layout.json` | random-n10-i05 | jacky hand-drag, export (2026-11-16); ring upper-band fixture — `benchmarks/manual/README.md` § random-n10-i05 |
 | 7 | `tests/data/epidemic-feedback-manual-layout.json` | tests/data/epidemic-feedback.cld (10n/14e/5 loops) | hand-drawn 0-crossing layout — provenance: `tests/test_manual_gate_na.py` header; also consumed by `tests/test_ring_reposition.py` |
+| 8 | `benchmarks/manual/tragedycloud-manual-layout.json` | 公地悲剧·资源枯竭 (tragedycloud, 10n/13e/6 loops) | jacky hand-drag, export (2026-12-15); axial-web (line-first) family founder — `benchmarks/manual/README.md` § tragedycloud |
+| 9 | `benchmarks/manual/climate-policy-manual-layout.json` | 气候-碳循环-政策 (18n/18e) | owner hand-drag export, quote-repaired before registration (2026-12-15); 4-band × 4-column grid gold — `benchmarks/manual/README.md` § climate-policy |
+| 10 | `benchmarks/manual/healthcare-capacity-manual-layout.json` | 医疗资源挤兑 (15n/10e) | owner hand-drag export, quote-repaired before registration (2026-12-15); 4-band × 4-column grid gold — `benchmarks/manual/README.md` § healthcare-capacity |
 
 ## Non-fixture manual artifacts (same dir, for provenance completeness)
 

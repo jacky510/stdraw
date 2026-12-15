@@ -1,0 +1,176 @@
+{
+ "tool": "stdraw",
+ "kind": "manual-layout",
+ "graph": "医疗资源挤兑",
+ "viewBox": [
+  0,
+  0,
+  528,
+  728
+ ],
+ "nodes": {
+  "patients": {
+   "x": 292,
+   "y": 59
+  },
+  "load": {
+   "x": 287,
+   "y": 339
+  },
+  "burnout": {
+   "x": 284,
+   "y": 440
+  },
+  "quit": {
+   "x": 415,
+    "y": 442
+  },
+  "staff": {
+   "x": 415,
+   "y": 339
+  },
+  "errors": {
+   "x": 130,
+   "y": 439
+  },
+  "readmit": {
+   "x": 132,
+   "y": 118
+  },
+  "quality": {
+   "x": 216,
+   "y": 266
+  },
+  "trust": {
+   "x": 217,
+   "y": 190
+  },
+  "wait": {
+   "x": 478,
+   "y": 631
+  },
+  "referral": {
+   "x": 62,
+   "y": 626
+  },
+  "budget": {
+   "x": 413,
+   "y": 195
+  },
+  "hire": {
+   "x": 415,
+   "y": 266
+  },
+  "los": {
+   "x": 131,
+    "y": 538
+  },
+  "beds": {
+   "x": 284,
+   "y": 539
+  }
+ },
+ "edges": [
+  {
+   "a": "staff",
+   "b": "load",
+   "style": "straight",
+   "anchors": {
+    "dst": "e"
+   }
+  },
+  {
+   "a": "load",
+    "b": "errors",
+    "style": "straight",
+    "anchors": {
+    "src": "w-g6",
+    "dst": "ne"
+   }
+  },
+  {
+   "a": "readmit",
+   "b": "patients",
+    "style": "auto",
+    "anchors": {
+    "src": "ne",
+    "dst": "sw"
+   }
+  },
+  {
+   "a": "load",
+    "b": "quality",
+    "style": "auto",
+    "anchors": {
+    "src": "w-g7",
+    "dst": "s"
+   }
+  },
+  {
+   "a": "trust",
+   "b": "patients",
+    "style": "auto",
+    "anchors": {
+    "src": "n",
+    "dst": "s-g5"
+   }
+  },
+  {
+   "a": "patients",
+   "b": "wait",
+    "style": "free",
+    "waypoints": [
+    [
+     487,
+     61
+    ]
+   ],
+    "anchors": {
+    "src": "e",
+    "dst": "n"
+   }
+  },
+  {
+   "a": "referral",
+   "b": "patients",
+    "style": "free",
+    "waypoints": [
+    [
+     55,
+     59
+    ]
+   ],
+    "anchors": {
+    "src": "n",
+    "dst": "w"
+   }
+  },
+  {
+   "a": "patients",
+   "b": "budget",
+   "style": "auto",
+   "anchors": {
+    "src": "s-g4",
+    "dst": "n"
+   }
+  },
+  {
+   "a": "beds",
+    "b": "wait",
+    "style": "auto",
+    "anchors": {
+    "src": "se",
+    "dst": "nw"
+   }
+  },
+  {
+   "a": "burnout",
+    "b": "errors",
+    "style": "straight",
+    "anchors": {
+    "src": "w",
+    "dst": "e"
+   }
+  }
+ ]
+}

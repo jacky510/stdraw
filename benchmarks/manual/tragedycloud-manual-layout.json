@@ -1,0 +1,81 @@
+{
+ "tool": "stdraw",
+ "kind": "manual-layout",
+ "graph": "公地悲剧·资源枯竭",
+ "viewBox": [
+  0,
+  0,
+  800,
+  728
+ ],
+ "nodes": {
+  "population": {
+   "x": 719,
+   "y": 236
+  },
+  "consumption": {
+   "x": 435,
+   "y": 97
+  },
+  "demand": {
+   "x": 434,
+   "y": 236
+  },
+  "extraction": {
+   "x": 583,
+   "y": 421
+  },
+  "stock": {
+   "x": 709,
+   "y": 604
+  },
+  "scarcity": {
+   "x": 431,
+   "y": 605
+  },
+  "price": {
+   "x": 285,
+   "y": 422
+  },
+  "regulation": {
+   "x": 505,
+   "y": 510
+  },
+  "efficiency": {
+   "x": 143,
+   "y": 601
+  },
+  "substitution": {
+   "x": 141,
+   "y": 234
+  }
+ },
+ "edges": [
+  {
+   "a": "stock",
+   "b": "scarcity",
+   "style": "straight"
+  },
+  {
+   "a": "price",
+   "b": "demand",
+   "style": "straight",
+   "anchors": {
+    "src": "n"
+   }
+  },
+  {
+   "a": "efficiency",
+   "b": "substitution",
+   "style": "auto",
+   "anchors": {
+    "dst": "s"
+   }
+  },
+  {
+   "a": "stock",
+   "b": "population",
+   "style": "straight"
+  }
+ ]
+}

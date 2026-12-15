@@ -1,0 +1,238 @@
+{
+ "tool": "stdraw",
+ "kind": "manual-layout",
+ "graph": "气候-碳循环-政策",
+ "viewBox": [
+  0,
+  0,
+  744,
+  816
+ ],
+ "nodes": {
+  "emission": {
+   "x": 97,
+   "y": 88
+  },
+  "co2": {
+   "x": 327,
+   "y": 92
+  },
+  "temp": {
+   "x": 680,
+   "y": 281
+  },
+  "ice": {
+   "x": 490,
+   "y": 374
+  },
+  "perma": {
+   "x": 553,
+   "y": 153
+  },
+  "ocean": {
+   "x": 678,
+   "y": 100
+  },
+  "forest": {
+   "x": 324,
+   "y": 280
+  },
+  "fire": {
+   "x": 485,
+   "y": 281
+  },
+  "damage": {
+   "x": 679,
+   "y": 444
+  },
+  "gdp": {
+   "x": 325,
+   "y": 444
+  },
+   "energy": {
+   "x": 190,
+   "y": 279
+  },
+  "fossil": {
+   "x": 102,
+   "y": 614
+  },
+  "clean": {
+   "x": 321,
+   "y": 618
+  },
+  "tech": {
+   "x": 490,
+   "y": 617
+  },
+  "policy": {
+   "x": 322,
+   "y": 764
+  },
+  "public": {
+   "x": 678,
+   "y": 764
+  },
+  "lobby": {
+   "x": 105,
+   "y": 765
+  },
+  "adapt": {
+   "x": 496,
+   "y": 524
+  }
+ },
+ "edges": [
+  {
+   "a": "co2",
+   "b": "temp",
+   "style": "auto",
+   "anchors": {
+    "src": "s-g4",
+    "dst": "nw"
+   }
+  },
+  {
+   "a": "temp",
+   "b": "ice",
+   "style": "auto",
+   "anchors": {
+    "src": "s-g2",
+    "dst": "e"
+   }
+  },
+  {
+   "a": "ice",
+   "b": "temp",
+   "style": "auto",
+   "anchors": {
+    "src": "ne",
+    "dst": "sw"
+   }
+  },
+  {
+   "a": "temp",
+   "b": "perma",
+   "style": "auto",
+   "anchors": {
+    "src": "n-g1",
+    "dst": "se"
+   }
+  },
+  {
+   "a": "perma",
+   "b": "co2",
+   "style": "auto",
+   "anchors": {
+    "src": "nw",
+    "dst": "se"
+   }
+  },
+  {
+   "a": "temp",
+   "b": "ocean",
+   "style": "straight"
+  },
+  {
+   "a": "forest",
+   "b": "co2",
+   "style": "auto",
+   "anchors": {
+    "dst": "s"
+   }
+  },
+  {
+   "a": "temp",
+   "b": "fire",
+   "style": "straight",
+   "anchors": {
+    "src": "w",
+    "dst": "e"
+   }
+  },
+  {
+   "a": "fire",
+   "b": "forest",
+   "style": "auto",
+   "anchors": {
+    "dst": "e"
+   }
+  },
+  {
+   "a": "gdp",
+   "b": "energy",
+   "style": "n",
+   "anchors": {
+    "src": "n",
+    "dst": "s"
+   }
+  },
+  {
+   "a": "energy",
+   "b": "emission",
+   "style": "auto",
+    "anchors": {
+    "src": "n",
+    "dst": "s-g4"
+   }
+  },
+  {
+   "a": "policy",
+   "b": "clean",
+   "style": "straight"
+  },
+  {
+   "a": "tech",
+    "b": "clean",
+    "style": "auto",
+    "anchors": {
+    "src": "w-g5",
+    "dst": "e-g4"
+   }
+  },
+  {
+   "a": "clean",
+   "b": "tech",
+   "style": "straight",
+    "anchors": {
+    "src": "e-g5",
+    "dst": "w-g4"
+   }
+  },
+  {
+   "a": "policy",
+   "b": "fossil",
+   "style": "auto",
+   "anchors": {
+    "src": "nw",
+    "dst": "se"
+   }
+  },
+  {
+   "a": "damage",
+   "b": "adapt",
+   "style": "straight",
+    "anchors": {
+    "dst": "e"
+   }
+  },
+  {
+   "a": "adapt",
+   "b": "damage",
+   "style": "straight",
+    "anchors": {
+    "src": "ne",
+    "dst": "sw"
+   }
+  },
+  {
+   "a": "gdp",
+   "b": "adapt",
+   "style": "auto",
+   "anchors": {
+    "src": "se",
+    "dst": "w-g7"
+   }
+  }
+ ]
+}
