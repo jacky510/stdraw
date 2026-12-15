@@ -161,6 +161,8 @@ class TestOrderReports:
         nodes = {v: {"x": 100 + 200 * i, "y": 100, "w": 96, "h": 44}
                  for i, v in enumerate("axyz")}
         nodes["a"]["x"] = 100
+        nodes.update({v: {"x": 500 + 200 * j, "y": 400, "w": 96, "h": 44}
+                      for j, v in enumerate("fghijklmno")})   # n >= 10 scope
         polys = {0: [(100, 78), (200, 78)], 1: [(100, 80), (200, 80)],
                  2: [(100, 95), (200, 95)]}
         edges = [{"a": "a", "b": "x"}, {"a": "a", "b": "y"},

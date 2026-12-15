@@ -3048,6 +3048,70 @@ def _layout_candidates(graph, cfg, edges, linestyle, manual):
                         "trial_gate": "pass"})
                 _ring_fb_rots = list(ring_plan.get("feedback_candidates") or [])
 
+        # ---- axial-web vs ring incumbent (round-2 spec v3 task C): for
+        # dense figures (n >= 10; the golden small rings are untouched) the
+        # owner's line-first reading competes with the passing ring.  The
+        # axial candidate must pass the SAME constructed trial gate and win
+        # the placement-penalty comparison STRICTLY -- a tie keeps the ring
+        # (byte-stable incumbent, P2-style discipline).
+        if len(nodes) >= 10:
+            try:
+                from . import axialweblayout as _awm
+                _awhy = {}
+                _awplan = _awm.detect_axial_web(graph, why=_awhy)
+                if _awplan is not None:
+                    _awres = _axial_trial(_awplan, nodes, widths, card_h,
+                                          cfg, edges, why=_awhy)
+                    if _awres is not None:
+                        _aw_pos, _aw_y, _aw_meta = _awres["placed"]
+                        _aw_nodes_px = {v: (_aw_pos[v], _aw_y[v],
+                                            widths[v], card_h) for v in nodes}
+                        _aw_router = Router(_aw_nodes_px, edges,
+                                            cfg.clearance, cfg.pitch)
+                        _aw_routes = _aw_router.route_all()
+                        _as = _placement_penalty_score(_aw_pos, _aw_y, nodes,
+                                                       widths, card_h, cfg,
+                                                       edges)
+                        if _as < _rs:
+                            pos, y = _aw_pos, _aw_y
+                            engine = "axialweb-construct"
+                            pos_meta = _aw_meta
+                            rows = [[v for v in nodes if y[v] == yy]
+                                    for yy in sorted({y[v] for v in nodes})]
+                            deg0 = [v for v in nodes if v not in pos]
+                            _routes_final = _aw_routes
+                            _st.pos, _st.y, _st.rows = pos, y, rows
+                            _st.engine, _st.pos_meta = engine, pos_meta
+                            _st.deg0 = deg0
+                            _st.routes_final = _routes_final
+                            _mode_rules.append({
+                                "tier": 7, "rule": "axial-web",
+                                "triggered": True,
+                                "reason": ("ADOPTED over ring-cycle by the "
+                                           "placement-penalty comparison: "
+                                           "axial (fails %d, detour %.3f, "
+                                           "cv %.3f) beats ring (fails %d, "
+                                           "detour %.3f, cv %.3f)"
+                                           % (_as + _rs)),
+                                "trial_gate": "pass"})
+                        else:
+                            _mode_rules.append({
+                                "tier": 7, "rule": "axial-web",
+                                "triggered": True,
+                                "reason": ("detected + trial passed, but the "
+                                           "ring incumbent keeps the delivery "
+                                           "(penalty tie/loss: axial fails "
+                                           "%d detour %.3f cv %.3f vs ring "
+                                           "fails %d detour %.3f cv %.3f)"
+                                           % (_as + _rs)),
+                                "trial_gate": "pass"})
+            except Exception as _exc:
+                _mode_rules.append({
+                    "tier": 7, "rule": "axial-web", "triggered": True,
+                    "reason": ("competition failed: %s: %s"
+                               % (type(_exc).__name__, _exc)),
+                    "trial_gate": None})
+
         # ref-scrubbed improvement ticket: single-node zero-crossing
         # neighborhood reposition post-processing (ring-cycle placement).
         # Free trigger (combinatorial): the selected ring still carries chord
@@ -4404,6 +4468,8 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
                          "ring-construct": "ring-cycle",
                          "radial-construct": "radial",
                          "lens-construct": "lens-chain",
+                         "flowgrid-construct": "flow-grid",
+                         "axialweb-construct": "axial-web",
                          "manual": "manual"}
     _final_placement = ((pos_meta.get("placement")
                          if isinstance(pos_meta, dict) else None)

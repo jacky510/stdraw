@@ -1,0 +1,76 @@
+{
+ "loops": [
+  {
+   "id": "B1",
+   "label": "目标追求",
+   "declared_kind": "B",
+   "nodes": [
+    "gap",
+    "act",
+    "state"
+   ],
+   "closed": true,
+   "walk": [
+    "gap",
+    "act",
+    "state",
+    "gap"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  },
+  {
+   "id": "B2",
+   "label": "目标漂移",
+   "declared_kind": "B",
+   "nodes": [
+    "gap",
+    "pressure",
+    "goal"
+   ],
+   "closed": true,
+   "walk": [
+    "gap",
+    "pressure",
+    "goal",
+    "gap"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  }
+ ],
+ "problems": [],
+ "extra_cycles": [
+  {
+   "nodes": [
+    "act",
+    "gap",
+    "state"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": "B1"
+  },
+  {
+   "nodes": [
+    "gap",
+    "goal",
+    "pressure"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": "B2"
+  }
+ ],
+ "summary": {
+  "declared": 2,
+  "closed": 2,
+  "kind_consistent": 2,
+  "enumerated": 2,
+  "undeclared": 0,
+  "problems": 0
+ },
+ "pass": true
+}

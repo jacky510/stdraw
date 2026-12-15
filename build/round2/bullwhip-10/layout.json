@@ -1,0 +1,1573 @@
+{
+ "viewBox": [
+  0,
+  0,
+  1408,
+  744
+ ],
+ "nodes": {
+  "demand": {
+   "x": 108.0,
+   "y": 236,
+   "w": 96
+  },
+  "orders": {
+   "x": 372.0,
+   "y": 236,
+   "w": 96
+  },
+  "backlog": {
+   "x": 636.0,
+   "y": 236,
+   "w": 96
+  },
+  "forecast": {
+   "x": 240.0,
+   "y": 236,
+   "w": 96
+  },
+  "inventory": {
+   "x": 900.0,
+   "y": 236,
+   "w": 96
+  },
+  "production": {
+   "x": 1032.0,
+   "y": 236,
+   "w": 96
+  },
+  "capacity": {
+   "x": 1164.0,
+   "y": 236,
+   "w": 96
+  },
+  "expansion": {
+   "x": 1296.0,
+   "y": 236,
+   "w": 96
+  },
+  "shipment": {
+   "x": 768.0,
+   "y": 236,
+   "w": 96
+  },
+  "leadtime": {
+   "x": 504.0,
+   "y": 236,
+   "w": 96
+  }
+ },
+ "edges": [
+  {
+   "a": "demand",
+   "b": "forecast",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      153.0,
+      236.0
+     ],
+     [
+      195.0,
+      236.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     153.0,
+     236.0
+    ],
+    "b": [
+     195.0,
+     236.0
+    ]
+   },
+   "arrow": [
+    174.0,
+    236.0
+   ],
+   "arrow_angle": 0.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "forecast",
+   "b": "orders",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      285.0,
+      236.0
+     ],
+     [
+      327.0,
+      236.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     285.0,
+     236.0
+    ],
+    "b": [
+     327.0,
+     236.0
+    ]
+   },
+   "arrow": [
+    306.0,
+    236.0
+   ],
+   "arrow_angle": 0.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "orders",
+   "b": "backlog",
+   "polarity": "+",
+   "loop_kinds": [
+    "B",
+    "R"
+   ],
+   "loop_color": null,
+   "route": {
+    "kind": "arc",
+    "points": [
+     [
+      361.4,
+      255.0
+     ],
+     [
+      371.5,
+      263.7
+     ],
+     [
+      381.8,
+      271.6
+     ],
+     [
+      392.1,
+      278.7
+     ],
+     [
+      402.4,
+      285.1
+     ],
+     [
+      412.9,
+      290.8
+     ],
+     [
+      423.4,
+      295.6
+     ],
+     [
+      434.0,
+      299.8
+     ],
+     [
+      444.7,
+      303.2
+     ],
+     [
+      455.4,
+      305.8
+     ],
+     [
+      466.2,
+      307.7
+     ],
+     [
+      477.1,
+      308.8
+     ],
+     [
+      488.1,
+      309.2
+     ],
+     [
+      499.1,
+      308.8
+     ],
+     [
+      510.2,
+      307.7
+     ],
+     [
+      521.4,
+      305.8
+     ],
+     [
+      532.7,
+      303.2
+     ],
+     [
+      544.0,
+      299.8
+     ],
+     [
+      555.4,
+      295.6
+     ],
+     [
+      566.9,
+      290.8
+     ],
+     [
+      578.4,
+      285.1
+     ],
+     [
+      590.1,
+      278.7
+     ],
+     [
+      601.8,
+      271.6
+     ],
+     [
+      613.5,
+      263.7
+     ],
+     [
+      625.4,
+      255.0
+     ]
+    ],
+    "arc": true,
+    "ctrl": [
+     482.8,
+     363.4
+    ]
+   },
+   "anchors": {
+    "a": [
+     361.38,
+     255.0
+    ],
+    "b": [
+     625.38,
+     255.0
+    ]
+   },
+   "arrow": [
+    488.1,
+    309.2
+   ],
+   "arrow_angle": 0.0,
+   "route_cross_edges": 1
+  },
+  {
+   "a": "backlog",
+   "b": "orders",
+   "polarity": "+",
+   "loop_kinds": [
+    "B",
+    "R"
+   ],
+   "loop_color": null,
+   "route": {
+    "kind": "arc",
+    "points": [
+     [
+      646.6,
+      217.0
+     ],
+     [
+      636.5,
+      208.3
+     ],
+     [
+      626.2,
+      200.4
+     ],
+     [
+      615.9,
+      193.3
+     ],
+     [
+      605.6,
+      186.9
+     ],
+     [
+      595.1,
+      181.2
+     ],
+     [
+      584.6,
+      176.3
+     ],
+     [
+      574.0,
+      172.2
+     ],
+     [
+      563.3,
+      168.8
+     ],
+     [
+      552.6,
+      166.2
+     ],
+     [
+      541.8,
+      164.3
+     ],
+     [
+      530.9,
+      163.2
+     ],
+     [
+      519.9,
+      162.8
+     ],
+     [
+      508.9,
+      163.2
+     ],
+     [
+      497.8,
+      164.3
+     ],
+     [
+      486.6,
+      166.2
+     ],
+     [
+      475.3,
+      168.8
+     ],
+     [
+      464.0,
+      172.2
+     ],
+     [
+      452.6,
+      176.3
+     ],
+     [
+      441.1,
+      181.2
+     ],
+     [
+      429.6,
+      186.9
+     ],
+     [
+      417.9,
+      193.3
+     ],
+     [
+      406.2,
+      200.4
+     ],
+     [
+      394.5,
+      208.3
+     ],
+     [
+      382.6,
+      217.0
+     ]
+    ],
+    "arc": true,
+    "ctrl": [
+     525.2,
+     108.6
+    ]
+   },
+   "anchors": {
+    "a": [
+     646.62,
+     217.0
+    ],
+    "b": [
+     382.62,
+     217.0
+    ]
+   },
+   "arrow": [
+    519.9,
+    162.8
+   ],
+   "arrow_angle": 180.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "backlog",
+   "b": "production",
+   "polarity": "+",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "arc",
+    "points": [
+     [
+      681.0,
+      240.5
+     ],
+     [
+      693.7,
+      255.2
+     ],
+     [
+      706.5,
+      268.6
+     ],
+     [
+      719.2,
+      280.7
+     ],
+     [
+      731.9,
+      291.6
+     ],
+     [
+      744.7,
+      301.1
+     ],
+     [
+      757.4,
+      309.4
+     ],
+     [
+      770.2,
+      316.5
+     ],
+     [
+      782.9,
+      322.2
+     ],
+     [
+      795.6,
+      326.7
+     ],
+     [
+      808.4,
+      329.9
+     ],
+     [
+      821.1,
+      331.8
+     ],
+     [
+      833.9,
+      332.4
+     ],
+     [
+      846.6,
+      331.8
+     ],
+     [
+      859.4,
+      329.9
+     ],
+     [
+      872.1,
+      326.7
+     ],
+     [
+      884.9,
+      322.2
+     ],
+     [
+      897.7,
+      316.5
+     ],
+     [
+      910.4,
+      309.4
+     ],
+     [
+      923.2,
+      301.1
+     ],
+     [
+      935.9,
+      291.6
+     ],
+     [
+      948.7,
+      280.7
+     ],
+     [
+      961.5,
+      268.6
+     ],
+     [
+      974.2,
+      255.2
+     ],
+     [
+      987.0,
+      240.5
+     ]
+    ],
+    "arc": true,
+    "ctrl": [
+     833.8,
+     424.4
+    ]
+   },
+   "anchors": {
+    "a": [
+     681.0,
+     240.484
+    ],
+    "b": [
+     987.0,
+     240.484
+    ]
+   },
+   "arrow": [
+    833.9,
+    332.4
+   ],
+   "arrow_angle": 0.0,
+   "route_cross_edges": 1
+  },
+  {
+   "a": "production",
+   "b": "backlog",
+   "polarity": "-",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "arc",
+    "points": [
+     [
+      987.0,
+      231.5
+     ],
+     [
+      974.3,
+      216.8
+     ],
+     [
+      961.5,
+      203.4
+     ],
+     [
+      948.8,
+      191.3
+     ],
+     [
+      936.1,
+      180.4
+     ],
+     [
+      923.3,
+      170.9
+     ],
+     [
+      910.6,
+      162.6
+     ],
+     [
+      897.8,
+      155.5
+     ],
+     [
+      885.1,
+      149.8
+     ],
+     [
+      872.4,
+      145.3
+     ],
+     [
+      859.6,
+      142.1
+     ],
+     [
+      846.9,
+      140.2
+     ],
+     [
+      834.1,
+      139.6
+     ],
+     [
+      821.4,
+      140.2
+     ],
+     [
+      808.6,
+      142.1
+     ],
+     [
+      795.9,
+      145.3
+     ],
+     [
+      783.1,
+      149.8
+     ],
+     [
+      770.3,
+      155.5
+     ],
+     [
+      757.6,
+      162.6
+     ],
+     [
+      744.8,
+      170.9
+     ],
+     [
+      732.1,
+      180.4
+     ],
+     [
+      719.3,
+      191.3
+     ],
+     [
+      706.5,
+      203.4
+     ],
+     [
+      693.8,
+      216.8
+     ],
+     [
+      681.0,
+      231.5
+     ]
+    ],
+    "arc": true,
+    "ctrl": [
+     834.2,
+     47.6
+    ]
+   },
+   "anchors": {
+    "a": [
+     987.0,
+     231.516
+    ],
+    "b": [
+     681.0,
+     231.516
+    ]
+   },
+   "arrow": [
+    834.1,
+    139.6
+   ],
+   "arrow_angle": 180.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "orders",
+   "b": "production",
+   "polarity": "+",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "arc",
+    "points": [
+     [
+      382.6,
+      255.0
+     ],
+     [
+      409.2,
+      290.1
+     ],
+     [
+      435.8,
+      322.1
+     ],
+     [
+      462.5,
+      351.0
+     ],
+     [
+      489.1,
+      376.9
+     ],
+     [
+      515.7,
+      399.8
+     ],
+     [
+      542.3,
+      419.6
+     ],
+     [
+      568.9,
+      436.4
+     ],
+     [
+      595.5,
+      450.1
+     ],
+     [
+      622.2,
+      460.8
+     ],
+     [
+      648.8,
+      468.4
+     ],
+     [
+      675.4,
+      473.0
+     ],
+     [
+      702.0,
+      474.5
+     ],
+     [
+      728.6,
+      473.0
+     ],
+     [
+      755.2,
+      468.4
+     ],
+     [
+      781.8,
+      460.8
+     ],
+     [
+      808.5,
+      450.1
+     ],
+     [
+      835.1,
+      436.4
+     ],
+     [
+      861.7,
+      419.6
+     ],
+     [
+      888.3,
+      399.8
+     ],
+     [
+      914.9,
+      376.9
+     ],
+     [
+      941.5,
+      351.0
+     ],
+     [
+      968.1,
+      322.1
+     ],
+     [
+      994.8,
+      290.1
+     ],
+     [
+      1021.4,
+      255.0
+     ]
+    ],
+    "arc": true,
+    "ctrl": [
+     702.0,
+     694.0
+    ]
+   },
+   "anchors": {
+    "a": [
+     382.62,
+     255.0
+    ],
+    "b": [
+     1021.38,
+     255.0
+    ]
+   },
+   "arrow": [
+    702.0,
+    474.5
+   ],
+   "arrow_angle": 0.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "production",
+   "b": "inventory",
+   "polarity": "+",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      987.0,
+      236.0
+     ],
+     [
+      945.0,
+      236.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     987.0,
+     236.0
+    ],
+    "b": [
+     945.0,
+     236.0
+    ]
+   },
+   "arrow": [
+    966.0,
+    236.0
+   ],
+   "arrow_angle": 180.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "inventory",
+   "b": "orders",
+   "polarity": "-",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "vg",
+    "points": [
+     [
+      855.0,
+      240.5
+     ],
+     [
+      839.9,
+      265.0
+     ],
+     [
+      838.9,
+      266.3
+     ],
+     [
+      837.9,
+      267.5
+     ],
+     [
+      836.8,
+      268.6
+     ],
+     [
+      835.6,
+      269.7
+     ],
+     [
+      834.4,
+      270.6
+     ],
+     [
+      833.1,
+      271.5
+     ],
+     [
+      831.7,
+      272.3
+     ],
+     [
+      830.3,
+      273.1
+     ],
+     [
+      828.9,
+      273.7
+     ],
+     [
+      827.4,
+      274.3
+     ],
+     [
+      825.9,
+      274.7
+     ],
+     [
+      824.3,
+      275.0
+     ],
+     [
+      822.8,
+      275.3
+     ],
+     [
+      821.2,
+      275.5
+     ],
+     [
+      819.6,
+      275.5
+     ],
+     [
+      450.8,
+      275.5
+     ],
+     [
+      449.2,
+      275.3
+     ],
+     [
+      447.7,
+      275.0
+     ],
+     [
+      446.1,
+      274.7
+     ],
+     [
+      444.6,
+      274.3
+     ],
+     [
+      443.1,
+      273.7
+     ],
+     [
+      441.7,
+      273.1
+     ],
+     [
+      440.3,
+      272.3
+     ],
+     [
+      438.9,
+      271.5
+     ],
+     [
+      437.6,
+      270.6
+     ],
+     [
+      436.4,
+      269.7
+     ],
+     [
+      435.2,
+      268.6
+     ],
+     [
+      434.1,
+      267.5
+     ],
+     [
+      433.1,
+      266.3
+     ],
+     [
+      432.1,
+      265.0
+     ],
+     [
+      431.2,
+      263.7
+     ],
+     [
+      417.0,
+      240.5
+     ]
+    ],
+    "path_d": "M 855.0 240.5 L 840.8 263.7 A 24.8 24.8 0 0 1 819.6 275.5 L 452.4 275.5 A 24.8 24.8 0 0 1 431.2 263.7 L 417.0 240.5",
+    "via": [
+     [
+      855.0,
+      240.5
+     ],
+     [
+      833.5,
+      275.5
+     ],
+     [
+      438.5,
+      275.5
+     ],
+     [
+      417.0,
+      240.5
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     855.0,
+     240.484
+    ],
+    "b": [
+     417.0,
+     240.484
+    ]
+   },
+   "arrow": [
+    636.0,
+    275.5
+   ],
+   "arrow_angle": 180.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "inventory",
+   "b": "shipment",
+   "polarity": "+",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      855.0,
+      231.5
+     ],
+     [
+      813.0,
+      236.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     855.0,
+     231.516
+    ],
+    "b": [
+     813.0,
+     236.0
+    ]
+   },
+   "arrow": [
+    834.0,
+    233.8
+   ],
+   "arrow_angle": 173.9,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "shipment",
+   "b": "backlog",
+   "polarity": "-",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      723.0,
+      236.0
+     ],
+     [
+      681.0,
+      236.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     723.0,
+     236.0
+    ],
+    "b": [
+     681.0,
+     236.0
+    ]
+   },
+   "arrow": [
+    702.0,
+    236.0
+   ],
+   "arrow_angle": 180.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "production",
+   "b": "expansion",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "arc",
+    "points": [
+     [
+      1077.0,
+      240.5
+     ],
+     [
+      1084.2,
+      250.4
+     ],
+     [
+      1091.5,
+      259.5
+     ],
+     [
+      1098.7,
+      267.8
+     ],
+     [
+      1105.9,
+      275.1
+     ],
+     [
+      1113.2,
+      281.6
+     ],
+     [
+      1120.4,
+      287.3
+     ],
+     [
+      1127.6,
+      292.0
+     ],
+     [
+      1134.9,
+      295.9
+     ],
+     [
+      1142.1,
+      298.9
+     ],
+     [
+      1149.4,
+      301.1
+     ],
+     [
+      1156.6,
+      302.4
+     ],
+     [
+      1163.9,
+      302.8
+     ],
+     [
+      1171.1,
+      302.4
+     ],
+     [
+      1178.4,
+      301.1
+     ],
+     [
+      1185.6,
+      298.9
+     ],
+     [
+      1192.9,
+      295.9
+     ],
+     [
+      1200.1,
+      292.0
+     ],
+     [
+      1207.4,
+      287.3
+     ],
+     [
+      1214.7,
+      281.6
+     ],
+     [
+      1221.9,
+      275.1
+     ],
+     [
+      1229.2,
+      267.8
+     ],
+     [
+      1236.5,
+      259.5
+     ],
+     [
+      1243.7,
+      250.4
+     ],
+     [
+      1251.0,
+      240.5
+     ]
+    ],
+    "arc": true,
+    "ctrl": [
+     1163.7,
+     365.2
+    ]
+   },
+   "anchors": {
+    "a": [
+     1077.0,
+     240.484
+    ],
+    "b": [
+     1251.0,
+     240.484
+    ]
+   },
+   "arrow": [
+    1163.8,
+    302.9
+   ],
+   "arrow_angle": 0.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "expansion",
+   "b": "capacity",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      1251.0,
+      236.0
+     ],
+     [
+      1209.0,
+      236.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     1251.0,
+     236.0
+    ],
+    "b": [
+     1209.0,
+     236.0
+    ]
+   },
+   "arrow": [
+    1230.0,
+    236.0
+   ],
+   "arrow_angle": 180.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "capacity",
+   "b": "production",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      1119.0,
+      236.0
+     ],
+     [
+      1077.0,
+      236.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     1119.0,
+     236.0
+    ],
+    "b": [
+     1077.0,
+     236.0
+    ]
+   },
+   "arrow": [
+    1098.0,
+    236.0
+   ],
+   "arrow_angle": 180.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "leadtime",
+   "b": "orders",
+   "polarity": "+",
+   "loop_kinds": [
+    "B",
+    "R"
+   ],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      459.0,
+      236.0
+     ],
+     [
+      417.0,
+      236.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     459.0,
+     236.0
+    ],
+    "b": [
+     417.0,
+     236.0
+    ]
+   },
+   "arrow": [
+    438.0,
+    236.0
+   ],
+   "arrow_angle": 180.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "backlog",
+   "b": "leadtime",
+   "polarity": "+",
+   "loop_kinds": [
+    "B",
+    "R"
+   ],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      591.0,
+      236.0
+     ],
+     [
+      549.0,
+      236.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     591.0,
+     236.0
+    ],
+    "b": [
+     549.0,
+     236.0
+    ]
+   },
+   "arrow": [
+    570.0,
+    236.0
+   ],
+   "arrow_angle": 180.0,
+   "route_cross_edges": 0
+  }
+ ],
+ "bars": {},
+ "annotations": {
+  "legend": {
+   "corner": "tl",
+   "x": 12,
+   "y": 12,
+   "w": 221,
+   "h": 18,
+   "lang": "zh",
+   "min_gap": 184.0
+  }
+ },
+ "meta": {
+  "rows": 1,
+  "rowY": [
+   156
+  ],
+  "pitch": 80,
+  "deg0": [],
+  "cardH": 44,
+  "fs": [
+   12.5,
+   14.0
+  ],
+  "recipe": "auto-v2",
+  "line_style": "straight",
+  "position_engine": "flowgrid-construct",
+  "mode_decision_trace": {
+   "engine": "flowgrid-construct",
+   "placement": "layered",
+   "manual": false,
+   "rules": [
+    {
+     "tier": 1,
+     "rule": "symmetric (shared-edge bowtie)",
+     "triggered": false,
+     "reason": "core n=10, edges m=16 (need exactly 4 core nodes / 5 edges)",
+     "trial_gate": null
+    },
+    {
+     "tier": 1,
+     "rule": "bowtie-vertex",
+     "triggered": false,
+     "reason": "13 simple loops enumerated (need exactly 2)",
+     "trial_gate": null
+    },
+    {
+     "tier": 2,
+     "rule": "spine-wing",
+     "triggered": false,
+     "reason": "no hub-pair candidate: no directed edge whose endpoints share 3..4 common neighbors",
+     "trial_gate": null
+    },
+    {
+     "tier": 3,
+     "rule": "column-chain",
+     "triggered": false,
+     "reason": "longest simple loop k=6 (need 3..4)",
+     "trial_gate": null
+    },
+    {
+     "tier": 4,
+     "rule": "ring-cycle",
+     "triggered": false,
+     "reason": "not loop-dominated: main-ring coverage < n-2 and non-bridge edge ratio 0.86 < 0.9",
+     "trial_gate": null
+    },
+    {
+     "tier": 6,
+     "rule": "flow-grid",
+     "triggered": true,
+     "reason": "main chain 10/10 nodes (>= 0.5n)",
+     "trial_gate": "pass"
+    }
+   ],
+   "fallback": {
+    "used": true,
+    "reason": "no structural mode triggered — layered path"
+   },
+   "legacy_band_exemption": {
+    "triggered": true,
+    "detail": "layered: keeps the registered v0.7.2 anchor-band baseline ratios (CI BASELINE_BAND lock); the enhanced mid-band re-anchor + mutual-straight reroute channels are spine-wing only"
+   }
+  },
+  "clearance": 16,
+  "router_cross_pairs": 1,
+  "anchor_snap_deferred": null,
+  "mutual_lens": {
+   "pairs": [
+    {
+     "pair": [
+      "backlog",
+      "orders"
+     ],
+     "status": "lens",
+     "sag": [
+      54.2,
+      54.2
+     ],
+     "delivered_form": "lens-double-arc",
+     "reason": "readable double arc (lens)"
+    },
+    {
+     "pair": [
+      "backlog",
+      "production"
+     ],
+     "chord_tilt_deg": 0.0,
+     "status": "blocked",
+     "reasons": [
+      "corner:cross:5",
+      "golden:clearance:4:2.9,cross:5,clearance:5:2.9,sep:9.0"
+     ],
+     "sag": [
+      91.95,
+      91.95
+     ],
+     "delivered_form": "lens-double-arc",
+     "reason": "readable double arc (blocked)"
+    }
+   ],
+   "k": 0.32,
+   "tilt_max_deg": 37.4
+  },
+  "edge_rules": null,
+  "loop_arcs": {
+   "rule": "loop-member lines (not mutual pairs) default to a straight chord (owner ruling 2026-11-30, edge-placement-rules-v1 sections 21.4 / 21.8); an arc is drawn only where the straight chord fails the hard gates (forced arc, measured reason in fallbacks)",
+   "preferred": 10,
+   "straight_delivered": 7,
+   "arced": 2,
+   "opposite_side_arcs": 0,
+   "templated": 0,
+   "mutual_pair_non_arc": 0,
+   "fallbacks": [
+    {
+     "edge": "orders->production",
+     "delivered": "arc",
+     "preferred_arc": "forced: presses 4 box(es); crosses 2 routed line(s); clearance deficit 13.0px"
+    },
+    {
+     "edge": "inventory->orders",
+     "delivered": "vg (anchor-snap joint detour)",
+     "preferred_arc": "forced: presses 3 box(es); crosses 1 routed line(s); clearance deficit 13.0px"
+    },
+    {
+     "edge": "production->expansion",
+     "delivered": "arc",
+     "preferred_arc": "forced: presses 1 box(es); clearance deficit 13.0px"
+    }
+   ]
+  },
+  "solver_available": true,
+  "flow_grid": {
+   "chain": [
+    "demand",
+    "forecast",
+    "orders",
+    "leadtime",
+    "backlog",
+    "shipment",
+    "inventory",
+    "production",
+    "capacity",
+    "expansion"
+   ],
+   "col_pitch": 132,
+   "main_y": 172
+  },
+  "routing_math": "visibility-graph Dijkstra shortest path (clearance-inflated obstacles) + tangent-arc fillet smoothing (G1, clearance-verified); crossing dual-caliber: router theory vs Liang-Barsky delivered geometry",
+  "method": "layered + crossing-minimization (CP-SAT if available) with straight/arc first-class routing and visibility-graph detour; hard gates: box-over-line=0, edge-box clearance>=16px"
+ },
+ "delivery": "stdraw-cli",
+ "interactive": false,
+ "engine_version": "0.11.0"
+}

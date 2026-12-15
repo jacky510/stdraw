@@ -1,0 +1,210 @@
+{
+ "loops": [
+  {
+   "id": "R1",
+   "label": "开采扩张",
+   "declared_kind": "R",
+   "nodes": [
+    "population",
+    "demand",
+    "extraction",
+    "stock"
+   ],
+   "closed": true,
+   "walk": [
+    "population",
+    "demand",
+    "extraction",
+    "stock",
+    "population"
+   ],
+   "neg_edges": 2,
+   "parity_kind": "R",
+   "kind_consistent": true
+  },
+  {
+   "id": "B1",
+   "label": "资源约束",
+   "declared_kind": "B",
+   "nodes": [
+    "demand",
+    "extraction",
+    "stock",
+    "scarcity",
+    "price"
+   ],
+   "closed": true,
+   "walk": [
+    "demand",
+    "extraction",
+    "stock",
+    "scarcity",
+    "price",
+    "demand"
+   ],
+   "neg_edges": 3,
+   "parity_kind": "B",
+   "kind_consistent": true
+  },
+  {
+   "id": "B2",
+   "label": "监管介入",
+   "declared_kind": "B",
+   "nodes": [
+    "extraction",
+    "stock",
+    "scarcity",
+    "regulation"
+   ],
+   "closed": true,
+   "walk": [
+    "extraction",
+    "stock",
+    "scarcity",
+    "regulation",
+    "extraction"
+   ],
+   "neg_edges": 3,
+   "parity_kind": "B",
+   "kind_consistent": true
+  },
+  {
+   "id": "R2",
+   "label": "效率回弹",
+   "declared_kind": "R",
+   "nodes": [
+    "scarcity",
+    "efficiency",
+    "substitution",
+    "demand",
+    "extraction",
+    "stock"
+   ],
+   "closed": false,
+   "walk": null,
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": false
+  },
+  {
+   "id": "R3",
+   "label": "需求扩张",
+   "declared_kind": "R",
+   "nodes": [
+    "consumption",
+    "demand",
+    "extraction",
+    "stock",
+    "population"
+   ],
+   "closed": false,
+   "walk": null,
+   "neg_edges": 0,
+   "parity_kind": "R",
+   "kind_consistent": true
+  },
+  {
+   "id": "xauto1",
+   "label": "替代抑制",
+   "declared_kind": "B",
+   "nodes": [
+    "demand",
+    "extraction",
+    "stock",
+    "scarcity",
+    "efficiency",
+    "substitution"
+   ],
+   "closed": true,
+   "walk": [
+    "demand",
+    "extraction",
+    "stock",
+    "scarcity",
+    "efficiency",
+    "substitution",
+    "demand"
+   ],
+   "neg_edges": 3,
+   "parity_kind": "B",
+   "kind_consistent": true
+  }
+ ],
+ "problems": [
+  "loop R2 (效率回弹) not closed: tagged edges cannot walk from scarcity back to itself",
+  "loop R2 (效率回弹) declares R but polarity parity is actually B (negative edges 1)",
+  "loop R3 (需求扩张) not closed: tagged edges cannot walk from consumption back to itself"
+ ],
+ "extra_cycles": [
+  {
+   "nodes": [
+    "demand",
+    "extraction",
+    "population",
+    "stock"
+   ],
+   "kind": "R",
+   "neg_edges": 2,
+   "matches_declared": "R1"
+  },
+  {
+   "nodes": [
+    "demand",
+    "efficiency",
+    "extraction",
+    "scarcity",
+    "stock",
+    "substitution"
+   ],
+   "kind": "B",
+   "neg_edges": 3,
+   "matches_declared": "R2"
+  },
+  {
+   "nodes": [
+    "demand",
+    "extraction",
+    "price",
+    "scarcity",
+    "stock"
+   ],
+   "kind": "B",
+   "neg_edges": 3,
+   "matches_declared": "B1"
+  },
+  {
+   "nodes": [
+    "extraction",
+    "regulation",
+    "scarcity",
+    "stock"
+   ],
+   "kind": "B",
+   "neg_edges": 3,
+   "matches_declared": "B2"
+  }
+ ],
+ "summary": {
+  "declared": 6,
+  "closed": 4,
+  "kind_consistent": 5,
+  "enumerated": 4,
+  "undeclared": 0,
+  "problems": 3
+ },
+ "pass": false,
+ "repair_hints": [
+  {
+   "problem": "loop R2 kind R != polarity parity B",
+   "fix": "loop R2 \"效率回弹\" \"B\" [scarcity, efficiency, substitution, demand, extraction, stock]"
+  },
+  {
+   "problem": "loop R2 not closed",
+   "fix": "loop R2 \"效率回弹\" \"B\" [demand, extraction, stock, scarcity, efficiency, substitution] — re-declare over the enumerated closed walk, then tag its edges with @loops R2"
+  },
+  {
+   "problem": "loop R3 not closed",
+   "fix": "tag the missing edges of the cycle through (consumption, demand, extraction, stock, population) with @loops R3 so the walk closes"
+  }
+ ]
+}

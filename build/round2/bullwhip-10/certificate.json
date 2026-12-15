@@ -1,0 +1,372 @@
+{
+ "tool": "stdraw",
+ "version": "0.11.0",
+ "layer": "2D",
+ "graph": "bullwhip-10",
+ "n": 10,
+ "m": 16,
+ "coords": "delivered/rounded",
+ "recipe": "auto-v2",
+ "line_style": "straight",
+ "placement": "layered",
+ "mode_decision_trace": {
+  "engine": "flowgrid-construct",
+  "placement": "layered",
+  "manual": false,
+  "rules": [
+   {
+    "tier": 1,
+    "rule": "symmetric (shared-edge bowtie)",
+    "triggered": false,
+    "reason": "core n=10, edges m=16 (need exactly 4 core nodes / 5 edges)",
+    "trial_gate": null
+   },
+   {
+    "tier": 1,
+    "rule": "bowtie-vertex",
+    "triggered": false,
+    "reason": "13 simple loops enumerated (need exactly 2)",
+    "trial_gate": null
+   },
+   {
+    "tier": 2,
+    "rule": "spine-wing",
+    "triggered": false,
+    "reason": "no hub-pair candidate: no directed edge whose endpoints share 3..4 common neighbors",
+    "trial_gate": null
+   },
+   {
+    "tier": 3,
+    "rule": "column-chain",
+    "triggered": false,
+    "reason": "longest simple loop k=6 (need 3..4)",
+    "trial_gate": null
+   },
+   {
+    "tier": 4,
+    "rule": "ring-cycle",
+    "triggered": false,
+    "reason": "not loop-dominated: main-ring coverage < n-2 and non-bridge edge ratio 0.86 < 0.9",
+    "trial_gate": null
+   },
+   {
+    "tier": 6,
+    "rule": "flow-grid",
+    "triggered": true,
+    "reason": "main chain 10/10 nodes (>= 0.5n)",
+    "trial_gate": "pass"
+   }
+  ],
+  "fallback": {
+   "used": true,
+   "reason": "no structural mode triggered — layered path"
+  },
+  "legacy_band_exemption": {
+   "triggered": true,
+   "detail": "layered: keeps the registered v0.7.2 anchor-band baseline ratios (CI BASELINE_BAND lock); the enhanced mid-band re-anchor + mutual-straight reroute channels are spine-wing only"
+  }
+ },
+ "loop_arcs": {
+  "rule": "loop-member lines (not mutual pairs) default to a straight chord (owner ruling 2026-11-30, edge-placement-rules-v1 sections 21.4 / 21.8); an arc is drawn only where the straight chord fails the hard gates (forced arc, measured reason in fallbacks)",
+  "preferred": 10,
+  "straight_delivered": 7,
+  "arced": 2,
+  "opposite_side_arcs": 0,
+  "templated": 0,
+  "mutual_pair_non_arc": 0,
+  "fallbacks": [
+   {
+    "edge": "orders->production",
+    "delivered": "arc",
+    "preferred_arc": "forced: presses 4 box(es); crosses 2 routed line(s); clearance deficit 13.0px"
+   },
+   {
+    "edge": "inventory->orders",
+    "delivered": "vg (anchor-snap joint detour)",
+    "preferred_arc": "forced: presses 3 box(es); crosses 1 routed line(s); clearance deficit 13.0px"
+   },
+   {
+    "edge": "production->expansion",
+    "delivered": "arc",
+    "preferred_arc": "forced: presses 1 box(es); clearance deficit 13.0px"
+   }
+  ]
+ },
+ "metrics": {
+  "crossings": 1,
+  "crossing_details": [
+   {
+    "edges": [
+     "backlog->production",
+     "inventory->orders"
+    ]
+   }
+  ],
+  "visual_crossings": 3,
+  "fan_visual_crossings": 2,
+  "visual_crossing_details": [
+   {
+    "edges": [
+     "orders->backlog",
+     "orders->production"
+    ],
+    "at": [
+     408,
+     288
+    ],
+    "fan_pair": true
+   },
+   {
+    "edges": [
+     "orders->backlog",
+     "inventory->orders"
+    ],
+    "at": [
+     595,
+     276
+    ],
+    "fan_pair": true
+   },
+   {
+    "edges": [
+     "backlog->production",
+     "inventory->orders"
+    ],
+    "at": [
+     714,
+     276
+    ],
+    "fan_pair": false
+   }
+  ],
+  "box_press_1px": 0,
+  "routing_router_pairs": 1,
+  "press_details": [],
+  "edge_box_min_clear": 17.1,
+  "anchor_violations": 0,
+  "anchor_details": [],
+  "anchor_standard_violations": 0,
+  "anchor_standard_details": [],
+  "anchor_exemptions": [],
+  "endpoint_box_body_bad": 0,
+  "avg_edge_length": 199.8,
+  "row_align_rate": 1.0,
+  "min_card_gap": 36.0,
+  "spacing_cv": 0.0,
+  "column_snap24_rate": 0.5,
+  "mutual_pair_min_sep": 9.0,
+  "mutual_pair_details": [
+   {
+    "pair": [
+     "orders<->backlog",
+     43.5
+    ]
+   },
+   {
+    "pair": [
+     "backlog<->production",
+     9.0
+    ]
+   }
+  ],
+  "line_line_coincident_pairs": 0,
+  "line_line_coincident_details": [],
+  "loop_cohesion_spread": {
+   "R1": 0.2055,
+   "R5": 0.2055,
+   "B1": 0.5137,
+   "B2": 0.3082,
+   "B4": 0.3082,
+   "R2": 0.2055,
+   "xauto1": 0.5137,
+   "xauto2": 0.5137,
+   "xauto3": 0.5137,
+   "xauto4": 0.5137,
+   "xauto5": 0.5137
+  },
+  "center_offset_x": 0.0,
+  "line_kind_counts": {
+   "line": 9,
+   "arc": 6,
+   "vg": 1
+  },
+  "mutual_wedge_pairs": 0,
+  "mutual_wedge_details": [],
+  "bbox": [
+   1284,
+   44
+  ],
+  "mutual_pairs_closed_count": 1,
+  "mutual_pairs_closed": [
+   {
+    "pair": [
+     "backlog",
+     "orders"
+    ],
+    "status": "lens",
+    "variant": "lens",
+    "sep": 43.5,
+    "bulge": [
+     0.205,
+     0.205
+    ],
+    "delivered_form": "lens-double-arc",
+    "reason": "readable double arc (lens)",
+    "sag": [
+     54.2,
+     54.2
+    ]
+   }
+  ],
+  "mutual_pairs_exempt": [
+   {
+    "pair": [
+     "backlog",
+     "production"
+    ],
+    "status": "blocked",
+    "reasons": [
+     "corner:cross:5",
+     "golden:clearance:4:2.9,cross:5,clearance:5:2.9,sep:9.0"
+    ],
+    "delivered_form": "lens-double-arc",
+    "reason": "readable double arc (blocked)",
+    "sag": [
+     91.95,
+     91.95
+    ]
+   }
+  ],
+  "mutual_pairs_open": [],
+  "legend": {
+   "corner": "tl",
+   "x": 12,
+   "y": 12,
+   "w": 221,
+   "h": 18,
+   "lang": "zh"
+  },
+  "legend_min_gap": 184.0
+ },
+ "gates": {
+  "box_press_zero": true,
+  "edge_box_clear_ge_16": true,
+  "anchors_smooth": true,
+  "anchors_standard": true,
+  "min_gap_ge_16": true,
+  "cv_le_035": true,
+  "pitch_uniform": true,
+  "column_snap24_ge_060": false,
+  "mutual_pairs_separated": true,
+  "lines_no_coincidence": true,
+  "mutual_pairs_closed": true,
+  "visual_crossings_zero": false,
+  "loop_labels_clear": "N/A",
+  "legend_clear": true,
+  "routing_consistent": true
+ },
+ "gates_passed": "12/14",
+ "reports": {
+  "crossings_zero": false,
+  "crossings_note": "soft target: <=2 crossings allowed when placement regularity holds (product call: some line intersection is acceptable; order and elegance come first); grading caliber unchanged (best = all hard gates + 0 crossings)",
+  "row_align_ge_060": true,
+  "row_align_note": "report item: row alignment is no longer a veto (hand-pulled samples show row_align delta ~= 0)",
+  "anchor_alloc": {
+   "per_side_max": 3,
+   "min_side_spacing": 4.5,
+   "violations": [
+    "backlog side E: 3 anchors (max 2)",
+    "backlog side E: anchor spacing 4.5px (min 12)",
+    "backlog side E: anchor spacing 4.5px (min 12)",
+    "expansion side W: anchor spacing 4.5px (min 12)",
+    "inventory side W: anchor spacing 9.0px (min 12)",
+    "orders side E: anchor spacing 4.5px (min 12)",
+    "production side E: anchor spacing 4.5px (min 12)",
+    "production side W: 3 anchors (max 2)",
+    "production side W: anchor spacing 4.5px (min 12)",
+    "production side W: anchor spacing 4.5px (min 12)"
+   ]
+  },
+  "axial_web_reports": {
+   "on_line_placement": [
+    {
+     "node": "orders",
+     "on": "demand-backlog",
+     "offset_px": 0.0
+    },
+    {
+     "node": "backlog",
+     "on": "demand-inventory",
+     "offset_px": 0.0
+    },
+    {
+     "node": "forecast",
+     "on": "demand-orders",
+     "offset_px": 0.0
+    },
+    {
+     "node": "inventory",
+     "on": "demand-production",
+     "offset_px": 0.0
+    }
+   ],
+   "note": "report items (line-centric axial-web family, round-2 spec v3 task B; report-only, do not gate; founder fixture benchmarks/manual/tragedycloud: axis <= 4px, mirror 0.4-2.6deg, on-line 3.5px)"
+  },
+  "loop_lines_straight": false,
+  "loop_lines_note": "report item: 7/10 loop-member lines delivered as straight chords (owner ruling 2026-11-30), 0 by the placement mode's constructed template; 2 forced arc(s) (0 bulging into the loop) and 3 other non-straight delivery(ies) with measured reasons in loop_arcs.fallbacks",
+  "arrows_at_midpoint": true,
+  "arrows_midpoint_note": "report item (owner rule 2026-12-06): all delivered arrowheads sit on the path midpoint with the heading carrying direction; 0 edge(s) off-pose: none"
+ },
+ "grade": "uncertified",
+ "grade_note": "hard gates not all passed or crossings > 2 — honestly ungraded; a certificate bought with a relaxed budget never poses as a finished product",
+ "proven_optimal": null,
+ "gap": null,
+ "exactness": {
+  "computed": false,
+  "proven_optimal": null,
+  "gap": null,
+  "crossing_number": null,
+  "lb": null,
+  "coverage": null,
+  "method": "crossing-number exactness not computed (pass --exact to compute)",
+  "scope": "proven_optimal holds only relative to the model class defined in docs/crossing-exact.md sections 1-5: the good-drawing crossing-number caliber (adjacent edges do not cross, each pair at most once, no three edges through one point), the 2-edge-connected core family after safe reduction, and the planar-subgraph x full-embedding family covered by the B&B. No optimality claim is made over the full metric set or an arbitrary drawing space."
+ },
+ "regularity": {
+  "structure": "general",
+  "cycle_polygon_deviation": null,
+  "chain_straightness": null,
+  "symmetry_axis_alignment": 1.0,
+  "dominant": "symmetry_axis_alignment"
+ },
+ "honest_notes": [
+  "annotation layer replaced by legend",
+  "Hard-gate caliber: box press = 0 (1px margin), edge-box clearance >= 16px, smooth anchors, simple-graph regularity",
+  "Mutual pairs (a<->b bidirectional edges): two-line minimum distance >= 4px (lens double-arc / parallel offset / outer detour; merging back into a double-arrowhead line is forbidden; card-piercing counting deduped per edge x card)",
+  "Line-line visual coincidence pairs = 0 (any two lines running in parallel within <1px over >8px count as coincident; momentary meetings at endpoint anchors excluded; machine-checkable metric)",
+  "Dual crossing accounting: the routing-theory per-edge hit count sum / 2 must equal the delivered-geometry recheck count; on mismatch the certificate is refused",
+  "Routing math: obstacle avoidance = clearance-inflated obstacle visibility graph Dijkstra shortest path (exactly optimal on the graph; vs the true continuous-space shortest path around rounded-corner obstacles, at most (2 - pi/2) x inflation margin px more per hugging corner); smoothing = tangent arcs at bends (G1 tangent-continuous, bounded curvature); convex tangent arcs dip toward the obstacle side by r*(1/cos(theta/2) - 1), bounded by the inflation margin"
+ ],
+ "no_zero_crossing_claim_for_all_graphs": "CLDs are often non-planar; the crossing count is an objective-function minimization term, not a theorem guarantee. This certificate holds only for this graph and this layout",
+ "interactive": "no",
+ "drag_layer": "no",
+ "caliber": "v2-hardgates",
+ "grade_semantics": "v2-hardgates caliber: best = 0 line crossings AND all placement-specific hard gates AND anchors_standard AND visual_crossings_zero AND dual crossing accounting; else uncertified (honest no-grade). Soft targets (crossings <= 2, row alignment) are layout objective-function report items, NOT certificate gates. Tokens: best | uncertified (2D certificate field); `3d` is a historical read-back token only, so pre-0.10.0 certificates still validate -- the 3D delivery path it described was removed in 0.10.0. second was removed in v0.7.15+ (logically unreachable). Single source: docs/grading-contract.md",
+ "blocking_gates": [
+  "column_snap24_ge_060",
+  "visual_crossings_zero"
+ ],
+ "deliverable": true,
+ "repair_hints": [
+  {
+   "gate": "column_snap24_ge_060",
+   "hint": "columns off the 24px snap: declare @pair on the variables that should align, or split the graph by loops",
+   "retry": true
+  },
+  {
+   "gate": "visual_crossings_zero",
+   "hint": "lines cross mid-air: declare @main (center the main structure) and @order (reading order) to steer placement, or split the graph by loops",
+   "retry": true,
+   "edge": "orders<->backlog"
+  }
+ ]
+}
