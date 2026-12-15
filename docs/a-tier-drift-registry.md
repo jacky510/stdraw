@@ -1623,3 +1623,50 @@ leg2: {"gate": "visual_crossings_zero", "hint": "...", "retry": true, "edge": "N
 - `tests/golden/baseline.json`：8/8 重祝福（e9570e1，授权保留至届时全绿兑现）；`tests/baselines/` ortho-v1 未动。
 - `STDRAW_PIN`（8777 消费 classic-cld 产物）：本轮引擎字节漂移以本登记如实回报，禁静默更新；pin 升级须与引擎发版对齐（版本收尾须 jacky 在场批）。
 - 残差 refine 保持 opt-in（`STDRAW_REFINE=1`）：默认开实测会让全量与 sweep 膨胀数倍（burden 两测试文件 12 分钟未完，每触发图最多 25 组合 × 全链探针）；parity 量器同源已具备。
+
+---
+
+## 23. 登记 #23：布位引擎均衡——环形间距均衡 + 箭头中点 + 内部线全直线 + 16 锚位弦搜索（feat/placement-balance-midarrow，2026-12-07）
+
+### 23.1 批准来源与变更内容
+
+- **批准**：布位引擎均衡卡（default 派单 2026-12-07；承接 #22 移交的 burden CV 带 xfail 与靶图 quick→dependence 角弧死结）+ owner 规则 2026-12-06 两项（内部线缺省直线 §21.11 zh/en 双表；箭头一律线段中点）。
+- **变更内容**：① `place_ring` 联合残差均衡相位（declared-loop + greedy CV>0.15 触发，8×8≤64 组合，(交叉,CV) 严格更优采纳，`meta.ring.balance` 记录 + 内容键 memo + trial 门回退）；② 箭头一律线段中点（单一源 `annotations.edge_arrow_pose`；弧=贝塞尔 t=0.5、折线=弧长中点+切线；静态渲染/交互 viewer/图例三处同源；证书报告项 `arrows_at_midpoint` 同源复测）；③ 内部线全直线：`straighten_degenerate_arcs` 终检扩展到声明环成员的 vg/poly/lane/detour 族（§21.11），梯子弦收窄到 **16 标准锚位集**（owner 11-09 默认附着口径）+ 16 锚位全集对弦搜索（方向贴近优先、锚 id 序确定枚举）；④ 陈旧 arrow 根修：`_layout_pipeline` 末尾按最终 route 重导全部 arrow；⑤ 使能件：claim-steal 接受弧持有者、joint pass 侧面不一致不跳过、楔形计入证书度量 `mutual_wedge_pairs` + `_cert_guard` 元组、hint-ring 降级豁免；⑥ 规则文档 zh §21.11 + en 同名节。
+
+### 23.2 两腿口径
+
+- 基线腿 = main `faf5836`（**纯净性双证**：main 检出渲靶图与 base 腿逐字节一致；burnout 等 5 图 base 保留 vg 族 = 真 faf5836 行为；5 张 n20 TIMEOUT 补测图曾从工作树误渲（卡码态），已用 main 检出重渲替换并核对 index）。
+- 改后腿 = `feat/placement-balance-midarrow` 最终码（`f51b00f`）全量重渲 60 图（classic 族在 16 锚位弦搜索落地后单独刷新）。
+- 同机双腿，`sweep_tiers.py --tier A --budget 1500`（600s 预算曾掐断 5 张 n20 图；父卡先例 i18=763s，1500s 下全部自然完成）。
+
+### 23.3 汇总（实测）
+
+| 项 | 数 |
+|---|---|
+| 靶图（转嫁负担）auto | grade best、门 13/13、全局 CV **0.0**（≤0.15 达标；均衡前 0.252）、角弧 0、交叉 0、绕行 **1.0002**（≤1.1）、8/8 边直线、箭头全部线段中点 |
+| **grade 回退** | **0**（grade 升级 0；classic **20/20 best→best**） |
+| 全量 pytest | 735 passed, 2 skipped, 3 xfailed, 0 failed (1:15:26; 3 xfail = wide-comb strict x2 + burden auto wedge residual x1, all registered) |
+| ci_checks | all phases green except the wide-comb pre-existing gap (B-layer hub_edges_straight + anchors_standard, proven identical on main faf5836 = pre-existing, not introduced here; golden 8/8 / conformance 93/93 / language gate K / publishing face / D0 / t15 refusal leg all green) |
+| 金标准 | 8/8 ALL GREEN（baseline identical） |
+| conformance | **93/93 = 100%、非 Y8 = 0**（16 锚位弦搜索后终测） |
+| 发布面 | check_publishing_face OK（3 demo pin + 4 gallery pin，最终码重渲 + manifest 重钉） |
+| 泄漏门 | clean（无卡号/绝对路径入 tracked 文件与 commit message） |
+
+### 23.4 残差与逐图归因
+
+- **靶图楔形残留（诚实降级）**：2 对互指楔形（fundamental↔problem、problem↔symptom_fix，各 **10.96°** > 1° 带）。几何与 faf5836 基线**逐字节一致**（8 边 anchors diff=0）——基线即有，非本卡回退；本卡新增度量在最终交付锚上量出真实值（旧计 1 为管线中途陈旧计数，与陈旧 arrow 同病）。lens 电池全拒 / joint mirror 拒 / claim-steal 不能腾双锚 → 缺多边协同重锚机制。
+- **wide-comb 夹具死结（既存缺口实证）**：hdd-wide-tickers 在 **faf5836 main 上即 uncertified**（hub_edges_straight + anchors_standard 2 门红，main 检出复现实测）——#22「ci_checks 全绿」口径与 main 实态不符，本卡如实登记；strict xfail ×2 维持。
+- **classic 直化**：burnout/classic-cld/induced-demand/limits-to-growth/urban-migration 等 vg 族成员经终检转直线（`straightened_from=loop-member-recheck`）；随机语料无声明环，字节零漂移。
+- **16 锚位弦搜索的来历**：直化梯子的 ±10/20/30 偏移变体曾交付 8 个脱锚端点（4 classic 图，撞 16 锚位口径）→ 弦收窄 + 全集对搜索后，conformance 93/93 与 16 锚位成员测试同时满足，mirror/degenerate 断言按最终几何重录（3 条，理由在案）。
+- n10-i03：#22.4 已登记，本卡未动。
+
+### 23.5 冻结基线处置与 byte-pinned 消费方
+
+- `tests/golden/baseline.json`：8/8 baseline identical（16 锚位弦搜索未触金标准图字节）；无需再祝福。
+- `STDRAW_PIN`（8777 消费 classic-cld 产物）：classic-cld 几何经本卡变更（均衡 + 直化 + 锚位弦），8777 侧字节漂移以本登记如实回报，禁静默更新；pin 升级须与引擎发版对齐。
+- refine 保持 opt-in（`STDRAW_REFINE=1`）：均衡后布位不依赖 refine 达标（靶图全绿为默认路径实测）。
+
+### 23.6 移交
+
+- follow-up 卡：**多边协同重锚机制**（靶图互指楔形 2 对 + wide-comb 角弧槽位死结），证据与验收带在卡面。
+

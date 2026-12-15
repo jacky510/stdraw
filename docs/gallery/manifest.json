@@ -7,9 +7,9 @@
  "images": [
   {
    "png": "classic-cld-2d.png",
-   "sha256": "7c98257419f0a68bd4931575b3f8e4e993a07e2183715a51ca2b011da22e5b20",
+   "sha256": "1549ce5ee085f3a7aaaab2f9d95025b830df3857ee9f0a77584e19490882a2ee",
    "source": "demos/classic-cld-2d.html",
-   "source_sha256": "5cdc27027c6d6485f97e27dd5a302963c22b6ee69137ad3a30ef562afafd3347"
+   "source_sha256": "864c28d1901173c529f48d171d3342cdce376376990624743afe62742837be3a"
   },
   {
    "png": "debt-spiral-2d.png",
@@ -25,9 +25,9 @@
   },
   {
    "png": "certificate.png",
-   "sha256": "a40b59505019db553f84bfc9e4cd588bd18a8a06efe5bebaec722597c63b8301",
+   "sha256": "1898d5242688e0a2b0f25b92acf62fa75956eef1ae6738829f3e2e1402472bd7",
    "source": "demos/classic-certificate.json",
-   "source_sha256": "bd9de20a2a81c087a3ca7f4e019e5f870f5958313da340581e57862f0b8c463f"
+   "source_sha256": "ecee1fe3627c93be51b79033f5a41d5250dfe449aff023e4e385828589174ee6"
   }
  ]
 }

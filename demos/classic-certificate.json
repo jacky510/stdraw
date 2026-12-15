@@ -202,7 +202,7 @@
  "loop_arcs": {
   "rule": "loop-member lines (not mutual pairs) default to a straight chord (owner ruling 2026-11-30, edge-placement-rules-v1 sections 21.4 / 21.8); an arc is drawn only where the straight chord fails the hard gates (forced arc, measured reason in fallbacks)",
   "preferred": 9,
-  "straight_delivered": 7,
+  "straight_delivered": 9,
   "arced": 0,
   "opposite_side_arcs": 0,
   "templated": 0,
@@ -210,8 +210,8 @@
   "fallbacks": [
    {
     "edge": "potential->rate",
-    "delivered": "vg (anchor-snap joint detour)",
-    "preferred_arc": "clean against the FINAL routes, but no standard-anchor pair admitted it at decision time"
+    "delivered": "line",
+    "preferred_arc": "loop-member terminal recheck (sag=0.00px; the terminal chord is gate-clean, so the straight chord is delivered)"
    },
    {
     "edge": "crowding->quickfix",
@@ -225,8 +225,8 @@
    },
    {
     "edge": "sideeffect->crowding",
-    "delivered": "vg (anchor-snap joint detour)",
-    "preferred_arc": "clean against the FINAL routes, but no standard-anchor pair admitted it at decision time"
+    "delivered": "line",
+    "preferred_arc": "loop-member terminal recheck (sag=0.00px; the terminal chord is gate-clean, so the straight chord is delivered)"
    }
   ]
  },
@@ -278,8 +278,7 @@
   },
   "center_offset_x": 7.0,
   "line_kind_counts": {
-   "line": 9,
-   "vg": 2,
+   "line": 11,
    "arc": 2
   },
   "mutual_wedge_pairs": 2,
@@ -338,7 +337,7 @@
   "row_align_ge_060": true,
   "row_align_note": "report item: row alignment is no longer a veto (hand-pulled samples show row_align delta ~= 0)",
   "loop_lines_straight": true,
-  "loop_lines_note": "report item: 7/9 loop-member lines delivered as straight chords (owner ruling 2026-11-30), 0 by the placement mode's constructed template; 0 forced arc(s) (0 bulging into the loop) and 2 other non-straight delivery(ies) with measured reasons in loop_arcs.fallbacks; 2 mutual-pair loop member(s) delivered as a non-arc (lens / rule-8 contract, not scored)",
+  "loop_lines_note": "report item: 9/9 loop-member lines delivered as straight chords (owner ruling 2026-11-30), 0 by the placement mode's constructed template; 0 forced arc(s) (0 bulging into the loop) and 2 other non-straight delivery(ies) with measured reasons in loop_arcs.fallbacks; 2 mutual-pair loop member(s) delivered as a non-arc (lens / rule-8 contract, not scored)",
   "arrows_at_midpoint": true,
   "arrows_midpoint_note": "report item (owner rule 2026-12-06): all delivered arrowheads sit on the path midpoint with the heading carrying direction; 0 edge(s) off-pose: none"
  },
