@@ -309,9 +309,12 @@ class PortfolioEndToEndTests(unittest.TestCase):
         pf = (v4.get("meta") or {}).get("portfolio")
         self.assertIsNotNone(pf)
         self.assertTrue(pf.get("quick_trace"))
-        self.assertIn(pf.get("portfolio_winner"),
-                      ("layered", "graphviz-dot", "graphviz-neato",
-                       "topology", "stress", "maneuver"))
+        winner = pf.get("portfolio_winner") or ""
+        self.assertTrue(
+            winner == "layered"
+            or winner in ("graphviz-dot", "graphviz-neato", "topology",
+                          "stress")
+            or winner.startswith("maneuver-"), winner)
         self.assertIn("reason", pf)
         self.assertIn("finalists", pf)
         self.assertIn(pf.get("arm"),

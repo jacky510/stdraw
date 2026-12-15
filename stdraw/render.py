@@ -707,6 +707,12 @@ def render_auto_html(v4: dict, graph_name: str = "", cert: dict = None,
                       '</ul><p>' + prob_text + '</p></div>')
 
     engine = meta.get("position_engine", "construct")
+    # candidate-source display tag (portfolio replay path only): names where
+    # the positions came from so "manual" is not misread as a user layout
+    # (review round-1 non-blocking item).  Absent key = empty tag: the
+    # rendered bytes of every non-portfolio figure are unchanged.
+    _esrc = meta.get("position_engine_source")
+    _src_tag = (" [source: %s]" % html.escape(str(_esrc))) if _esrc else ""
     # Delivered line-kind facts, never the --linestyle request echo: with
     # forced loop arcs (the straight default's hard-gate fallback) and
     # placement modes' constructed template
@@ -755,7 +761,7 @@ h1{{font-size:18px}} svg{{background:{T["canvas_bg"]};border:1px solid {T["canva
 #stdraw-svg{{--stdraw-chrome-b:{T["edge_neg"]};--stdraw-chrome-r:{T["edge_pos"]}}}
 {_drag_css}
 </style>
-<h1>stdraw 2D layout · {html.escape(graph_name)} ({_h1_caliber}; position engine {engine}, line kinds {lk})</h1>
+<h1>stdraw 2D layout · {html.escape(graph_name)} ({_h1_caliber}; position engine {engine}{_src_tag}, line kinds {lk})</h1>
 {''.join(parts)}
 {cert_html}
 {loops_html}

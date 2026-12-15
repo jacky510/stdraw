@@ -4381,6 +4381,14 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
             "mode_decision_trace": _mode_trace,
             # --from-layout metadata (written only on the manual path; the auto path is byte-for-byte unchanged)
             **({} if from_meta is None else {"from_layout": from_meta}),
+            # candidate-source display label (portfolio replay path only):
+            # position_engine stays inside the check-10 whitelist ("manual"),
+            # while the rendered H1 names where the positions came from so
+            # "manual" is not misread as a user layout (review round-1
+            # non-blocking item).  Key absent elsewhere: zero drift.
+            **({} if not (manual is not None and isinstance(manual, dict)
+                          and manual.get("source"))
+               else {"position_engine_source": manual["source"]}),
             # DSL @anchors designation accounting (0.10.1): per-edge request
             # + delivered status + fallback reason code -- the certificate
             # copies it as "anchor_designations" and re-checks every applied
@@ -4996,14 +5004,20 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
         else:
             _errors.setdefault("stress", "generator returned None")
         try:
-            _c = _cl.maneuver_candidate(graph, nodes, widths, cfg, card_h)
+            _mlist = _cl.maneuver_candidates(graph, nodes, widths, cfg,
+                                             card_h)
         except Exception as _exc:
-            _c = None
+            _mlist = []
             _errors["maneuver"] = "%s: %s" % (type(_exc).__name__,
                                               str(_exc)[:120])
-        if _c:
-            cands.append(dict(_c, name="maneuver"))
-        else:
+        # top-k emission (review round-1 item 1a): each ranked construction
+        # is a separate portfolio candidate -- cheap construction-layer
+        # scores cannot rank constructions against DELIVERED anchor routing,
+        # so the certificate replays decide which one can actually deliver
+        # its 0-crossing construction (MANEUVER_TOP_K caps the cost).
+        for _mi, _mc in enumerate(_mlist):
+            cands.append(dict(_mc, name="maneuver-%d" % _mi))
+        if not _mlist:
             _errors.setdefault("maneuver", "generator returned None")
     if not cands:
         v4.setdefault("meta", {})["portfolio"] = {
@@ -5098,47 +5112,66 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
     _reason = None
 
     if _eval_needed and _chal is not None:
-        _manual = {
-            "nodes": {v: {"x": int(_chal["pos"][v]), "y": int(_chal["y"][v])}
-                      for v in nodes},
-            "viewBox": _cp_bbox({v: (_chal["pos"][v], _chal["y"][v])
-                                 for v in nodes},
-                                widths, card_h, cfg.margin),
-            "source": "portfolio/%s" % _chal["name"],
-        }
-        _t_nudge = _NUDGE_CTX.set(False)
-        try:
-            _reset_route_caches()
-            _v4c = _layout_pipeline(graph, cfg, linestyle, manual=_manual)
-        except Exception as _exc:
-            _reason = ("challenger %s delivery failed: %s"
-                       % (_chal["name"], type(_exc).__name__))
-            _v4c = None
-        finally:
-            _NUDGE_CTX.reset(_t_nudge)
-        if _v4c is not None:
+        # evaluation set (deterministic): the WHOLE maneuver family when the
+        # best challenger is one of its constructions (top-k emission,
+        # review round-1 item 1a -- the cheap score cannot rank constructions
+        # against delivered anchor routing, so each emitted construction pays
+        # the full-pipeline replay and the delivered certificate picks),
+        # else the best challenger only (unchanged cost for the other arms).
+        if _chal["name"].startswith("maneuver"):
+            _eval_set = [_c for _c in cands
+                         if _c["name"].startswith("maneuver")]
+        else:
+            _eval_set = [_chal]
+        _best_g = None
+        for _ec in _eval_set:
+            _manual = {
+                "nodes": {v: {"x": int(_ec["pos"][v]), "y": int(_ec["y"][v])}
+                          for v in nodes},
+                "viewBox": _cp_bbox({v: (_ec["pos"][v], _ec["y"][v])
+                                     for v in nodes},
+                                    widths, card_h, cfg.margin),
+                "source": "portfolio/%s" % _ec["name"],
+            }
+            _t_nudge = _NUDGE_CTX.set(False)
+            try:
+                _reset_route_caches()
+                _v4c = _layout_pipeline(graph, cfg, linestyle, manual=_manual)
+            except Exception as _exc:
+                _reason = ("challenger %s delivery failed: %s"
+                           % (_ec["name"], type(_exc).__name__))
+                _v4c = None
+            finally:
+                _NUDGE_CTX.reset(_t_nudge)
+            if _v4c is None:
+                continue
             try:
                 _g = _cg(_v4c, cfg)[0]
             except Exception:
-                _g = None
-            if _g is not None:
-                _finalists[_chal["name"]] = list(_g)
-                if _g < _lay_guard and _vc_falls(_g, _lay_guard):
-                    _winner_v4, _winner_name = _v4c, _chal["name"]
-                    _reason = ("strict improvement on the delivered "
-                               "certificate guard tuple with visual "
-                               "crossings strictly decreased")
-                elif _g < _lay_guard:
-                    # P2 hard constraint (owner ruling 2026-12-15): the
-                    # tuple improved but the delivered visual crossings
-                    # did not strictly decrease -- the crossing-for-
-                    # geometry trade is closed, layered stays.
-                    _reason = ("guard tuple improved but visual crossings "
-                               "did not strictly decrease (P2 caliber, "
-                               "owner ruling 2026-12-15); layered kept")
-                else:
-                    _reason = ("tie or worse on the delivered certificate "
-                               "guard tuple; layered kept")
+                continue
+            _finalists[_ec["name"]] = list(_g)
+            if (_g < _lay_guard and _vc_falls(_g, _lay_guard)
+                    and (_best_g is None or _g < _best_g)):
+                _winner_v4, _winner_name, _best_g = _v4c, _ec["name"], _g
+        if _winner_v4 is not None:
+            _reason = ("strict improvement on the delivered certificate "
+                       "guard tuple with visual crossings strictly "
+                       "decreased (%s won; %d challenger(s) evaluated)"
+                       % (_winner_name, len(_eval_set)))
+        elif _eval_set:
+            # honest non-adoption bookkeeping: distinguish a P2 tie (the
+            # tuple improved but vc did not strictly fall) from a plain
+            # tie-or-worse; the delivered vc vs the planar target is
+            # recorded in the meta below (review round-1 item 2).
+            _improved = [nm for nm, g in _finalists.items()
+                         if nm != "layered" and list(g) < list(_lay_guard)]
+            if _improved:
+                _reason = ("guard tuple improved but visual crossings "
+                           "did not strictly decrease (P2 caliber, "
+                           "owner ruling 2026-12-15); layered kept")
+            else:
+                _reason = ("tie or worse on the delivered certificate "
+                           "guard tuple; layered kept")
     elif _eval_needed:
         _reason = ("evaluation armed (%s) but no challenger candidate "
                    "exists" % _arm)
@@ -5147,6 +5180,9 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
                    "arm, not a dense cheap breach")
 
     _target = _winner_v4 if _winner_v4 is not None else v4
+    _has_maneuver = any(_c["name"].startswith("maneuver") for _c in cands)
+    _final_vc = (_finalists[_winner_name][5] if _winner_name is not None
+                 else _lay_guard[5])
     _target.setdefault("meta", {})["portfolio"] = {
         "portfolio_winner": _winner_name or "layered",
         "adopted": _winner_v4 is not None,
@@ -5157,6 +5193,16 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
         "candidate_errors": _errors,
         "reason": _reason or "no challenger strictly improved the layered "
                              "delivery",
+        # delivery record vs the held-out planar target (docs/maneuver-
+        # grammar.md §6; review round-1 item 2): delivery records must
+        # state met/unmet against the stated target -- never an
+        # unqualified "adopted".  Present only when the maneuver arm
+        # entered (planarity signature held), since the target is the
+        # planar lower bound of that signature.
+        **({"delivered_visual_crossings": int(_final_vc),
+            "target_vc": 0,
+            "target_met": bool(int(_final_vc) == 0)}
+           if _has_maneuver else {}),
     }
     return _target
 

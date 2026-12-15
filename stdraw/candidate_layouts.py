@@ -292,13 +292,88 @@ def stress_candidate(graph, nodes, widths, cfg, ideal_l=STRESS_IDEAL_L):
 # is recorded by the portfolio's candidate_errors -- honest, never silent.
 MANEUVER_SOURCE = "maneuver"
 MANEUVER_MAX_ST = 64            # outer-face enumeration cap (resource rule)
+# Top-k emission (default review ruling 2026-12-15, round-1 item 1a): the
+# construction-layer Router score and the DELIVERED certificate measure
+# different geometry (anchor routing differs per construction), so the arm
+# emits its top-k constructions as SEPARATE portfolio candidates and lets
+# the delivered certificate decide.  Known 0-crossing constructions must be
+# able to reach a 0-crossing delivery (measured on real-education-quality:
+# the quick-score pick delivered vc=1 while p0 constructions ranked by the
+# order layer deliver vc=0).  MANEUVER_MAX_ST stays the resource cap.
+MANEUVER_TOP_K = 4
+# Order layer (default review ruling 2026-12-15, round-1 item 3; owner
+# caliber "秩序 = 审美正分"): band regularity, horizontal span, central
+# void and long-diagonal fans are CONSTRUCTION-PARAMETER penalties -- same
+# precedent as the planarized source's prescribed construction parameters:
+# applied before any candidate exists in the pipeline, never a downstream
+# quality filter.  Adoption is still decided SOLELY by the delivered
+# certificate guard (portfolio P2 caliber).
+MANEUVER_ASPECT_SOFT = 1.4      # soft cap: penalty only above this ratio
+MANEUVER_ORDER_W = {"aspect": 10.0, "band_reg": 2.0, "void": 4.0,
+                    "diag": 1.0}
 
 
-def maneuver_candidate(graph, nodes, widths, cfg, card_h):
-    """Planar face-realization candidate for the n>10 portfolio maneuver
-    arm.  None when the core is non-planar (signature miss) or the
-    construction fails; the portfolio records both outcomes in
-    candidate_errors."""
+def _maneuver_order_metrics(pos, yv, nodes, widths, card_h, edges_t, cfg):
+    """Deterministic order measurements on a construction (pre-pipeline):
+    aspect ratio of the construction bbox, distinct row count, band-gap
+    regularity, central-void fraction (grid sample, fixed 24x16 grid) and
+    the long-diagonal fan count (edges displaced far in BOTH axes)."""
+    xs = [pos[v] for v in nodes]
+    ys = sorted({yv[v] for v in nodes})
+    w = (max(xs) - min(xs) + max(widths.values())) if xs else 1
+    h = ((ys[-1] - ys[0] + card_h) if ys else 1) or 1
+    gaps = [b - a for a, b in zip(ys, ys[1:])]
+    if gaps:
+        mean_g = sum(gaps) / float(len(gaps))
+        band_reg = (max(gaps) - min(gaps)) / mean_g if mean_g else 0.0
+    else:
+        band_reg = 0.0
+    x0, x1 = min(xs), max(xs) + max(widths.values())
+    y0, y1 = ys[0], ys[-1] + card_h
+    cx0, cx1 = x0 + 0.3 * (x1 - x0), x0 + 0.7 * (x1 - x0)
+    cy0, cy1 = y0 + 0.3 * (y1 - y0), y0 + 0.7 * (y1 - y0)
+    boxes = [(pos[v] - widths[v] / 2.0, pos[v] + widths[v] / 2.0,
+              yv[v] - card_h / 2.0, yv[v] + card_h / 2.0) for v in nodes]
+    total = hit = 0
+    GX, GY = 24, 16
+    for i in range(GX):
+        px = cx0 + (cx1 - cx0) * (i + 0.5) / GX
+        for j in range(GY):
+            py = cy0 + (cy1 - cy0) * (j + 0.5) / GY
+            total += 1
+            for bx0, bx1, by0, by1 in boxes:
+                if bx0 <= px <= bx1 and by0 <= py <= by1:
+                    hit += 1
+                    break
+    void = 1.0 - hit / float(total) if total else 0.0
+    pitch = getattr(cfg, "pitch", 64)
+    maxw = max(widths.values()) if widths else 0
+    diag = 0
+    for a, b in edges_t:
+        if (abs(pos[b] - pos[a]) > 2.0 * maxw
+                and abs(yv[b] - yv[a]) > 2.0 * pitch):
+            diag += 1
+    return {"aspect": round(w / float(h), 3), "rows": len(ys),
+            "band_reg": round(band_reg, 3), "void": round(void, 4),
+            "diag": diag}
+
+
+def _maneuver_order_penalty(m):
+    """Weighted order penalty (lower is better); weights are CONSTRUCTION
+    parameters, not quality gates (see MANEUVER_ORDER_W above)."""
+    return (max(0.0, m["aspect"] - MANEUVER_ASPECT_SOFT)
+            * MANEUVER_ORDER_W["aspect"]
+            + m["band_reg"] * MANEUVER_ORDER_W["band_reg"]
+            + m["void"] * MANEUVER_ORDER_W["void"]
+            + m["diag"] * MANEUVER_ORDER_W["diag"])
+
+
+def _maneuver_constructions(graph, nodes, widths, cfg, card_h):
+    """Enumerate the viable (s, t) outer-face constructions of the fixed
+    rotation system (cap MANEUVER_MAX_ST).  Returns a list of construction
+    records with construction-layer Router crossing pairs and order
+    metrics; empty on a signature miss (non-planar core) or construction
+    failure -- the portfolio records the miss honestly."""
     import networkx as nx
     from .model import Edge as _Edge, Graph as _Graph, Node as _Node
     from .planar import LayoutConfig, PlanarLayout
@@ -306,12 +381,12 @@ def maneuver_candidate(graph, nodes, widths, cfg, card_h):
     edge_list = sorted(graph.edges, key=lambda e: (e.a, e.b))
     core_edges = [tuple(sorted((e.a, e.b))) for e in edge_list]
     if not core_edges:
-        return None
+        return []
     probe = nx.Graph()
     probe.add_nodes_from(sorted({v for e in core_edges for v in e}))
     probe.add_edges_from(core_edges)
     if not nx.is_planar(probe):
-        return None                      # signature miss: non-planar core
+        return []                      # signature miss: non-planar core
     id2n = graph.id2node()
     sub = _Graph(
         name="maneuver-planar",
@@ -326,26 +401,18 @@ def maneuver_candidate(graph, nodes, widths, cfg, card_h):
     try:
         pl = PlanarLayout(sub, lc)
     except Exception:
-        return None
+        return []
     # the portfolio's card-metrics contract: packing must use the caller's
     # uniform widths (the geometry the delivery guard measures), not the
     # module's analytic re-estimate from raw label text
     pl.card_w = {v: int(widths[v]) for v in nodes}
-    # outer-face enumeration over the fixed rotation system: the visibility
-    # construction is 0-crossing in the wire model for EVERY outer face,
-    # but the delivered straight-anchor routes differ per construction, so
-    # the arm enumerates them and emits the one with the fewest
-    # construction-layer Router crossing pairs (planarized-source precedent:
-    # a prescribed CONSTRUCTION parameter computed before any candidate
-    # exists in the pipeline -- not a downstream-quality filter).  The
-    # module's own aspect score breaks ties, discovery order last.
     try:
         rot, dummy = pl.augment(pl.build_rotation())
     except Exception:
-        return None
+        return []
     edges_t = [(e.a, e.b) for e in edge_list]
     seen_y = set()
-    best = None                     # (pairs, score, idx, pos, yv, s, t)
+    out = []
     used = 0
     for a, b in edges_t:
         for s, t in ((a, b), (b, a)):
@@ -365,54 +432,68 @@ def maneuver_candidate(graph, nodes, widths, cfg, card_h):
             except AssertionError:
                 continue
             used += 1
-            out = v4.get("nodes") or {}
-            if not all(v in out for v in nodes):
+            out_v = v4.get("nodes") or {}
+            if not all(v in out_v for v in nodes):
                 continue
-            pos = {v: int(out[v]["x"]) for v in nodes}
-            yv = {v: int(out[v]["y"]) for v in nodes}
+            pos = {v: int(out_v[v]["x"]) for v in nodes}
+            yv = {v: int(out_v[v]["y"]) for v in nodes}
             try:
                 router = _Router({v: (pos[v], yv[v], widths[v], card_h)
                                   for v in nodes},
                                  edges_t, cfg.clearance, cfg.pitch)
                 pairs = int(router.final_crossing_pairs(router.route_all()))
             except Exception:
-                pairs = None
-            if pairs is None:
-                continue
-            entry = (pairs, r[0], used, pos, yv, s, t)
-            if best is None or entry[:3] < best[:3]:
-                best = entry
+                continue            # unroutable construction: not emitted
+            out.append({"pos": pos, "y": yv, "pairs": pairs, "score": r[0],
+                        "order": used, "st": [s, t],
+                        "metrics": _maneuver_order_metrics(
+                            pos, yv, nodes, widths, card_h, edges_t, cfg)})
         if used >= MANEUVER_MAX_ST:
             break
-    if best is None:
-        # no viable construction: fall back to the module's own best
-        try:
-            v4 = pl.run()
-        except Exception:
-            return None
-        out = v4.get("nodes") or {}
-        if not all(v in out for v in nodes):
-            return None
-        pos = {v: int(out[v]["x"]) for v in nodes}
-        yv = {v: int(out[v]["y"]) for v in nodes}
-        meta_pairs = None
-        st_used = None
-    else:
-        pairs, _score, _used, pos, yv, s, t = best
-        meta_pairs = pairs
-        st_used = [s, t]
-    rows = defaultdict(list)
-    for v in nodes:
-        rows[yv[v]].append(v)
-    row_list = [sorted(rows[ry], key=lambda v: pos[v]) for ry in sorted(rows)]
-    meta = {"source": MANEUVER_SOURCE,
-            "engine": "planar-visibility",
-            "planarity": "core-planar",
-            "constructions_enumerated": used,
-            "st_capped": used >= MANEUVER_MAX_ST}
-    if meta_pairs is not None:
-        meta["construction_router_pairs"] = meta_pairs
-    if st_used is not None:
-        meta["outer_face"] = list(st_used)
-    return {"pos": pos, "y": yv, "rows": row_list, "meta": meta}
+    return out
 
+
+def maneuver_candidates(graph, nodes, widths, cfg, card_h, k=MANEUVER_TOP_K):
+    """Top-k maneuver candidates for the n>10 portfolio (ranked by
+    construction-layer Router pairs, then order penalty, then the module's
+    aspect score, then discovery order).  Each candidate is a separate
+    portfolio entrant (``maneuver-0`` .. ``maneuver-k-1``): the delivered
+    certificate replays decide -- see MANEUVER_TOP_K above.  Empty list on
+    a signature miss (non-planar core) or construction failure."""
+    cons = _maneuver_constructions(graph, nodes, widths, cfg, card_h)
+    if not cons:
+        return []
+    ranked = []
+    for c in cons:
+        pen = _maneuver_order_penalty(c["metrics"])
+        ranked.append((c["pairs"], pen, c["score"], c["order"], c))
+    ranked.sort(key=lambda t: t[:4])
+    out = []
+    for rank, (_pairs, _pen, _score, _order, c) in enumerate(ranked[:max(1, int(k))]):
+        pos, yv = c["pos"], c["y"]
+        rows = defaultdict(list)
+        for v in nodes:
+            rows[yv[v]].append(v)
+        row_list = [sorted(rows[ry], key=lambda v: pos[v])
+                    for ry in sorted(rows)]
+        meta = {"source": MANEUVER_SOURCE,
+                "engine": "planar-visibility",
+                "planarity": "core-planar",
+                "constructions_enumerated": len(cons),
+                "st_capped": len(cons) >= MANEUVER_MAX_ST,
+                "construction_router_pairs": c["pairs"],
+                "outer_face": list(c["st"]),
+                "rank": rank,
+                "order_metrics": dict(c["metrics"]),
+                "order_penalty": round(_pen, 3)}
+        out.append({"pos": pos, "y": yv, "rows": row_list, "meta": meta})
+    return out
+
+
+def maneuver_candidate(graph, nodes, widths, cfg, card_h):
+    """Back-compat single-candidate view of the maneuver arm: the
+    top-ranked construction of :func:`maneuver_candidates`.  None on a
+    signature miss; the portfolio records both outcomes in
+    candidate_errors."""
+    cs = maneuver_candidates(graph, nodes, widths, cfg, card_h, k=1)
+    return cs[0] if cs else None

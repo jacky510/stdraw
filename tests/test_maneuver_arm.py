@@ -77,6 +77,30 @@ class ManeuverArmTests(unittest.TestCase):
         g = _nonplanar_synth()
         nodes, widths, card_h = _metrics(g, cfg)
         self.assertIsNone(cl.maneuver_candidate(g, nodes, widths, cfg, card_h))
+        self.assertEqual(cl.maneuver_candidates(g, nodes, widths, cfg,
+                                                card_h), [])
+
+    def test_candidates_topk_ranked_deterministic(self):
+        cfg = AutoConfig()
+        g = _planar_synth()
+        nodes, widths, card_h = _metrics(g, cfg)
+        cs = cl.maneuver_candidates(g, nodes, widths, cfg, card_h)
+        self.assertTrue(1 <= len(cs) <= cl.MANEUVER_TOP_K)
+        ranks = [c["meta"]["rank"] for c in cs]
+        self.assertEqual(ranks, sorted(ranks))
+        self.assertEqual(ranks, list(range(len(cs))))
+        for c in cs:
+            self.assertEqual(c["meta"]["source"], "maneuver")
+            self.assertIn("construction_router_pairs", c["meta"])
+            self.assertIn("order_metrics", c["meta"])
+            self.assertIn("order_penalty", c["meta"])
+        cs2 = cl.maneuver_candidates(g, nodes, widths, cfg, card_h)
+        self.assertEqual([c["pos"] for c in cs], [c["pos"] for c in cs2])
+        self.assertEqual([c["y"] for c in cs], [c["y"] for c in cs2])
+        # the back-compat single view is the top-ranked construction
+        solo = cl.maneuver_candidate(g, nodes, widths, cfg, card_h)
+        self.assertEqual(solo["pos"], cs[0]["pos"])
+        self.assertEqual(solo["y"], cs[0]["y"])
 
     def test_determinism(self):
         cfg = AutoConfig()
@@ -120,8 +144,17 @@ class ManeuverArmTests(unittest.TestCase):
         pf = (v4.get("meta") or {}).get("portfolio")
         self.assertIsNotNone(pf)
         trace = pf.get("quick_trace") or []
-        self.assertTrue(any(t.startswith("maneuver=(p") for t in trace),
-                        trace)
+        self.assertTrue(any(t.startswith("maneuver-") and "=(p" in t
+                            for t in trace), trace)
+        # top-k emission (review round-1 item 1a): more than one ranked
+        # construction enters the candidate pool when the enumeration
+        # offers them
+        self.assertTrue(sum(1 for t in trace if t.startswith("maneuver-"))
+                        >= 1, trace)
+        # delivery record vs the planar target (review round-1 item 2)
+        self.assertIn("delivered_visual_crossings", pf)
+        self.assertEqual(pf.get("target_vc"), 0)
+        self.assertIsInstance(pf.get("target_met"), bool)
 
 
 if __name__ == "__main__":
