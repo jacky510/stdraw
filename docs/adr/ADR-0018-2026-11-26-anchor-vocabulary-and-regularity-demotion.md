@@ -47,6 +47,34 @@ figures and their exported layouts).
   are excluded from `gates_passed` / `blocking_gates` and never press the
   grade. All other gates and the grade semantics are unchanged.
 
+- **Interactive-layer alignment (2026-12-13, method B -- interactive layer
+  only, engine untouched)**: the demo-2d interactive layer mirrors this
+  vocabulary. The hover dot set and the manual designation surfaces
+  (anchor click-to-assign / endpoint-drag release / `__stdrawSetAnchor` /
+  `__stdrawApplyLayout` edge_anchors / export `edges[].anchors`) resolve
+  the full ``g1..g7`` ladder -- 36 ids per box. The legacy 16-set prefix
+  stays byte-stable (same ids, coordinates and order). Anchor
+  click-to-assign resolves the NEAREST anchor within the click tolerance
+  (10 viewBox units; tie -> lower id order, so the g3 coordinates still
+  resolve to the side midpoint) -- first-in-order resolution was retired
+  2026-12-13 after the reviewer measured 160/360 slots unreachable per
+  figure under it. The waypoint /
+  unspecified-sibling-end resolvers (JS ``stdAnchorToward`` and the CLI
+  ``--from-layout`` unspecified-end snap) deliberately stay on the 16-set
+  ``anchors.nearest_anchor`` ladder so the preview endpoint keeps matching
+  the CLI rerender byte-for-byte. Loading a figure never force-snaps
+  engine fan endpoints onto the vocabulary: endpoints land on ladder
+  slots only after an explicit designation or an interactive drag.
+  Replay accounting (2026-12-13, round 2): a designation whose route
+  would press the node's OWN box violates the H hard gate; the engine
+  reverts that edge to engine delivery (docs section 21.4 row 0.1
+  "anchor-rejected") and ACCOUNTS for it in
+  ``certificate.from_layout.manual_fallback`` (edge + reason +
+  ``user_anchors``). The stderr channel does not print the fallback and
+  ``layout.json`` ``anchor_ids`` omit the reverted ends -- both by
+  design, not silence. Measured: an isolated ``src=e-g1`` designation
+  is reverted on 7/16 i10 edges (geometry, not a specific edge).
+
 ## Original code annotations (verbatim, pre-migration)
 
 Source: `stdraw/anchors.py:147`
