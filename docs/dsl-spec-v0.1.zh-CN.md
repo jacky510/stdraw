@@ -22,6 +22,7 @@ var <id> "<标签>" [@value "<数值文本>"]     # 变量（必须先声明后�
 
 <a> -> <+|-> <b> [@loops <id1>,<id2>]      # 极性边；@loops 声明该边参与的回路
                  [@anchors src=<aid>,dst=<aid>]   # 可选：端点锚位指定（见附录 B）
+                 [@bow <ratio>]                   # 可选：弧线弯度请求，垂距/弦长（见附录 D）
 
 loop <id> "<标签>" "<R|B>" [<n1>, <n2>, ...]   # 声明回路：节点序列 + 期望类型
 group <gid> "<分组标签>"                   # 可选分组声明
@@ -96,3 +97,14 @@ b -> + c @anchors src=ne                # 只指定一端
 `<aid>` 来自 anchors.py 词汇表：边中点（`n`/`e`/`s`/`w`）、四角（`ne`/`se`/`sw`/`nw`）、带序号边槽位（`<边>-g<j>`，j = 1..7，固定且与上下文无关的比例位——g1/g2 是既有黄金位 0.382/0.618，g3 为边中点，g4/g5 为 1/4、3/4 位，g6/g7 为近角位）。一条边框实际使用的槽位数是自适应的（随该框挂线数），但 id → 坐标映射不依赖它，因此 id 在 DSL、导出（`layout.json` 的 `edges[].anchor_ids`）、交互层 manual-layout 导出（`edges[].anchors`）与 `--from-layout` 回放之间全程无歧义。
 
 指定是用户意图、不是豁免：被指定的端点冻结出各修复通道；指定导致的直线交付若违反硬门（压框 / 净距 / 角度），回退为引擎自己的交付（stderr 如实报告，与 `--from-layout` 通道同一记账）。语法错误（未知 id、重复键、未知 token）以 DSL 错误拒绝。
+
+## 附录 D. 边弯度请求 `@bow`（2026-12-05，用户显式覆盖层）
+
+边行可以携带 `@bow <ratio>`（四个边标签 `@loops` / `@anchors` / `@bow` / `@delay` 先后顺序任意、各至多一次；规范导出顺序为 `@loops ... @anchors ... @bow ... @delay`，`parse(dumps(g)) == g` 保持）：
+
+```
+a -> + b @bow 0.35        # 弯度 = 弓顶垂距 / 弦长 = 0.35
+b -> - c @bow -0.20       # 负值翻到弦的另一侧
+```
+
+`ratio` 是**用户显式覆盖层**（ADR-0021）：优先级高于引擎按锚位对的弧形推断（§21.4 行 0.1 同族）。带 `@bow` 的边按弧交付，弓顶垂距精确 = `ratio × 弦长`（面对边框弦）；引擎的自愿弯度带（voluntary band）**不约束**它（forced 语义）。可读下限方向**不静默 clamp**：请求垂距 < 6px（`MIN_READ_SAG`）时仍按请求交付弧，证书 `bow_delivered` 门判 `degenerate-arc` 并附「建议改直线」提示——肉眼是直线的假弧不得判过。弯度边豁免 `anchor_snap`（吸附会动端点、改弦长、破坏请求比例）。回退（硬门违约 / planarized-L1 / 手动布局同边钉 `style: straight`）逐边如实记账进证书 `bow_requests`；无 `@bow` 的图所有产物逐字节不变。交互层拖弧与 Export（`edges[].bow`）与 `--from-layout` 回放共用同一量器（`gates.arc_bulge` 垂距口径），导出 → 回放 → 再导出字节稳定。

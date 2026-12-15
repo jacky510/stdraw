@@ -650,7 +650,7 @@ shifting-the-burden 2/2、escalation 4/4、fixes-that-fail 2/2、tragedy-of-the-
 
 | 级 | # | 条件（机械可判） | 锚位 | 线型 | 让位 |
 |---|---|---|---|---|---|
-| P0 | 0.1 | `--from-layout` / waypoint / `@anchors` / 用户线型 | 听人 | 听人 | 违 H → `anchor-rejected`；覆盖透镜 → Y6；豁免 3.3/3.4 |
+| P0 | 0.1 | `--from-layout` / waypoint / `@anchors` / `@bow` / 用户线型 | 听人 | 听人 | 违 H → `anchor-rejected`；覆盖透镜 → Y6；豁免 3.3/3.4 |
 | P1 | 1.1 | 互指对 a⇄b，**不在轴上** | 水平对→朝向角点；垂直对→黄金点；弦长 < `LENS_CORNER_MIN_CHORD`(98) 退黄金点 | 透镜双弧，各 `sag ≥ 6px`；透镜闭合仍按 `sag/chord ≥ 15%`（`LENS_BULGE_MIN`，`cert_gates` / `check` 硬判），普通弧的相对弯度带降为证书审美报告项。**兜底（2026-12-02 owner 裁定，合格形态、非降级、不记 Y8）**：交付弧可达 sag < 6px（`MIN_READ_SAG`）或弧候选被硬门拒 → **平行直线**（`lens-offset-pair`，间距 ≥ `LENS_PAIR_MIN_SEP`(12px)）判合格；判据机械可判，无「视情况而定」。透镜做得出来仍判透镜——兜底只收「透镜不可行/不可读」的情形 | `lens-anchor-fallback`；兜底时 `lens-offset-pair` |
 | P1 | 1.2 | **轴上互指对** | 同一面上的对称黄金点对（如 n-g1 / n-g2） | **铁轨双直线**，间距 ≥ `RAIL_SEP_MIN`(6px)，**永不画弧** | `lens-offset-pair`；黄金点间距不足（左右边 4.5px）→ **不破轴**，溢出到相邻边（记 Y5）；相邻边也不可行 → Y8（J2 口径；溢出机制实现为 G8 剩余项，现状回滚保留原状） |
 

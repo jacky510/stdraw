@@ -46,7 +46,9 @@ pip install "stdraw[solver]"
 ## Quick Reference
 
 - Input: `.cld` DSL — `var id "label"` / `a -> + b @loops R1` /
-  `loop R1 "label" "R" [a, b, c]` / `a -> + b @delay` (delay mark). JSON graph model also accepted.
+  `loop R1 "label" "R" [a, b, c]` / `a -> + b @delay` (delay mark) /
+  `a -> + b @bow 0.35` (arc curvature request, sag/chord — user override,
+  docs/adr/ADR-0021). JSON graph model also accepted.
 - Outputs in `--outdir`: `certificate.json` (grade + metrics),
   `geometry_report.json` (checks; CLI exits 1 on fail),
   `loops_audit.json` (semantic lint), `demo-2d.html`,
