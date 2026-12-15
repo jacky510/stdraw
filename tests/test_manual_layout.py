@@ -264,7 +264,14 @@ def main():
                 geo_try = load(os.path.join(out_try, "geometry_report.json"))
                 if geo_try.get("fail", 0) != 0:
                     continue       # dirty manual layout: honest scoring failed, try the next combination
-                vgs = [x for x in lay_try["edges"] if x["route"]["kind"] == "vg"]
+                vgs = [x for x in lay_try["edges"]
+                       if x["route"]["kind"] == "vg"
+                       and len(x["route"].get("via") or ()) >= 3]
+                # (>= 3 via points = at least one INTERIOR waypoint; a bare
+                # 2-corner vg detour yields an empty waypoint list and the
+                # whole chain degenerates -- measured on the presentation-
+                # gates geometry, where the first vg edge has exactly the
+                # two endpoints' corners)
                 if vgs:
                     vg_edge = vgs[0]
                     wp_ready = (pth, lay_try)
