@@ -1575,6 +1575,28 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
             notes.append("n>10 caliber: mechanical-grid regularity gates "
                          "(cv_le_035 / pitch_uniform / column_snap24_ge_060) "
                          "demoted to report items per owner ruling 2026-11-26")
+    # order-layer report items (round-2 spec v2 tasks 1/2/4/6 + v3 task B;
+    # measurement ONLY, conditional emission -- golden-8 certificate bytes
+    # untouched by construction)
+    try:
+        from . import order_reports as _ordr
+        _aa = _ordr.anchor_alloc_report(scene, nodes, edges, polys)
+        if _aa:
+            reports["anchor_alloc"] = _aa
+        reports.update(_ordr.arc_length_cv_report(
+            ring_mode, ring_nodes, radial_mode, radial, nodes,
+            metrics.get("ring_spacing_cv")))
+        _ra = _ordr.role_alignment_report(scene, spine_wing, comb, nodes,
+                                          spine_mode, comb_mode)
+        if _ra:
+            reports["role_alignment"] = _ra
+        _ax = _ordr.axial_line_reports(nodes, [(e["a"], e["b"])
+                                               for e in edges])
+        if _ax:
+            reports["axial_web_reports"] = _ax
+    except Exception as _exc:
+        notes.append("order report items failed to measure (%s: %s)"
+                     % (type(_exc).__name__, _exc))
     _la = scene.get("loop_arcs")
     if _la:
         # loop-member straight default (owner ruling 2026-11-30, rules-v1

@@ -2532,7 +2532,137 @@ def _place_lens(st):
     st.constructed = constructed
 
 
+# splice: flow-grid + axial-web pre-layered constructed modes (trial/place)
+# inserted after _place_lens, before _place_layered; registry wiring in
+# mode_registry.py.  Anchor: the _place_layered def line (must be unique).
+
+def _constructed_trial(pos, y, nodes, widths, card_h, cfg, edges, why=None):
+    """Shared trial gate for the pre-layered constructed modes (flow-grid /
+    axial-web).  SAME hard-gate caliber as _ring_trial's gate: pairwise card
+    gap >= min_gap-2, router-theory crossings <= 2, box press = 0, edge-box
+    clearance >= cfg.clearance, anchor smoothing >= ANCHOR_MIN_DEG,
+    mutual-pair separation >= 4px.  Returns routes on pass, None on fail
+    (with why['reason'] set) -- the fallback stays layered, byte-for-byte."""
+    from .routing import min_pair_dist, sample_polyline, ANCHOR_MIN_DEG
+    vs = sorted(nodes)
+    for i in range(len(vs)):
+        for j in range(i + 1, len(vs)):
+            a, b = vs[i], vs[j]
+            gap_x = abs(pos[a] - pos[b]) - (widths[a] + widths[b]) / 2
+            gap_y = abs(y[a] - y[b]) - card_h
+            if max(gap_x, gap_y) < cfg.min_gap - 2:
+                if why is not None:
+                    why["reason"] = "trial gate: card gap < 16 (rect_gap caliber)"
+                return None
+    nodes_px = {v: (pos[v], y[v], widths[v], card_h) for v in nodes}
+    router = Router(nodes_px, edges, cfg.clearance, cfg.pitch)
+    routes = router.route_all()
+    if router.final_crossing_pairs(routes) > 2:
+        if why is not None:
+            why["reason"] = "trial gate: router-theory crossings > 2"
+        return None
+    for i, info in routes.items():
+        if info.get("press", 0):
+            if why is not None:
+                why["reason"] = "trial gate: box press != 0"
+            return None
+        clr = info.get("min_clear")
+        if clr is None or clr < cfg.clearance:
+            if why is not None:
+                why["reason"] = "trial gate: edge-box clearance < 16px"
+            return None
+        pts = info["points"]
+        p = nodes_px[edges[i][0]]
+        a0 = pts[0]
+        dx, dy = pts[1][0] - a0[0], pts[1][1] - a0[1]
+        n = math.hypot(dx, dy)
+        if n < 1e-9:
+            if why is not None:
+                why["reason"] = "trial gate: degenerate anchor segment"
+            return None
+        on_x = abs(abs(a0[0] - p[0]) - p[2] / 2) <= abs(abs(a0[1] - p[1]) - p[3] / 2)
+        tx, ty = (0.0, 1.0) if on_x else (1.0, 0.0)
+        c = abs(dx * tx + dy * ty) / n
+        if math.degrees(math.acos(max(0.0, min(1.0, c)))) < ANCHOR_MIN_DEG:
+            if why is not None:
+                why["reason"] = "trial gate: anchor smoothing < 20deg"
+            return None
+    for i in range(len(edges)):
+        for j in range(i + 1, len(edges)):
+            if edges[i] != (edges[j][1], edges[j][0]):
+                continue
+            md = min_pair_dist(sample_polyline(routes[i]["points"]),
+                               sample_polyline(routes[j]["points"]))
+            if md is None or md < 4.0:
+                if why is not None:
+                    why["reason"] = "trial gate: mutual-pair separation < 4px"
+                return None
+    return routes
+
+
+def _flowgrid_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
+    """flow-grid placement + trial: construct, gate, adopt or honestly
+    fall back (plan["placed"] = (pos, y, meta) on success, None on fail)."""
+    from . import flowgridlayout as _fg
+    try:
+        pos, y, meta = _fg.place_flow_grid(plan, nodes, widths, card_h,
+                                           cfg, edges)
+    except Exception as _exc:                      # construction failure is
+        if why is not None:                        # recorded, never silent
+            why["reason"] = "trial: construction failed (%s)" % type(_exc).__name__
+        return None
+    if _constructed_trial(pos, y, nodes, widths, card_h, cfg, edges,
+                          why=why) is None:
+        return None
+    plan["placed"] = (pos, y, meta)
+    return plan
+
+
+def _axial_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
+    """axial-web placement + trial (same caliber as _flowgrid_trial)."""
+    from . import axialweblayout as _aw
+    try:
+        pos, y, meta = _aw.place_axial_web(plan, nodes, widths, card_h,
+                                           cfg, edges)
+    except Exception as _exc:
+        if why is not None:
+            why["reason"] = "trial: construction failed (%s)" % type(_exc).__name__
+        return None
+    if _constructed_trial(pos, y, nodes, widths, card_h, cfg, edges,
+                          why=why) is None:
+        return None
+    plan["placed"] = (pos, y, meta)
+    return plan
+
+
+def _place_flowgrid(st):
+    """Place: flow-grid plan consumption (pure move)."""
+    plan = st.plans['flowgrid']
+    fpos, fy, fmeta = plan["placed"]
+    nodes = st.nodes
+    st.pos, st.y = fpos, fy
+    st.deg0 = [v for v in nodes if v not in fpos]
+    st.rows = [[v for v in nodes if fy[v] == yy]
+               for yy in sorted({fy[v] for v in nodes})]
+    st.engine = "flowgrid-construct"
+    st.pos_meta = fmeta
+
+
+def _place_axial(st):
+    """Place: axial-web plan consumption (pure move)."""
+    plan = st.plans['axial']
+    apos, ay, ameta = plan["placed"]
+    nodes = st.nodes
+    st.pos, st.y = apos, ay
+    st.deg0 = [v for v in nodes if v not in apos]
+    st.rows = [[v for v in nodes if ay[v] == yy]
+               for yy in sorted({ay[v] for v in nodes})]
+    st.engine = "axialweb-construct"
+    st.pos_meta = ameta
+
+
 def _place_layered(st):
+
     """Place: layered fallback (layering + cp-sat/construct placement
     + polish + gated reorder). Pure move; also routes the gated
     reorder result back via st.routes_final."""
