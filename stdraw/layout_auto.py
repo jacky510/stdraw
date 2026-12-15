@@ -3584,6 +3584,21 @@ def _route_stage_manual(cfg, graph, manual, edges, nodes_px, routes,
                     _fb_edges.append(rec)
                 if from_meta is not None:
                     from_meta["manual_fallback"] = _fb_edges
+                    # Machine-readable rejection receipt (additive; key
+                    # absent when nothing was rejected): every rejected
+                    # user anchor, one row per designated side, same
+                    # vocabulary as the certificate's
+                    # from_layout.manual_fallback (edge / side / designated
+                    # id / reason phrase).  Callers read the artifact, not
+                    # transient stderr.
+                    _anchor_rej = [
+                        {"edge": rec["edge"], "side": side, "anchor": aid,
+                         "reason": rec["reason"]}
+                        for rec in _fb_edges
+                        for side, aid in sorted((rec.get("user_anchors") or {}).items())
+                    ]
+                    if _anchor_rej:
+                        from_meta["anchor_rejected"] = _anchor_rej
                     if "styled_edges" in from_meta:
                         from_meta["styled_edges"] = len(manual_styles)
                     if "anchor_edges" in from_meta:

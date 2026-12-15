@@ -96,6 +96,7 @@ CLI 的失败面分两类，产物文件名与退出码都不同——agent 按�
 - **不采信引擎自述**：证书对每条 `applied` 做交付几何复核——端点落在指定锚点坐标 0.75px 内、且 `layout.json` 的 `edges[].anchor_ids` 带着该 id；不符即降级为 `fallback` / `delivered-mismatch`。块只会少说，不会多说。
 - **不进入本块的两种情形**（分工见「错误面契约」）：未知 / 非法锚点 id 是输入错误 → 退出码 2 + `parse_error.json`，永远走不到这里；出发角过小与两个指定抢同一槽位**不会**触发回退（被指定的端点由 `anchor_snap` 冻结，抢槽由未指定的邻边让步），因此 `angle-below-floor` / `slot-conflict` 不在词表内——出发角问题由 `anchors_standard` 门如实报出，不做成因改写。
 - 无 `@anchors` 的图：块不出现，证书与 `layout.json` 字节不变。`--from-layout` 的锚点来源仍看证书 `from_layout.user_anchors` / `from_layout.manual_fallback`，两块不混。
+- `--from-layout` 被硬门拒收的用户锚位在 `meta.from_layout.anchor_rejected` 落逐条回执（`edge` / `side` src·dst / `anchor` 指定 id / `reason` 违例原因短语，按端拆行，词汇与 `from_layout.manual_fallback` 一致）——调用方机器可读，不依赖瞬态 stderr；加性字段，无拒收时键不出现。
 
 ## 决策记录
 
