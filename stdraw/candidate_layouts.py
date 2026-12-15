@@ -89,12 +89,21 @@ def _run_gv(prog, gv_text):
     exe = os.path.join(bin_dir, "%s.exe" % prog)
     if not os.path.isfile(exe):
         return None
-    try:
-        p = subprocess.run([exe, "-Tplain"], input=gv_text.encode("utf-8"),
-                           capture_output=True, timeout=60)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if p.returncode != 0:
+    # Determinism hardening: an external-binary call can fail transiently
+    # (AV scan / handle inheritance edge cases measured once in validation)
+    # -- one retry keeps within-machine run-to-run output identical; a
+    # persistent failure still skips the candidate cleanly.
+    for _attempt in (0, 1):
+        try:
+            p = subprocess.run([exe, "-Tplain"],
+                               input=gv_text.encode("utf-8"),
+                               capture_output=True, timeout=60)
+        except (OSError, subprocess.TimeoutExpired):
+            p = None
+        if p is not None and p.returncode == 0:
+            break
+        p = None
+    if p is None:
         return None
     nodes = {}
     DPI = 72.0

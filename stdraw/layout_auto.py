@@ -4944,10 +4944,17 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
         for _prog, _tag in (("dot", "graphviz-dot"), ("neato", "graphviz-neato")):
             try:
                 _c = _cl.graphviz_candidate(graph, nodes, sizes, cfg, _prog)
-            except Exception:
+            except Exception as _exc:
                 _c = None
+                if os.environ.get("STDRAW_PORTFOLIO_DEBUG"):
+                    print("[portfolio] %s generation failed: %s: %s"
+                          % (_tag, type(_exc).__name__, _exc),
+                          file=sys.stderr)
             if _c:
                 cands.append(dict(_c, name=_tag))
+            elif os.environ.get("STDRAW_PORTFOLIO_DEBUG"):
+                print("[portfolio] %s candidate unavailable" % _tag,
+                      file=sys.stderr)
         try:
             _c = _cl.topology_candidate(graph, nodes, widths, cfg, card_h)
         except Exception:
@@ -4996,14 +5003,18 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
     for _c in cands:
         try:
             _sc2 = _quick_score(_c["pos"], _c["y"])
-            _trace.append("%s=(p%d,c%d,x%d)"
-                          % (_c["name"], _sc2[0], _sc2[1], _sc2[2]))
-            _scored.append((_sc2, _c["name"], _c))
-            if _best_c is None or _sc2 < min(s for s, nm, _ in _scored
-                                             if nm == _best_name):
-                _best_name, _best_c = _c["name"], _c
-        except Exception:
+        except Exception as _exc:
+            if os.environ.get("STDRAW_PORTFOLIO_DEBUG"):
+                print("[portfolio] %s quick-score failed: %s: %s"
+                      % (_c["name"], type(_exc).__name__, _exc),
+                      file=sys.stderr)
             continue
+        _trace.append("%s=(p%d,c%d,x%d)"
+                      % (_c["name"], _sc2[0], _sc2[1], _sc2[2]))
+        _scored.append((_sc2, _c["name"], _c))
+        if _best_c is None or _sc2 < min(s for s, nm, _ in _scored
+                                         if nm == _best_name):
+            _best_name, _best_c = _c["name"], _c
     if _best_c is not None and _sc is not None \
             and min(s for s, nm, _ in _scored if nm == "layered") \
             <= min(s for s, nm, _ in _scored if nm == _best_name):
