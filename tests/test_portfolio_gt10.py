@@ -202,6 +202,10 @@ class PortfolioEndToEndTests(unittest.TestCase):
                        "topology", "stress"))
         self.assertIn("reason", pf)
         self.assertIn("finalists", pf)
+        self.assertIn(pf.get("arm"),
+                      ("challenger-won-cheap", "declared-loops",
+                       "dense-cheap-breach", "cost-gate-skip"))
+        self.assertIsInstance(pf.get("candidate_errors"), dict)
 
 
 if __name__ == "__main__":

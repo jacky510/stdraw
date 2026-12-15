@@ -4905,7 +4905,12 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
     baseline AND the graph declares no loops (no loop-arc arm on layered
     positions), the finalist evaluation is skipped entirely -- the stable
     majority pays nothing.  A challenger winning the cheap score OR any
-    declared loop pays the evaluation.
+    declared loop pays the evaluation.  M1-A generator-gap arm (stdraw20):
+    a DENSE graph (E/N >= 1.6) whose layered incumbent already breaches
+    the crossing band on the cheap score (router pairs > 2) also pays it
+    -- cheap scores are not comparable across families, so a dense
+    incumbent in breach gets a delivered-canvas verdict.  meta["portfolio"]
+    ["arm"] records which rule armed or skipped the evaluation.
 
     Cache hygiene (stdraw20 measured: stale visibility caches collapsed a
     25-point detour to a 5-point pressing shortcut): route caches are
@@ -5032,14 +5037,36 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
         if _best_c is None or _sc2 < min(s for s, nm, _ in _scored
                                          if nm == _best_name):
             _best_name, _best_c = _c["name"], _c
-    if _best_c is not None and _sc is not None \
-            and min(s for s, nm, _ in _scored if nm == "layered") \
-            <= min(s for s, nm, _ in _scored if nm == _best_name):
-        _best_name, _best_c = None, None
-
-    # ---- cost gate: layered won cheap AND no declared loops -> skip ----
+    # ---- evaluation arms (stdraw20 cost gate + M1-A generator-gap arm) ----
+    # The best cheap challenger is kept even when the layered baseline won
+    # the cheap score: the arms below may still arm its evaluation, because
+    # cheap scores are NOT comparable across families (see the invariant).
+    _chal = _best_c
+    _lay_sc = min((s for s, nm, _ in _scored if nm == "layered"), default=None)
+    _chal_sc = (min(s for s, nm, _ in _scored if nm == _best_name)
+                if _best_name is not None else None)
+    _chal_won_cheap = (_lay_sc is not None and _chal_sc is not None
+                       and _chal_sc < _lay_sc)
     _has_loops = bool(getattr(graph, "loops", None))
-    _eval_needed = _best_c is not None or _has_loops
+    # M1-A generator-gap arm: on a DENSE graph (E/N >= 1.6, the corpus
+    # dense definition) whose layered incumbent ALREADY breaches the
+    # crossing band on the cheap real-geometry score (router pairs > 2),
+    # the placement vocabulary itself is the suspect -- force the
+    # full-pipeline finalist evaluation so the delivered canvas decides.
+    # The cheap pairs value is already computed above: no extra route.
+    _dense_profile = bool(nodes) and len(edges) / float(len(nodes)) >= 1.6
+    _lay_pairs = _lay_sc[2] if _lay_sc is not None else None
+    _dense_breach = bool(_dense_profile and _lay_pairs is not None
+                         and _lay_pairs > 2)
+    _eval_needed = _chal_won_cheap or _has_loops or _dense_breach
+    if _chal_won_cheap:
+        _arm = "challenger-won-cheap"
+    elif _has_loops:
+        _arm = "declared-loops"
+    elif _dense_breach:
+        _arm = "dense-cheap-breach"
+    else:
+        _arm = "cost-gate-skip"
 
     from .candidate_pipeline import _cert_guard as _cg
     from .candidate_pipeline import _bbox as _cp_bbox
@@ -5048,11 +5075,9 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
     _winner_v4 = None
     _winner_name = None
     _finalists = {"layered": list(_lay_guard)}
-    _reason = ("cost gate: layered won the quick score and no loop arcs "
-               "arm") if not _eval_needed else None
+    _reason = None
 
-    if _eval_needed and _best_c is not None:
-        _chal = _best_c
+    if _eval_needed and _chal is not None:
         _manual = {
             "nodes": {v: {"x": int(_chal["pos"][v]), "y": int(_chal["y"][v])}
                       for v in nodes},
@@ -5082,21 +5107,22 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
                     _winner_v4, _winner_name = _v4c, _chal["name"]
                     _reason = ("strict improvement on the delivered "
                                "certificate guard tuple")
-                elif _reason is None:
+                else:
                     _reason = ("tie or worse on the delivered certificate "
                                "guard tuple; layered kept")
-    elif _eval_needed and _best_c is None and _has_loops:
-        # layered won the cheap score but loops are declared: the loop-arc
-        # arm is part of the layered delivery itself, so the delivered
-        # incumbent already carries it -- no challenger to evaluate.
-        _reason = ("cost gate: layered won the quick score; loop-arc arm "
-                   "already carried by the delivered incumbent")
+    elif _eval_needed:
+        _reason = ("evaluation armed (%s) but no challenger candidate "
+                   "exists" % _arm)
+    else:
+        _reason = ("cost gate: layered won the quick score, no loop arcs "
+                   "arm, not a dense cheap breach")
 
     _target = _winner_v4 if _winner_v4 is not None else v4
     _target.setdefault("meta", {})["portfolio"] = {
         "portfolio_winner": _winner_name or "layered",
         "adopted": _winner_v4 is not None,
         "n_nodes": n,
+        "arm": _arm,
         "quick_trace": list(_trace),
         "finalists": _finalists,
         "candidate_errors": _errors,
