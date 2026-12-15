@@ -130,6 +130,7 @@ def scene_from_auto(v4: dict) -> dict:
         nodes[v] = {"x": p["x"], "y": p["y"], "w": p.get("w", 140), "h": ch}
     edges, polylines, anchors, ctrls = [], {}, {}, {}
     rail_form, rail_polys = {}, {}
+    vg_corners = {}
     designated = set()
     for i, e in enumerate(v4["edges"]):
         edges.append({"a": e["a"], "b": e["b"]})
@@ -152,6 +153,11 @@ def scene_from_auto(v4: dict) -> dict:
             rail_form[i] = e["route"]["lens_form"]
         if e["route"].get("rail"):
             rail_polys[i] = [tuple(q) for q in e["route"]["rail"]]
+        # vg raw corners (the fillet family's true segment boundaries --
+        # the dense points cannot carry the final-approach exemption)
+        if (e["route"].get("kind") == "vg"
+                and len(e["route"].get("via") or ()) >= 3):
+            vg_corners[i] = [tuple(q) for q in e["route"]["via"]]
     return {"nodes": nodes, "edges": edges, "polylines": polylines,
             "anchors": anchors,
             "rail_form": rail_form, "rail_polys": rail_polys,
@@ -160,6 +166,10 @@ def scene_from_auto(v4: dict) -> dict:
             # Q-arc control points by edge index (lens closed-ring bulge
             # accounting; absent on non-arc routes)
             "ctrls": ctrls,
+            # vg raw corners by edge index (fillet family; the endpoint-box
+            # body-clearance caliber derives its segments from these, not
+            # from the dense geometry)
+            "vg_corners": vg_corners,
             "router_pairs": v4["meta"].get("router_cross_pairs"),
             # ref-scrubbed finalize: dense-snap deferral pass-through (None on
             # normal graphs) -- certificate_auto annotates anchors_standard.
@@ -545,7 +555,7 @@ def _cert_coincide_scan(edges, polys, crossings, plz_l1):
 
 def _cert_press_clear_scan(edges, polys, nodes, ids, anchors, dense_on,
                            dense_hub, ctrls=None, designated=None,
-                           closed_edge=None):
+                           closed_edge=None, vg_corners=None):
     """Box press / own-box / anchor smoothness / anchors_standard scan
     (criterion: on-border + angle达标).  Pure move from certificate_auto.
 
@@ -621,15 +631,29 @@ def _cert_press_clear_scan(edges, polys, nodes, ids, anchors, dense_on,
                            math.hypot(px - q1[0], py - q1[1]) > 6.0)
             if interior:
                 press.append({"edge": f"{e['a']}->{e['b']}", "card": v, "why": "own-box"})
-        # Gate blind spot A2: endpoint-box body clearance -- earlier
-        # segments of a multi-segment straight route must clear BOTH
-        # endpoint boxes (the final approach segment and the 6px attachment
-        # zone stay exempt; arcs are form-exempt, see the docstring).
+        # Gate blind spot A2: endpoint-box body clearance -- MIDDLE
+        # segments of a multi-segment route must clear BOTH endpoint
+        # boxes (the departure and the final approach segments are the
+        # attachment; their own-box proximity is governed by the general
+        # clearance metric and the anchor angle gates; arcs are
+        # form-exempt, see the docstring).  vg (fillet) family: the
+        # segments derive from the RAW CORNERS -- the dense geometry
+        # would shred the approach into fillet fragments and void the
+        # exemption the caliber documents.
         _raw_i = polys[i]
-        if (ctrls is None or i not in ctrls) and len(_raw_i) >= 3:
+        if (ctrls is None or i not in ctrls) and (vg_corners or {}).get(i):
+            _corners = vg_corners[i]
+            _q0, _q1 = _corners[0], _corners[-1]
+            _segs = [(_corners[k], _corners[k + 1])
+                     for k in range(1, len(_corners) - 2)]
+        elif (ctrls is None or i not in ctrls) and len(_raw_i) >= 3:
             _q0, _q1 = _raw_i[0], _raw_i[-1]
-            for _k in range(len(_raw_i) - 2):
-                _sa, _sb = _raw_i[_k], _raw_i[_k + 1]
+            _segs = [(_raw_i[_k], _raw_i[_k + 1])
+                     for _k in range(1, len(_raw_i) - 2)]
+        else:
+            _segs = []
+        if _segs:
+            for _sa, _sb in _segs:
                 _seglen = math.hypot(_sb[0] - _sa[0], _sb[1] - _sa[1])
                 _n = max(2, int(_seglen / 4.0) + 1)
                 _seg_pts = [(_sa[0] + (_sb[0] - _sa[0]) * t / _n,
@@ -1277,7 +1301,8 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
         edges, polys, nodes, ids, anchors, dense_on, dense_hub,
         ctrls=scene.get("ctrls"), designated=scene.get("designated"),
         closed_edge=(_closed_pair_edges(edges, mutual_closed_rows)
-                     | _lens_chain_edges(edges, lens)))
+                     | _lens_chain_edges(edges, lens)),
+        vg_corners=scene.get("vg_corners"))
 
 
     avg_len, row_rate, min_gap, cv = _cert_distribution(

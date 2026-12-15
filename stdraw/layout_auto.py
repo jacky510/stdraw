@@ -1697,24 +1697,38 @@ def _reposition_gate_eval(router, routes, nodes_px, edges, cfg):
             _ccy = _pb[1] + (_pb[3] - _card_r) * (1.0 if _tip[1] >= _pb[1] else -1.0)
             if math.hypot(_tip[0] - _ccx, _tip[1] - _ccy) <= _card_r + 0.5:
                 corner_hit += 1
-        if info.get("ctrl") is None and len(_raw) >= 3:
+        # endpoint-box body clearance -- SAME SOURCE as the certificate
+        # caliber (metrics._cert_press_clear_scan): vg (fillet) routes
+        # derive their segments from the raw corners, and the exemption
+        # is the attachment cone (a sample closer to its own endpoint
+        # than to the box face is attachment-inherent), not a flat 6px.
+        _vgc = info.get("vg_corners")
+        if info.get("ctrl") is None and _vgc:
+            _corners = _vgc
+            _q0, _q1 = _corners[0], _corners[-1]
+            _segs2 = [(_corners[k], _corners[k + 1])
+                      for k in range(1, len(_corners) - 2)]
+        elif info.get("ctrl") is None and len(_raw) >= 3:
             _q0, _q1 = _raw[0], _raw[-1]
-            for _k in range(len(_raw) - 2):
-                _sa, _sb = _raw[_k], _raw[_k + 1]
-                _n = max(2, int(math.hypot(_sb[0] - _sa[0], _sb[1] - _sa[1]) / 4.0) + 1)
-                _sp = [(_sa[0] + (_sb[0] - _sa[0]) * t / _n,
-                        _sa[1] + (_sb[1] - _sa[1]) * t / _n)
-                       for t in range(_n + 1)]
-                _sp = [q for q in _sp
-                       if (q[0] - _q0[0]) ** 2 + (q[1] - _q0[1]) ** 2 > 36.0
-                       and (q[0] - _q1[0]) ** 2 + (q[1] - _q1[1]) ** 2 > 36.0]
-                for v in (a, b):
-                    _cx, _cy, _hw, _hh = boxes[v]
-                    _dmin = min((dist_point_rect(q[0], q[1], _cx, _cy, _hw, _hh)
-                                 for q in _sp), default=1e9)
-                    if _dmin < cfg.clearance:
-                        ep_body_bad += 1
-                        break
+            _segs2 = [(_raw[_k], _raw[_k + 1])
+                      for _k in range(1, len(_raw) - 2)]
+        else:
+            _segs2 = []
+        for _sa, _sb in _segs2:
+            _n = max(2, int(math.hypot(_sb[0] - _sa[0], _sb[1] - _sa[1]) / 4.0) + 1)
+            _sp = [(_sa[0] + (_sb[0] - _sa[0]) * t / _n,
+                    _sa[1] + (_sb[1] - _sa[1]) * t / _n)
+                   for t in range(_n + 1)]
+            _sp = [q for q in _sp
+                   if (q[0] - _q0[0]) ** 2 + (q[1] - _q0[1]) ** 2 > 36.0
+                   and (q[0] - _q1[0]) ** 2 + (q[1] - _q1[1]) ** 2 > 36.0]
+            for v in (a, b):
+                _cx, _cy, _hw, _hh = boxes[v]
+                _dmin = min((dist_point_rect(q[0], q[1], _cx, _cy, _hw, _hh)
+                             for q in _sp), default=1e9)
+                if _dmin < cfg.clearance:
+                    ep_body_bad += 1
+                    break
     mut_bad = 0
     for i, (a, b) in enumerate(edges):
         for j, (c, d) in enumerate(edges):
