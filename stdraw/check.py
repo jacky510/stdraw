@@ -376,7 +376,13 @@ def _agr_03_edge_box_clearance(P, nodes, CW, CARD_H, chk):
             d = min(dist_point_rect(px, py, p["x"], p["y"], hw, hh) for (px, py) in dense)
             if worst is None or d < worst[0]:
                 worst = (d, e["a"], e["b"], v)
-    chk("3. edge-box clearance >= 16px", worst is None or worst[0] >= CLEARANCE - 1e-6,
+    # Meter unification with the certificate (gate edge_box_clear_ge_16):
+    # the certificate compares the 1-decimal ROUNDED minimum against
+    # CLEARANCE, so check 3 applies the same rounding before its verdict --
+    # one physical quantity can no longer read FAIL here and PASS there
+    # (raw 15.99px is 16.0px in both instruments).  Threshold unchanged
+    # (docs/adr/ADR-0014 semantics untouched).
+    chk("3. edge-box clearance >= 16px", worst is None or round(worst[0], 1) >= CLEARANCE,
         f"minimum {worst[0]:.1f}px ({worst[1]}->{worst[2]} vs {worst[3]})" if worst else "")
 
 def _agr_04_anchor_smoothness(P, nodes, meta, CW, CARD_H, chk):
