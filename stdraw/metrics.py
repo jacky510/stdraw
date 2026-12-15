@@ -555,7 +555,8 @@ def _cert_coincide_scan(edges, polys, crossings, plz_l1):
 
 def _cert_press_clear_scan(edges, polys, nodes, ids, anchors, dense_on,
                            dense_hub, ctrls=None, designated=None,
-                           closed_edge=None, vg_corners=None):
+                           closed_edge=None, vg_corners=None,
+                           lens_chain=None):
     """Box press / own-box / anchor smoothness / anchors_standard scan
     (criterion: on-border + angle达标).  Pure move from certificate_auto.
 
@@ -578,6 +579,7 @@ def _cert_press_clear_scan(edges, polys, nodes, ids, anchors, dense_on,
     press, clear_details, anchor_bad = [], [], []
     anchor_standard_bad = 0          # criterion: on-border + angle-met (below)
     anchor_standard_details = []
+    anchor_exemptions = []
     endpoint_body_bad = 0
     min_clear = None
     card_r = float(_cert_theme_get(_CERT_THEME)["card_radius"])
@@ -678,20 +680,31 @@ def _cert_press_clear_scan(edges, polys, nodes, ids, anchors, dense_on,
                         endpoint_body_bad += 1
         # Gate blind spot A1: corner-hit -- the delivered arrival tip on the
         # rounded corner arc of its target box (same rounded_tip projection
-        # the renderer draws with).  User-designated ends and closed-lens
-        # pair members are exempt.
-        if ctrls is not None and i not in closed_edge and (i, "b") not in designated:
+        # the renderer draws with).  User-designated ends, closed-lens pair
+        # members and delivery-true lens-chain pairs are exempt -- and every
+        # exemption is RECORDED (the certificate never exempts silently).
+        if ctrls is not None:
+            _exempt_why = None
+            if (i, "b") in designated:
+                _exempt_why = "user-designated"
+            elif i in closed_edge:
+                _exempt_why = "closed-lens-pair"
+            elif i in (lens_chain or ()):
+                _exempt_why = "lens-chain"
             _p = nodes[e["b"]]
             _hw, _hh = _p["w"] / 2, _p["h"] / 2
             _tip = _rounded_tip(_raw_i[-2], _raw_i[-1],
                                 _p["x"], _p["y"], _hw, _hh, card_r)
             _dx, _dy = abs(_tip[0] - _p["x"]), abs(_tip[1] - _p["y"])
-            if (_dx > _hw - card_r and _dy > _hh - card_r
+            _hit = (_dx > _hw - card_r and _dy > _hh - card_r
                     and dist_point_rect(_tip[0], _tip[1], _p["x"], _p["y"],
-                                        _hw, _hh) <= 0.5):
-                _ccx = _p["x"] + (_hw - card_r) * (1.0 if _tip[0] >= _p["x"] else -1.0)
-                _ccy = _p["y"] + (_hh - card_r) * (1.0 if _tip[1] >= _p["y"] else -1.0)
-                if math.hypot(_tip[0] - _ccx, _tip[1] - _ccy) <= card_r + 0.5:
+                                        _hw, _hh) <= 0.5)
+            _ccx = _p["x"] + (_hw - card_r) * (1.0 if _tip[0] >= _p["x"] else -1.0)
+            _ccy = _p["y"] + (_hh - card_r) * (1.0 if _tip[1] >= _p["y"] else -1.0)
+            _cdist = math.hypot(_tip[0] - _ccx, _tip[1] - _ccy)
+            _hit = _hit and _cdist <= card_r + 0.5
+            if _exempt_why is None:
+                if _hit:
                     anchor_standard_bad += 1
                     if len(anchor_standard_details) < 10:
                         anchor_standard_details.append(
@@ -699,8 +712,14 @@ def _cert_press_clear_scan(edges, polys, nodes, ids, anchors, dense_on,
                              "why": "corner-hit",
                              "tip": [round(_tip[0], 1), round(_tip[1], 1)],
                              "corner_center": [round(_ccx, 1), round(_ccy, 1)],
-                             "dist": round(math.hypot(_tip[0] - _ccx,
-                                                      _tip[1] - _ccy), 2)})
+                             "dist": round(_cdist, 2)})
+            elif _hit:
+                anchor_exemptions.append(
+                    {"edge": f"{e['a']}->{e['b']}", "end": "b",
+                     "why": "corner-hit", "exempt": _exempt_why,
+                     "tip": [round(_tip[0], 1), round(_tip[1], 1)],
+                     "corner_center": [round(_ccx, 1), round(_ccy, 1)],
+                     "dist": round(_cdist, 2)})
         # Anchor smoothness (angle recomputed independently)
         poly = polys[i]
         for end_key, p_idx, nxt_idx in (("a", 0, 1), ("b", len(poly) - 1, len(poly) - 2)):
@@ -745,7 +764,8 @@ def _cert_press_clear_scan(edges, polys, nodes, ids, anchors, dense_on,
                                 if a0 is not None else None)})
 
     return (press, clear_details, anchor_bad, anchor_standard_bad,
-            anchor_standard_details, min_clear, endpoint_body_bad)
+            anchor_standard_details, min_clear, endpoint_body_bad,
+            anchor_exemptions)
 
 
 def _cert_distribution(polys, nodes, ids, ring_mode, radial_mode):
@@ -1178,10 +1198,13 @@ def _closed_pair_edges(edges, mutual_closed_rows):
     return out
 
 
-def _lens_chain_edges(edges, lens):
+def _lens_chain_edges(edges, lens, ctrls=None):
     """Edge indexes of the lens-chain placement's constructed lens pairs
-    (engine lens-construct: the pairs are constructed before routing and
-    deliver the documented corner-anchor horizontal lens)."""
+    (engine lens-construct) that DELIVER as arcs -- the exemption is
+    delivery-true: a placement pair the routing later refused (delivered
+    as plain lines) is not exempt, its corner slots would be genuine
+    corner hits (the meter-homogeneity card found this coverage too
+    wide)."""
     out = set()
     names = set()
     for pair in (lens or {}).get("pairs") or []:
@@ -1191,6 +1214,8 @@ def _lens_chain_edges(edges, lens):
     if names:
         for i, e in enumerate(edges):
             if (e["a"], e["b"]) in names:
+                if ctrls is not None and i not in ctrls:
+                    continue     # refused pair delivered as plain lines
                 out.add(i)
     return out
 
@@ -1297,11 +1322,12 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
 
 
     (press, clear_details, anchor_bad, anchor_standard_bad,
-     anchor_standard_details, min_clear, endpoint_body_bad) = _cert_press_clear_scan(
+     anchor_standard_details, min_clear, endpoint_body_bad,
+     anchor_exemptions) = _cert_press_clear_scan(
         edges, polys, nodes, ids, anchors, dense_on, dense_hub,
         ctrls=scene.get("ctrls"), designated=scene.get("designated"),
-        closed_edge=(_closed_pair_edges(edges, mutual_closed_rows)
-                     | _lens_chain_edges(edges, lens)),
+        closed_edge=_closed_pair_edges(edges, mutual_closed_rows),
+        lens_chain=_lens_chain_edges(edges, lens, scene.get("ctrls")),
         vg_corners=scene.get("vg_corners"))
 
 
@@ -1379,6 +1405,10 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
         # multi-slot anchors.py set, not a membership table
         "anchor_standard_violations": anchor_standard_bad,
         "anchor_standard_details": anchor_standard_details[:10],
+        # gate blind spot A1 (meter-homogeneity card): every corner-hit
+        # exemption with its reason -- the certificate never exempts
+        # silently (user-designated / closed-lens-pair / lens-chain)
+        "anchor_exemptions": anchor_exemptions[:10],
         # gate blind spot A2 (owner ruling 2026-12-05): endpoint-box body
         # clearance breaches (non-final segments of straight multi-segment
         # routes closer than CLEARANCE to either endpoint box)
