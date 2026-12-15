@@ -134,22 +134,24 @@ def decide(facts: EdgeFacts) -> Decision:
             return Decision(facts.user_style, note="user")
         return Decision(_fallback(facts), [Y_FALLBACK], note="user-style-infeasible")
 
-    # §1.1 mutual pair off the axis -> lens while a DELIVERABLE arc reaches
-    # the readable floor (arc_ok must be measured with the delivery's own
-    # instruments, never with the ideal candidate ladder).  When no readable
-    # lens is deliverable the parallel straight pair (lens-offset-pair) is a
-    # QUALIFIED form (owner ruling 2026-12-02), not a degradation: rail, no
-    # Y8.  This is a fallback only -- when the lens is feasible it is still
-    # judged lens.  Do NOT "simplify" this into defaulting mutual pairs to
-    # straight lines; the conformance caliper classifies delivered arcs by
-    # the same MIN_ABS_SAG threshold so the two sides cannot drift apart.
+    # §1.1 mutual pair off the axis -> STRAIGHT whenever a straight line is
+    # reachable (unified caliber, owner ruling 2026-12-07: sub-readable
+    # nominal arcs abolished -- truly straight or truly bent, no middle
+    # state; merged with the 2026-12-06 interior-lines rule as a single
+    # statement).  The readable lens (arc_ok, measured with the delivery's
+    # own instruments) is allowed ONLY when no straight line is reachable
+    # (box press / wedge / net-gap gate) -- the 2026-12-02 lens-first
+    # preference is superseded, not extended: when the straight pair is
+    # feasible it wins even if a lens could be built.  The conformance
+    # caliper classifies delivered arcs by the same MIN_ABS_SAG threshold
+    # so the two sides cannot drift apart.
     if facts.mutual and not facts.axis:
-        if facts.arc_ok:
-            return Decision(LENS, note="mutual-pair lens")
         if facts.rail_ok:
             return Decision(RAIL, [LENS_OFFSET_PAIR],
-                            note="mutual rail (no deliverable readable lens)")
-        # no lens, no rail: fall through to the forced-bend ladder below
+                            note="mutual straight (unified caliber 2026-12-07)")
+        if facts.arc_ok:
+            return Decision(LENS, note="mutual-pair lens (no reachable straight)")
+        # no straight, no lens: fall through to the forced-bend ladder below
 
     # §1.2 axis mutual pair -> rail; never an arc on the axis
     if facts.mutual and facts.axis:
