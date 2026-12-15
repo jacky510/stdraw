@@ -54,8 +54,18 @@ def load_manual_layout(path: str) -> dict:
     """
     with open(path, encoding="utf-8") as f:
         raw = json.load(f)
-    if "nodes" not in raw:
+    if "nodes" not in raw and "grid" not in raw:
         raise ValueError(f"{path}: manual layout is missing nodes (node id -> x,y)")
+    if "grid" in raw and "nodes" not in raw:
+        # Grid form ({grid: {id: [col, row]}, pitch?, origin?}): pass through
+        # -- layout()'s grid branch regularizes to x,y via gridsolve.regularize.
+        # (12-15 fix: the loader used to reject grid files here, so the grid
+        # branch in layout() was unreachable from the CLI despite this
+        # docstring; source records the file name for meta provenance.)
+        return {"grid": raw["grid"], "pitch": raw.get("pitch"),
+                "origin": raw.get("origin"), "viewBox": raw.get("viewBox"),
+                "edges": raw.get("edges"),
+                "source": os.path.basename(path)}
     return {"nodes": raw["nodes"], "viewBox": raw.get("viewBox"),
             "edges": raw.get("edges"),
             "source": os.path.basename(path)}

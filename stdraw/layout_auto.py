@@ -142,6 +142,12 @@ class AutoConfig:
     # constraint, m4); group members share one row (rank pin); non-members
     # are unconstrained.  None = no hints (byte-for-byte historical path).
     # Validation fails fast on unknown ids and overlapping groups (m2).
+    # m9: hints are PLACEMENT-level hard constraints and are never
+    # auto-relaxed -- post-placement machinery (routing, repair chain,
+    # polish/anneal) moves routes only, never node positions, so no code
+    # path can silently drop or widen a hint.  Trade-off disclosure
+    # (GLM-5.4 fourth review): hints do not guarantee monotone improvement
+    # over no-hint auto (credit regressed 2->6).
     same_rank: list = None
 
 
@@ -1279,7 +1285,8 @@ MANUAL_ARC_GUARD = 0.05        # px / deg: a candidate sitting ON a gate
                                # (the two differ by float noise only).
 
 
-def _arc_readable(nodes_px, edges, routes, i, pts, clearance, canvas=None):
+def _arc_readable(nodes_px, edges, routes, i, pts, clearance, canvas=None,
+                  prepared=None, hug_always=False):
     """Readability accounting (the top tier) for ONE candidate polyline of
     edge i against the canvas, in the certificate's own calibers:
 
@@ -1300,11 +1307,24 @@ def _arc_readable(nodes_px, edges, routes, i, pts, clearance, canvas=None):
     pre-repair routes (see _manual_arc_repair).  A candidate sits ON a gate
     boundary is rejected (MANUAL_ARC_GUARD).
 
+    `prepared` (optional): {j: (segments, seg_grid)} per other edge --
+    segment lists and exact acceleration grids built ONCE by the caller
+    when sweeping many candidates against a fixed canvas (12-15 perf fix:
+    the 71-minute replay spent 99.9% rebuilding these per candidate).
+    Values are bit-identical to the unprepared path (the grid invariant is
+    documented on build_seg_grid).
+
+    `hug_always` (optional): compute the hug scan even when an earlier
+    gate already failed.  Record-producing callers (the `before` snapshot)
+    pass True; sweep callers leave False -- they discard info on gate
+    failure, so the hug scan (90% of the old cost) is skipped there.
+
     Returns (ok, info).  Deterministic; pure (routes are only read).
     """
     from .metrics import _anchor_tangent_angle, _coincidence_span
-    from .routing import (ANCHOR_MIN_DEG, PRESS_MARGIN, dist_point_rect,
-                          sample_polyline, seg_cross)
+    from .routing import (ANCHOR_MIN_DEG, PRESS_MARGIN, build_seg_grid,
+                          dist_point_rect, sample_polyline, seg_cross,
+                          span_one_way_segs_grid)
     a, b = edges[i]
     dense = sample_polyline([(float(p[0]), float(p[1])) for p in pts])
     worst = None
@@ -1327,6 +1347,14 @@ def _arc_readable(nodes_px, edges, routes, i, pts, clearance, canvas=None):
                                h / 2.0 + PRESS_MARGIN) <= MANUAL_ARC_GUARD:
                 press += 1
                 break
+    if press and not hug_always:
+        # sweep fast-fail (12-15 perf fix): the sweep caller discards info
+        # on a failed gate, so the cross+hug scans (~90% of sweep cost,
+        # 1.4e9 _pt_seg_dist calls in the 71-minute profile) are skipped.
+        # Record callers pass hug_always=True and take the full path --
+        # their records stay byte-identical.
+        return False, {"press": press, "cross": None, "clear": None,
+                       "angles": [], "hug": 0.0}
     # other edges as they will be DELIVERED.  `canvas` is the probe canvas
     # (the other routes after a trial run of the repair chain); without it
     # the raw pre-chain routes are used -- measured: raw detours of column
@@ -1338,10 +1366,13 @@ def _arc_readable(nodes_px, edges, routes, i, pts, clearance, canvas=None):
     for j, r2 in others.items():
         if j == i:
             continue
-        p2 = r2["points"]
+        if prepared is not None and j in prepared:
+            s2 = prepared[j][0]        # cached segments (constant canvas)
+        else:
+            s2 = list(zip(r2["points"][:-1], r2["points"][1:]))
         hit = False
         for u1 in s1:
-            for u2 in zip(p2[:-1], p2[1:]):
+            for u2 in s2:
                 if seg_cross(u1[0], u1[1], u2[0], u2[1]):
                     hit = True
                     break
@@ -1362,8 +1393,28 @@ def _arc_readable(nodes_px, edges, routes, i, pts, clearance, canvas=None):
         angles.append(_anchor_tangent_angle(
             {"x": cx, "y": cy, "w": w, "h": h}, p_anch, (dx / n, dy / n)))
     own4 = sample_polyline([(float(p[0]), float(p[1])) for p in pts], step=4)
-    hugs = [_coincidence_span(own4, r2["points"], 4, MANUAL_ARC_NEAR_THR)
-            for j, r2 in others.items() if j != i]
+    if prepared is not None:
+        # exact acceleration grids for BOTH directions of _coincidence_span's
+        # max(span(own->other), span(other->own)) -- bit-identical membership
+        # accounting (see build_seg_grid's invariant).  dir 1 queries own4's
+        # samples against the CACHED per-other-edge grid; dir 2 queries the
+        # other edge's points against a per-candidate grid over own4's own
+        # segments (rebuilt here: own4 is the side that varies).
+        own4_segs = list(zip(own4[:-1], own4[1:]))
+        own4_grid = build_seg_grid(own4_segs)
+        hugs = []
+        for j, r2 in others.items():
+            if j == i:
+                continue
+            segs_j, grid_j = prepared[j]
+            d1 = span_one_way_segs_grid(own4, segs_j, grid_j, 4,
+                                        MANUAL_ARC_NEAR_THR)
+            d2 = span_one_way_segs_grid(r2["points"], own4_segs, own4_grid,
+                                        4, MANUAL_ARC_NEAR_THR)
+            hugs.append(max(d1, d2))
+    else:
+        hugs = [_coincidence_span(own4, r2["points"], 4, MANUAL_ARC_NEAR_THR)
+                for j, r2 in others.items() if j != i]
     hug = max(hugs) if hugs else 0.0
     ok = (press == 0 and cross is None and worst is not None
           and worst >= clearance + MANUAL_ARC_GUARD
@@ -1403,8 +1454,18 @@ def _manual_arc_repair(nodes_px, edges, routes, manual_styles, manual_anchors,
     no readable variant, a record saying so (a residual is never
     disguised).
     """
-    from .routing import quad_points
+    from .routing import quad_points, build_seg_grid
     out = {}
+    # 12-15 perf fix: the sweep canvas is FIXED for the whole repair, so
+    # every other edge's segment list + exact acceleration grid is built
+    # ONCE here instead of per candidate (the 71-minute profile: 116,708
+    # candidates x ~25 others rebuilding both from scratch -- 99.9% of
+    # wall time).  Values bit-identical; see _arc_readable.
+    _canvas_src = canvas if canvas is not None else routes
+    prepared = {}
+    for j, r2 in _canvas_src.items():
+        _s2 = list(zip(r2["points"][:-1], r2["points"][1:]))
+        prepared[j] = (_s2, build_seg_grid(_s2))
     for i, (a, b) in enumerate(edges):
         sel = manual_anchors.get((a, b)) or {}
         r = routes.get(i)
@@ -1414,7 +1475,7 @@ def _manual_arc_repair(nodes_px, edges, routes, manual_styles, manual_anchors,
             continue            # an engine arc, not a user's: not ours to touch
         pts = r["points"]
         ok, before = _arc_readable(nodes_px, edges, routes, i, pts, clearance,
-                                   canvas)
+                                   canvas, hug_always=True)
         if ok:
             continue
         anc = {}
@@ -1469,7 +1530,8 @@ def _manual_arc_repair(nodes_px, edges, routes, manual_styles, manual_anchors,
                         cand = [[float(x), float(y)]
                                 for x, y in quad_points(pa, ctrl, pb, n)]
                         ok2, info = _arc_readable(nodes_px, edges, routes,
-                                                  i, cand, clearance, canvas)
+                                                  i, cand, clearance, canvas,
+                                                  prepared=prepared)
                         if not ok2:
                             continue
                         key = (1 if info["hug"] >= MANUAL_ARC_NEAR_SPAN
@@ -1534,8 +1596,14 @@ def _manual_arc_promotion(nodes_px, edges, routes, manual_styles,
         repair pass and the frozen routes own those);
       - never a mutual-pair direction (the lens machinery pairs them).
     """
-    from .routing import quad_points
+    from .routing import quad_points, build_seg_grid
     out = {}
+    # 12-15 perf fix: same fixed-canvas preparation as _manual_arc_repair
+    _canvas_src = canvas if canvas is not None else routes
+    prepared = {}
+    for j, r2 in _canvas_src.items():
+        _s2 = list(zip(r2["points"][:-1], r2["points"][1:]))
+        prepared[j] = (_s2, build_seg_grid(_s2))
     _eset = set(edges)
     _mutual = {(x, y) for (x, y) in edges if (y, x) in _eset}
     for i, (a, b) in enumerate(edges):
@@ -1585,7 +1653,8 @@ def _manual_arc_promotion(nodes_px, edges, routes, manual_styles,
                         cand = [[float(x), float(y)]
                                 for x, y in quad_points(pa, ctrl, pb, n)]
                         ok2, info = _arc_readable(nodes_px, edges, routes,
-                                                  i, cand, clearance, canvas)
+                                                  i, cand, clearance, canvas,
+                                                  prepared=prepared)
                         if not ok2:
                             continue
                         key = (1 if info["hug"] >= MANUAL_ARC_NEAR_SPAN
@@ -2914,6 +2983,14 @@ def _same_rank_contract(core, edges, same_rank):
     rep_of = {}
     order_chains = []
     members_of = {}
+    # m5 written caliber (GLM-5.4 fourth review, mandatory): the CP-SAT
+    # abstract model does NOT count flat-edge crossings -- intra-group edges
+    # are dropped from the layering edge list below, so they never enter
+    # einfo/cross_vars.  Consequence: hinted placements optimize interleaved
+    # (strictly-cross-layer) pairs only; flat-edge conflicts are handled by
+    # the router's same-row channels (proven by the human-board replays).
+    # The S1 regression (chain hints, 2/3 boards worse) is consistent with
+    # this caliber; see handoff 2026-12-14 for the probe data.
     for grp in same_rank:
         rep = grp[0]
         members_of[rep] = list(grp)
@@ -2988,6 +3065,27 @@ def _layered_placement(core, nodes, edges, deg0, widths, cfg: AutoConfig,
     pos, engine, pos_meta = _solve_positions(core, rows, widths, cfg,
                                              linestyle, edges,
                                              same_rank_chains=chains)
+    # card m3 (verification record): same_rank hint satisfaction measured on
+    # the solved positions -- group members share one row (y) and follow the
+    # hint list's left-to-right order (x).  Written into pos_meta so the
+    # delivery certificate can verify; hints absent -> key absent.
+    if cfg.same_rank:
+        _sat, _viol = True, []
+        for grp in cfg.same_rank:
+            ys = {round(y[v], 1) for v in grp if v in y}
+            if len(ys) > 1:
+                _sat = False
+                _viol.append(f"{'/'.join(grp)}: y spread {sorted(ys)}")
+            for i in range(len(grp) - 1):
+                u, v = grp[i], grp[i + 1]
+                if u in pos and v in pos and pos[u][0] > pos[v][0]:
+                    _sat = False
+                    _viol.append(f"{u}->{v}: x-order violated "
+                                 f"({pos[u][0]:.0f} > {pos[v][0]:.0f})")
+        if isinstance(pos_meta, dict):
+            pos_meta["same_rank_verification"] = {
+                "satisfied": _sat, "violations": _viol[:10],
+                "groups": [list(g) for g in cfg.same_rank]}
 
     # y coordinates (even rows -> the foundation of the regularity gate)
     y = {v: cfg.top + r * cfg.pitch for r, vs in enumerate(rows) for v in vs}
@@ -4355,7 +4453,8 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
             if not _rec.get("repaired"):
                 continue
             _ok, _info = _arc_readable(nodes_px, edges, routes, _i,
-                                       routes[_i]["points"], cfg.clearance)
+                                       routes[_i]["points"], cfg.clearance,
+                                       hug_always=True)
             if not _ok:
                 routes[_i] = _clone_route(_manual_base[_i])
                 _rec["repaired"] = False
@@ -4363,7 +4462,8 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
     if _promotions:
         for _i in sorted(_promotions):
             _ok, _info = _arc_readable(nodes_px, edges, routes, _i,
-                                       routes[_i]["points"], cfg.clearance)
+                                       routes[_i]["points"], cfg.clearance,
+                                       hug_always=True)
             if not _ok:
                 routes[_i] = _pre_promo[_i]
                 rec = from_meta["engine_arc_promotions"].get(
