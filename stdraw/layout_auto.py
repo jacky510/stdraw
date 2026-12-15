@@ -4901,6 +4901,15 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
     improvement; an exact tie keeps the layered delivery (byte-stable for
     every currently-winning layered graph).
 
+    P2 HARD CONSTRAINT (owner ruling 2026-12-15): strict tuple improvement
+    alone is NOT sufficient -- the challenger's DELIVERED visual crossings
+    (guard component 5) must STRICTLY DECREASE; a tie or an increase keeps
+    the layered delivery no matter how the remaining components compare
+    (candidate_pipeline.vc_strictly_falls).  The lexicographic tuple alone
+    allowed trading more crossings for better geometry gates, which the
+    owner visually rejected on the real corpus (climate-policy 5->18,
+    education-quality 1->4, healthcare-capacity 0->9 crossings).
+
     Cost gate (stdraw20 measured): when the cheap winner is the layered
     baseline AND the graph declares no loops (no loop-arc arm on layered
     positions), the finalist evaluation is skipped entirely -- the stable
@@ -5070,6 +5079,7 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
 
     from .candidate_pipeline import _cert_guard as _cg
     from .candidate_pipeline import _bbox as _cp_bbox
+    from .candidate_pipeline import vc_strictly_falls as _vc_falls
 
     _lay_guard = _cg(v4, cfg)[0]
     _winner_v4 = None
@@ -5103,10 +5113,19 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
                 _g = None
             if _g is not None:
                 _finalists[_chal["name"]] = list(_g)
-                if _g < _lay_guard:
+                if _g < _lay_guard and _vc_falls(_g, _lay_guard):
                     _winner_v4, _winner_name = _v4c, _chal["name"]
                     _reason = ("strict improvement on the delivered "
-                               "certificate guard tuple")
+                               "certificate guard tuple with visual "
+                               "crossings strictly decreased")
+                elif _g < _lay_guard:
+                    # P2 hard constraint (owner ruling 2026-12-15): the
+                    # tuple improved but the delivered visual crossings
+                    # did not strictly decrease -- the crossing-for-
+                    # geometry trade is closed, layered stays.
+                    _reason = ("guard tuple improved but visual crossings "
+                               "did not strictly decrease (P2 caliber, "
+                               "owner ruling 2026-12-15); layered kept")
                 else:
                     _reason = ("tie or worse on the delivered certificate "
                                "guard tuple; layered kept")

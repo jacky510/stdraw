@@ -188,6 +188,118 @@ class GeneratorTests(unittest.TestCase):
                                       self.cfg.card_h))
 
 
+class P2CrossingCaliberTests(unittest.TestCase):
+    """Owner ruling 2026-12-15 (P2 caliber revision): adoption requires the
+    challenger's delivered visual crossings to STRICTLY decrease; a tie or
+    an increase keeps the layered delivery regardless of the tuple."""
+
+    def _tups(self, chal_vc, inc_vc=9, chal_geo=1, inc_geo=2):
+        base = [0] * 14
+        inc = list(base)
+        inc[0] = inc_geo
+        inc[5] = inc_vc
+        chal = list(base)
+        chal[0] = chal_geo
+        chal[5] = chal_vc
+        return tuple(chal), tuple(inc)
+
+    def test_predicate_semantics(self):
+        from stdraw.candidate_pipeline import (GUARD_TUPLE_LEN,
+                                               GUARD_VC_IDX,
+                                               vc_strictly_falls)
+        self.assertEqual(GUARD_VC_IDX, 5)
+        self.assertEqual(GUARD_TUPLE_LEN, 14)
+        chal, inc = self._tups(chal_vc=8)
+        self.assertTrue(vc_strictly_falls(chal, inc))
+        chal, inc = self._tups(chal_vc=9)      # tie on crossings
+        self.assertFalse(vc_strictly_falls(chal, inc))
+        chal, inc = self._tups(chal_vc=10)     # crossing increase
+        self.assertFalse(vc_strictly_falls(chal, inc))
+        # a lexicographic improvement elsewhere never overrides the gate
+        chal, inc = self._tups(chal_vc=9, chal_geo=0)
+        self.assertLess(chal, inc)
+        self.assertFalse(vc_strictly_falls(chal, inc))
+
+    def _run_portfolio(self, lay_tup, chal_tup):
+        import stdraw.candidate_pipeline as cp
+        import stdraw.layout_auto as la
+
+        n = 14
+        g = _synth(n, 18)
+        g.loops = ["loop"]          # declared-loops arm forces evaluation
+        nodes = sorted(g.node_ids())
+        widths = {v: 120 for v in nodes}
+        card_h = 44
+        pos = {v: 60.0 + 140.0 * i for i, v in enumerate(nodes)}
+        yv = {v: 100.0 + 80.0 * (i % 2) for i, v in enumerate(nodes)}
+        cand = {"engine": "cp-sat", "pos": dict(pos), "y": dict(yv),
+                "widths": widths, "card_h": card_h, "nodes": nodes}
+        v4 = {"meta": {}}
+        fake_chal_v4 = {"meta": {}}
+        scripted = {"layered": tuple(lay_tup), "challenger": tuple(chal_tup)}
+
+        def fake_cg(v4_obj, cfg):
+            if v4_obj is fake_chal_v4:
+                return scripted["challenger"], {}
+            return scripted["layered"], {}
+
+        with mock.patch.object(la, "_layout_pipeline",
+                               return_value=fake_chal_v4), \
+             mock.patch.object(cp, "_cert_guard", fake_cg), \
+             mock.patch.object(cl, "graphviz_candidate", return_value=None), \
+             mock.patch.object(cl, "topology_candidate", return_value=None), \
+             mock.patch.object(cl, "stress_candidate",
+                               return_value={"pos": dict(pos),
+                                             "y": dict(yv)}):
+            out = la._portfolio_delivery(g, la.AutoConfig(), "straight",
+                                         None, v4, cand)
+        return out, v4, fake_chal_v4
+
+    def test_tuple_improvement_with_rising_crossings_is_blocked(self):
+        # challenger wins the tuple (geo 2->1) but crossings RISE 5->18:
+        # the real-corpus climate-policy shape -- must keep layered
+        lay = [2, 0, 0, 0, 0, 5] + [0] * 8
+        chal = [1, 0, 0, 0, 0, 18] + [0] * 8
+        self.assertLess(tuple(chal), tuple(lay))
+        out, v4, fake = self._run_portfolio(lay, chal)
+        self.assertIs(out, v4)
+        pf = v4["meta"]["portfolio"]
+        self.assertFalse(pf["adopted"])
+        self.assertEqual(pf["portfolio_winner"], "layered")
+        self.assertIn("visual crossings", pf["reason"])
+
+    def test_tuple_improvement_with_tied_crossings_is_blocked(self):
+        lay = [2, 0, 0, 0, 0, 5] + [0] * 8
+        chal = [1, 0, 0, 0, 0, 5] + [0] * 8
+        out, v4, fake = self._run_portfolio(lay, chal)
+        self.assertIs(out, v4)
+        pf = v4["meta"]["portfolio"]
+        self.assertFalse(pf["adopted"])
+        self.assertEqual(pf["portfolio_winner"], "layered")
+        self.assertIn("visual crossings", pf["reason"])
+
+    def test_strict_crossing_decrease_still_adopts(self):
+        # control leg: crossings strictly decrease 5->2 -> adoption stands
+        lay = [2, 0, 0, 0, 0, 5] + [0] * 8
+        chal = [1, 0, 0, 0, 0, 2] + [0] * 8
+        out, v4, fake = self._run_portfolio(lay, chal)
+        self.assertIs(out, fake)
+        pf = fake["meta"]["portfolio"]
+        self.assertTrue(pf["adopted"])
+        self.assertEqual(pf["portfolio_winner"], "stress")
+
+    def test_adoption_sites_use_the_predicate(self):
+        # wiring guard: both adoption sites must go through the shared
+        # P2 predicate (source-level, catches silent removal)
+        import inspect
+        import stdraw.candidate_pipeline as cp
+        import stdraw.layout_auto as la
+        self.assertIn("vc_strictly_falls(tup, incumbent_tup)",
+                      inspect.getsource(cp.layout))
+        self.assertIn("_vc_falls(_g, _lay_guard)",
+                      inspect.getsource(la._portfolio_delivery))
+
+
 class PortfolioEndToEndTests(unittest.TestCase):
 
     def test_n14_layered_delivery_carries_portfolio_record(self):
