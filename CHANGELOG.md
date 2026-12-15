@@ -4,6 +4,87 @@ Notable user-visible changes to **stdraw**. Entries before 0.8.0 are not
 reproduced here; the engineering version history lives in
 [AGENTS.md](AGENTS.md) ("Version" section) — pointer, not a copy.
 
+## 0.11.0 (2026-12-14)
+
+The line-type caliber closes end to end: an arc is delivered only when the
+reader can see the reason for it on the figure. Drift registries #16-#27.
+
+- **loop members and loop chords deliver straight** — the loop-direction
+  default retires from the scoring layer: loop members rank straight (0
+  penalty) ahead of arcs, and the opposite-side arc falls behind a clean
+  straight line (`ARC_NEAR_PENALTY` 25 -> 35, registry #16). A terminal
+  recheck at the routing exit converts a member arc whose final chord is
+  gate-clean (`straightened_from="loop-member-recheck"`, registries
+  #17/#19). The two owner rulings of 2026-12-02 land in the section 21
+  table: the loop chord is a straight line (the old `sag/chord >= 10%` band
+  was never a real gate — the ruling figure measured 8.7%) and mutual-pair
+  parallel lines are a qualified form. The section 21 conformance meter
+  (delivered form vs `edgestyle.decide()`) rises 87/93 (93.55%) -> 93/93,
+  the last step with zero delivery change (registries #18-#20).
+
+- **the mutual-pair rail fallback is the default delivered form, no switch**
+  — two parallel straight lines at least 12px apart (`lens_form =
+  "offset-pair"`), degraded to only when the ring was refused or breaks a
+  hard gate (gates > rail > ring). The candidate version's flag/env are
+  deleted, arrow tips follow the rail's own end, and a canonical own-press
+  recheck keeps the drawn rail out of its own boxes (registry #21).
+
+- **presentation quality: gate blind spots, uniform card widths,
+  final-delivery repair** — the corner-hit meter shares the delivery caliper
+  and every exemption is accounted (`metrics.anchor_exemptions`); the lens
+  construction is restored with a deterministic claim steal-back; a corridor
+  nudge + post-selection repair pass keeps the certificate honest
+  (`meta.final_delivery_repair`); a claim-steal holder gets a terminal chord
+  recheck; card widths are unified and the viewBox centers. The residual
+  refine pass stays opt-in (`STDRAW_REFINE=1`) (registry #22). User bow
+  authority lands with it: `@bow` / `edges[].bow` delivers the requested sag
+  exactly — the `bow_delivered` gate re-measures the delivered polyline, and
+  below the readable floor it reports degenerate-arc and costs the best
+  grade, no silent clamp — and dragging an arc adjusts its bow (ADR-0021).
+
+- **placement balances up** — ring families get a joint residual-balance
+  pass: CV/isolation and the routed detour feed back into placement
+  (ADR-0022); arrows sit at the segment midpoint everywhere, from one
+  source; inner (loop-member) lines deliver straight via a 16-anchor chord
+  search (registry #23). Mutual wedges get a joint parallel-chord re-anchor
+  with certificate-caliber claim steal; comb hub-fans get corner-safe joint
+  slot allocation; the wedge band (<= 1 degree) becomes hard gate 14
+  (registry #24).
+
+- **sub-readable nominal arcs are abolished (the unified form caliber,
+  ADR-0023)** — a mutual pair delivers straight first (rail / offset pair);
+  a lens double-arc or a forced arc is allowed only when no gate-clean
+  straight exists, and its sag must clear the readable floor
+  `max(6px, 10% of the chord)`. Near-aligned rows/columns snap to shared
+  coordinates with a delivery-safe revert. Section 21 rows 1.1/1.2 carry
+  the caliber in both languages (registry #25).
+
+- **n<=10 aligns with the stdraw20 line (the generic-ring plain-key rescue
+  ladder)** — generic ring residual candidates sort by the stdraw20 plain
+  key and a zero-crossing inner candidate is adopted directly: 37/39 graphs
+  stay byte-identical, the only two drifts are the rescued targets (i03:
+  `lines_no_coincidence` fixed; i05: the ring adopted), zero grade
+  regressions, and the classic 20 corpus stays byte-identical (registry
+  #26).
+
+- **the interactive layer grows** — the anchor vocabulary mirrors the full
+  ADR-0018 g1..g7 ladder, 16 -> 36 ids per box (click-to-assign resolves
+  nearest-within-tolerance, drag-release snaps on the same ladder, fan
+  endpoints legalized; the golden set was re-blessed byte-identical). The
+  style toggle becomes two-state: dblclick toggles straight <-> a real
+  quadratic arc (the 4-state cycle retires), a bow drag registers a user
+  curvature request (`bowReq`) that later re-routes translate, and an
+  explicit user arc that fails a hard gate stays drawn exactly as requested
+  with its measured defects surfaced live at an apex badge and the metrics
+  bar.
+
+- **tooling and gates** — the `--from-layout` manual-fallback report moves
+  to stderr and echoes `user_anchors` (geometry byte-zero); the replay
+  fidelity gauge is formalized (`tests/replay_fidelity.py`: `src/dst` keys,
+  rc=2 on a bad key, translation-neutral node fidelity); the registry
+  language gate is rewritten zh-first; the conformance floor and the
+  font-independence shutter join CI as phase N (registry #27).
+
 ## 0.10.2 (2026-11-29)
 
 - **an arc too flat to read is no longer delivered as a wobble** — the
