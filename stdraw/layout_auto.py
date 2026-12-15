@@ -4338,9 +4338,159 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
             if graph.hints.pairs:
                 cfg.hints_pairs = list(graph.hints.pairs)
     if manual is not None or not getattr(graph, "loops", None):
-        return _layout_pipeline(graph, cfg, linestyle, manual)
+        v4 = _layout_pipeline(graph, cfg, linestyle, manual)
+        return _nudge_v4_body(v4, cfg)
     with _routing.loop_arc_context(graph.loops):
-        return _layout_pipeline(graph, cfg, linestyle, manual)
+        v4 = _layout_pipeline(graph, cfg, linestyle, manual)
+    return _nudge_v4_body(v4, cfg)
+
+
+def _nudge_v4_body(v4, cfg):
+    """Final-delivery corridor coordination (gate blind spot card 5).
+
+    A multi-segment (poly / wrap) route whose MIDDLE segment runs closer
+    than CLEARANCE to one of its endpoint boxes is nudged back out: the
+    via corners bounding each breaching segment move along the segment's
+    normal, away from the box, by the deficit + 2px.  Runs ONCE on the
+    final delivery -- every candidate / rotation comparison upstream
+    measures the un-nudged routes, so the selection semantics (ring
+    ladder, ring-vs-layered guard tuples) stay coherent; this is pure
+    delivered-geometry healing.
+
+    A nudge is kept only when, on the delivered coordinates: the body
+    breach is healed, no NEW crossing with any other edge appears, no
+    other box is pressed, both departure and approach angles stay >=
+    ANCHOR_MIN_DEG off their border tangents, and both endpoints stay
+    untouched (only interior via corners move, so anchor membership is
+    preserved by construction).  Routes without a breaching middle
+    segment are byte-for-byte untouched.  Deterministic: fixed edge
+    order, fixed displacement rules, no RNG."""
+    from .routing import (dist_point_rect, seg_cross, sample_polyline,
+                          ANCHOR_MIN_DEG)
+    nodes = v4.get("nodes") or {}
+    edges = v4.get("edges") or ()
+    if not nodes or not edges:
+        return v4
+    cl = float(cfg.clearance)
+    _ch = float((v4.get("meta") or {}).get("cardH", 44))
+    dense = {}
+    for i, e in enumerate(edges):
+        dense[i] = sample_polyline([tuple(p) for p in e["route"]["points"]],
+                                   step=4.0)
+
+    def _count_cross(pa, pb):
+        c = 0
+        for s1 in zip(pa[:-1], pa[1:]):
+            for s2 in zip(pb[:-1], pb[1:]):
+                if seg_cross(s1[0], s1[1], s2[0], s2[1]):
+                    c += 1
+        return c
+
+    nudged = 0
+    for i, e in enumerate(edges):
+        r = e["route"]
+        if r.get("ctrl") is not None or r.get("ua_ends"):
+            continue
+        if r.get("kind") not in ("poly", "wrap"):
+            continue            # vg needs a path_d regeneration; see report
+        corners = [list(q) for q in r["points"]]
+        if len(corners) < 4:
+            continue
+        a, b = e["a"], e["b"]
+        na, nb = nodes.get(a), nodes.get(b)
+        if not na or not nb:
+            continue
+
+        def _middle_breaches(corn):
+            q0, q1 = corn[0], corn[-1]
+            out = []
+            for k in range(1, len(corn) - 2):
+                sa, sb = corn[k], corn[k + 1]
+                L = math.hypot(sb[0] - sa[0], sb[1] - sa[1])
+                if L <= 1e-6:
+                    continue
+                n = max(2, int(L / 4.0) + 1)
+                pts = [(sa[0] + (sb[0] - sa[0]) * t / n,
+                        sa[1] + (sb[1] - sa[1]) * t / n) for t in range(n + 1)]
+                pts = [q for q in pts
+                       if math.hypot(q[0] - q0[0], q[1] - q0[1]) > 6.0
+                       and math.hypot(q[0] - q1[0], q[1] - q1[1]) > 6.0]
+                for v in (a, b):
+                    p = nodes[v]
+                    d = min((dist_point_rect(q[0], q[1], p["x"], p["y"],
+                                             p["w"] / 2, _ch / 2)
+                             for q in pts), default=1e9)
+                    if d < cl - 1e-6:
+                        out.append((k, sa, sb, L, v, d))
+            return out
+
+        breaches = _middle_breaches(corners)
+        if not breaches:
+            continue
+        disp = {}
+        for (k, sa, sb, L, v, d) in breaches:
+            p = nodes[v]
+            nx, ny = -(sb[1] - sa[1]) / L, (sb[0] - sa[0]) / L
+            mx, my = (sa[0] + sb[0]) / 2.0, (sa[1] + sb[1]) / 2.0
+            if nx * (p["x"] - mx) + ny * (p["y"] - my) > 0:
+                nx, ny = -nx, -ny           # point away from the box
+            deficit = cl + 2.0 - d
+            for idx in (k, k + 1):
+                disp[idx] = (disp.get(idx, (0.0, 0.0))[0] + nx * deficit,
+                             disp.get(idx, (0.0, 0.0))[1] + ny * deficit)
+        newc = [list(q) for q in corners]
+        for idx, (ddx, ddy) in disp.items():
+            newc[idx] = [newc[idx][0] + ddx, newc[idx][1] + ddy]
+        trial = [tuple(q) for q in newc]
+        # safety battery (delivered coordinates)
+        before_cross = sum(_count_cross(dense[i], dense[j])
+                           for j in dense if j != i)
+        my_new = sample_polyline(trial, step=4.0)
+        after_cross = sum(_count_cross(my_new, dense[j])
+                          for j in dense if j != i)
+        if after_cross > before_cross:
+            continue
+        pressed = False
+        for q in my_new:
+            for vv, p in nodes.items():
+                if vv in (a, b):
+                    continue
+                if dist_point_rect(q[0], q[1], p["x"], p["y"],
+                                   p["w"] / 2, _ch / 2) <= 0:
+                    pressed = True
+                    break
+            if pressed:
+                break
+        if pressed:
+            continue
+        ang_ok = True
+        for (end_p, via, n_p, sgn) in ((newc[0], newc[1], na, 1),
+                                       (newc[-1], newc[-2], nb, -1)):
+            dx0, dy0 = (via[0] - end_p[0]) * sgn, (via[1] - end_p[1]) * sgn
+            Ln = math.hypot(dx0, dy0)
+            if Ln <= 1e-6:
+                ang_ok = False
+                break
+            on_x = abs(abs(end_p[0] - n_p["x"]) - n_p["w"] / 2) <= \
+                abs(abs(end_p[1] - n_p["y"]) - _ch / 2)
+            tx, ty = (0.0, 1.0) if on_x else (1.0, 0.0)
+            c = abs((dx0 / Ln) * tx + (dy0 / Ln) * ty)
+            ang = math.degrees(math.acos(max(0.0, min(1.0, c))))
+            if ang < ANCHOR_MIN_DEG - 1e-9:
+                ang_ok = False
+                break
+        if not ang_ok:
+            continue
+        r["points"] = [list(q) for q in newc]
+        if r.get("via"):
+            r["via"] = [list(q) for q in newc]
+        nudged += 1
+    if nudged:
+        v4.setdefault("meta", {})["wrap_body_nudge"] = {
+            "nudged": nudged,
+            "note": "corridor coordination on the final delivery; "
+                    "candidate comparisons measured the un-nudged routes"}
+    return v4
 
 
 def _v4_detour_worst(v4):
