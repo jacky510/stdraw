@@ -85,6 +85,15 @@ reader can see the reason for it on the figure. Drift registries #16-#27.
   language gate is rewritten zh-first; the conformance floor and the
   font-independence shutter join CI as phase N (registry #27).
 
+- **n>10 placement portfolio (stdraw20 P0 port)** — graphs above the
+  10-node sweet spot get a candidate pool with a two-stage certificate:
+  generation arms (incl. M1-A dense-breach) are scored by quick-score,
+  finalists are re-routed and adopted only with strictly fewer visual
+  crossings (the P2 hard constraint — a certificate-tuple win never
+  trades a crossing rise for geometric gates); static/no-crash coverage
+  covers n>20 without rendering, per the placement hard limit
+  (validation tiers unchanged).
+
 ## 0.10.2 (2026-11-29)
 
 - **an arc too flat to read is no longer delivered as a wobble** — the
