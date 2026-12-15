@@ -415,20 +415,44 @@ def analyze(tag, relpath, data, outdir):
                 # authority; §1.1's separation floor is not its caliber.
                 rail_ok = True
             else:
-                # §1.1 qualified fallback (owner ruling 2026-12-02): parallel
-                # straight lines exist when the straight chord clears the
-                # gates AND the two drawn lines keep the §1.1 separation
-                # floor -- same threshold and same caliper (drawn polylines,
-                # min_pair_dist) the delivery gate apply_axis_rail enforces.
+                # Unified caliber (owner ruling 2026-12-07): rail_ok = a
+                # straight chord PAIR is actually deliverable -- BOTH
+                # members' straight chords on the delivered endpoints clear
+                # the gates (with no own-box press) AND keep the §1.1
+                # separation floor.  The engine's own repair instrument,
+                # NOT a measurement of whatever arcs happen to be delivered
+                # (a readable lens's two arcs can sit far apart while every
+                # straight chord is gate-blocked -- measuring the delivered
+                # form would let the judge demand a straight line the
+                # engine can never ship).
                 _j = router.eidx.get((pr[1], pr[0]))
                 if _j is not None and _j in routes:
-                    _qa = routes[i].get("rail") or routes[i]["points"]
-                    _qb = routes[_j].get("rail") or routes[_j]["points"]
+                    _qa = [list(pa_r), list(pb_r)]
+                    _qb_pts = routes[_j]["points"]
+                    _qb = [list(_qb_pts[0]), list(_qb_pts[-1])]
                     pair_sep_px = R.min_pair_dist(
                         R.sample_polyline([[float(p[0]), float(p[1])] for p in _qa]),
                         R.sample_polyline([[float(p[0]), float(p[1])] for p in _qb]))
-                rail_ok = (pair_sep_px is not None
-                           and pair_sep_px >= es.LENS_PAIR_MIN_SEP - 1e-9)
+                    if pair_sep_px is not None \
+                            and pair_sep_px >= es.LENS_PAIR_MIN_SEP - 1e-9:
+                        _base_j = baseline(_j)
+                        _saved_i, _saved_j = routes[i], routes[_j]
+                        routes[i] = {"kind": "line", "points": _qa}
+                        routes[_j] = {"kind": "line", "points": _qb}
+                        try:
+                            rail_ok = (
+                                router._own_press(i, routes) == 0
+                                and router._own_press(_j, routes) == 0
+                                and G.edge_gate_check(router, i, routes, base,
+                                                      G.STRAIGHTEN,
+                                                      stats=router._edge_stats(i, routes))
+                                and G.edge_gate_check(router, _j, routes, _base_j,
+                                                      G.STRAIGHTEN,
+                                                      stats=router._edge_stats(_j, routes)))
+                        finally:
+                            routes[i], routes[_j] = _saved_i, _saved_j
+                    else:
+                        rail_ok = False
 
         # -- delivered bulge (same caliper as the probe above) ---------------
         dbulge = None

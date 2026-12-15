@@ -73,14 +73,19 @@ pip install "stdraw[solver]"
   demo's drag replay reproduce it; it is hard-gated as `legend_clear`
   (the retired `loop_labels_clear` slot stays in the certificate as an
   explicit `N/A` with the note `annotation layer replaced by legend`).
-  Loop-member edges (loops of >= 3 nodes) default to an arc bending along
-  their loop - straight / polyline fallbacks are recorded with measured
-  reasons in `certificate.json` -> `loop_arcs.fallbacks`; `@delay` edges
+  Loop-member edges (loops of >= 3 nodes) — and every interior edge —
+  default to a STRAIGHT line (owner rulings 2026-11-30 / 2026-12-06);
+  arcs survive only on the perimeter / main-ring outline, on a mutual
+  pair's readable double arc, or when a straight line is unreachable,
+  each with a measured reason in `certificate.json` ->
+  `loop_arcs.fallbacks` and the mutual-pair form ledger
+  (`metrics.mutual_pairs_*`: straight-rail / lens-double-arc /
+  forced-arc); `@delay` edges
   carry a double-tick delay mark, hard-gated as `delay_marks_clear` (always
   measured). That default is the LOWEST row of the joint anchor+style table
   (docs/edge-placement-rules-v1.md section 21): a hard gate, an axis edge, a
   dense hub spoke, a same-box group (I2) or a mutual pair all outrank it, so
-  "loop member" alone never forces an arc. `--no-loop-labels` is a deprecated
+  "loop member" alone never forces a shape. `--no-loop-labels` is a deprecated
   no-op (kept for CLI compatibility, removed in 0.11.0). Note: the certificate
   field `line_style` (and the CLI `--linestyle` argument) is the REQUEST, not
   the delivered drawing - the delivered line-kind facts are
