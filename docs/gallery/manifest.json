@@ -1,32 +1,33 @@
 {
  "_meta": {
   "recipe": "Playwright 1.63 + local Chrome (headed, classic scrollbars kept), device-scale-factor 1, scroll to top, 300ms settle. demo shots: viewport = PNG size (classic-cld-2d 1280x860; debt-spiral-2d / -en 1280x920), viewport screenshot. certificate.png: same page with h1 and #stdraw-svg hidden and html overflow hidden, viewport = measured content width 1312, clip to scrollHeight (certificate panel + loop audit only). The gate pins the pairing (png sha vs source sha), not PNG bytes across machines (docs/a-tier-drift-registry.md 4.5). source_sha256 = sha256 of the source text with CRLF normalised to LF (equals the git blob, so the pin is identical on a Windows CRLF worktree and on the Linux CI checkout); PNG sha256 stays a raw byte hash.",
-  "gate": "scripts/check_publishing_face.py"
+  "gate": "scripts/check_publishing_face.py",
+  "recipe_note": "re-shot 2026-12-06 by the residual-closeout card (same recipe)"
  },
  "images": [
   {
    "png": "classic-cld-2d.png",
-   "sha256": "af21cd66b229e56784a0766b915272c1b473ea52d604df996d1fd1b350637efa",
+   "sha256": "04d4f80b64709ffa9133b35a22c40076affa14631469dd3b45d642255dccdec0",
    "source": "demos/classic-cld-2d.html",
    "source_sha256": "1991daa270e89a1fc93f0ba5aac4b29fe6477323e4246ff64eb3d162adf3ec6a"
   },
   {
    "png": "debt-spiral-2d.png",
-   "sha256": "2a9586747a6eccaf506d3ceaf2ab9438fbbe058eb17808fe3a489c23fc4fd687",
+   "sha256": "ba2598aefda85d1ede8fbc8736adc796d6a500682fdd02762f2b77237a58af79",
    "source": "demos/debt-spiral-2d.html",
    "source_sha256": "bd40b7d96fddb9453f8ab863ab7cdf3f5db189af823aa64687b50d24bc5ef53f"
   },
   {
    "png": "debt-spiral-2d-en.png",
-   "sha256": "838f1648d2e84edec7d0b0ff7765f1fd4069bf8b0d9fa4d4f7972d8f540ef36b",
+   "sha256": "20f4358f66a56f1cf2ca2cb89706cc0a160abe0425e1c0ffa5e5543f4c9abe90",
    "source": "demos/debt-spiral-2d-en.html",
    "source_sha256": "3435ff23a19c815f7afb355efd473ef3605d7230513ce6f42bceeb1149ad3a4c"
   },
   {
    "png": "certificate.png",
-   "sha256": "24ba93a5f934282d2eb7931d85206f9ca87342a189435d1422ab3f568c9e829a",
+   "sha256": "6a008a54d1ab3f03c720a5cdc4948c3501e0d9782da18ce29d42fa47519a9d0c",
    "source": "demos/classic-certificate.json",
-   "source_sha256": "2e8705bbd730909b8c47dbc5ae65f23acea4e104088439ac9b845f36f1f5bd7a"
+   "source_sha256": "a680f90255329d586c03e24ef5abb3fc6cd668008ed8bf7a90c7a4287b06dbb1"
   }
  ]
-}
+}

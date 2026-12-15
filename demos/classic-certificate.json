@@ -244,6 +244,7 @@
   "anchor_details": [],
   "anchor_standard_violations": 0,
   "anchor_standard_details": [],
+  "anchor_exemptions": [],
   "endpoint_box_body_bad": 0,
   "avg_edge_length": 166.8,
   "row_align_rate": 0.625,
