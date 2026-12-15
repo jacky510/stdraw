@@ -377,8 +377,8 @@ def layout(graph, config=None, linestyle: str = "straight", manual: dict = None)
         # (P2 hard constraint, owner ruling 2026-12-15 -- see
         # vc_strictly_falls; the tuple alone would allow trading more
         # crossings for better geometry gates); on an exact tie the
-        # candidate wins (progressive — the
-        # delivered metrics are equal, so "not worse" holds either way).
+        # candidate is NOT adopted (P2: ties keep the incumbent/layered
+        # delivery).
         if tup <= incumbent_tup and vc_strictly_falls(tup, incumbent_tup):
             best_v4, best_id, best_tup = v4c, cand.candidate_id, tup
             delivery_log[-1]["outcome"] = "delivered"
