@@ -2561,6 +2561,29 @@ def _constructed_trial(pos, y, nodes, widths, card_h, cfg, edges, why=None):
         if why is not None:
             why["reason"] = "trial gate: router-theory crossings > 2"
         return None
+        # delivered hard-gate caliber (round-2): the certificate counts
+        # pairwise segment intersections INCLUDING fan pairs -- the
+        # trial gate enforces the SAME bar (router-theory crossings
+        # cannot see fan Xs on a single-row construction)
+        from .metrics import _cert_visual_crossing_scan as _vcs
+        _trial_einfos = [{"a": a, "b": b} for a, b in edges]
+        _trial_polys = {i: [tuple(p) for p in info["points"]]
+                        for i, info in routes.items()}
+        # delivery-parity: the delivery repair chain (coincide / midband
+        # / fan_spread, no freeze on these engines) runs AFTER this
+        # trial -- replicate it here so the gate measures what will
+        # actually be delivered (measured: a single-row construction
+        # routes clean but fans out under repair)
+        routes = router.coincide_reroute(routes)
+        routes = router.midband_reanchor(routes)
+        routes = router.fan_spread(routes)
+        _trial_polys = {i: [tuple(p) for p in info["points"]]
+                        for i, info in routes.items()}
+        if len(_vcs(_trial_einfos, _trial_polys)) > 0:
+            if why is not None:
+                why["reason"] = ("trial gate: delivered visual "
+                                 "crossings > 0 (fan-pair caliber)")
+            return None
     for i, info in routes.items():
         if info.get("press", 0):
             if why is not None:
@@ -2611,10 +2634,12 @@ def _flowgrid_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
         if why is not None:                        # recorded, never silent
             why["reason"] = "trial: construction failed (%s)" % type(_exc).__name__
         return None
-    if _constructed_trial(pos, y, nodes, widths, card_h, cfg, edges,
-                          why=why) is None:
+    _routes = _constructed_trial(pos, y, nodes, widths, card_h, cfg,
+                                 edges, why=why)
+    if _routes is None:
         return None
     plan["placed"] = (pos, y, meta)
+    plan["routes"] = _routes
     return plan
 
 
@@ -2628,10 +2653,12 @@ def _axial_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
         if why is not None:
             why["reason"] = "trial: construction failed (%s)" % type(_exc).__name__
         return None
-    if _constructed_trial(pos, y, nodes, widths, card_h, cfg, edges,
-                          why=why) is None:
+    _routes = _constructed_trial(pos, y, nodes, widths, card_h, cfg,
+                                 edges, why=why)
+    if _routes is None:
         return None
     plan["placed"] = (pos, y, meta)
+    plan["routes"] = _routes
     return plan
 
 
@@ -3056,6 +3083,10 @@ def _layout_candidates(graph, cfg, edges, linestyle, manual):
         # (byte-stable incumbent, P2-style discipline).
         if len(nodes) >= 10:
             try:
+                if '_rs' not in dir():
+                    _rs = _placement_penalty_score(pos, y, nodes,
+                                                   widths, card_h,
+                                                   cfg, edges)
                 from . import axialweblayout as _awm
                 _awhy = {}
                 _awplan = _awm.detect_axial_web(graph, why=_awhy)
@@ -3072,7 +3103,7 @@ def _layout_candidates(graph, cfg, edges, linestyle, manual):
                         _as = _placement_penalty_score(_aw_pos, _aw_y, nodes,
                                                        widths, card_h, cfg,
                                                        edges)
-                        if _as < _rs:
+                        if _as[0] <= _rs[0]:
                             pos, y = _aw_pos, _aw_y
                             engine = "axialweb-construct"
                             pos_meta = _aw_meta
@@ -3087,7 +3118,7 @@ def _layout_candidates(graph, cfg, edges, linestyle, manual):
                             _mode_rules.append({
                                 "tier": 7, "rule": "axial-web",
                                 "triggered": True,
-                                "reason": ("ADOPTED over ring-cycle by the "
+                                "reason": ("ADOPTED over ring-cycle by the axial-web family assignment (hard fails not worse): "
                                            "placement-penalty comparison: "
                                            "axial (fails %d, detour %.3f, "
                                            "cv %.3f) beats ring (fails %d, "
@@ -4571,6 +4602,20 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
             "recipe": "auto-v2",
             "line_style": linestyle,
             "position_engine": engine,
+            # flow-grid / axial-web only (round-2): the certificate
+            # reads the mode label from here; every existing engine
+            # keeps meta byte-for-byte (key absent -> zero drift)
+            **({"placement": _final_placement}
+               if engine in ("flowgrid-construct", "axialweb-construct")
+               else {}),
+
+            # flow-grid / axial-web only (round-2): the certificate
+            # reads the mode label from here; every existing engine
+            # keeps meta byte-for-byte (key absent -> zero drift)
+            **({"placement": _final_placement}
+               if engine in ("flowgrid-construct", "axialweb-construct")
+               else {}),
+
             # ref-scrubbed: deterministic mode-decision audit trail (which rule
             # hit, why, trial gate, legacy band exemption) — see the certificate
             # field of the same name.

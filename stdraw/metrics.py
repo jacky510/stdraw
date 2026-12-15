@@ -1802,14 +1802,15 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
         "coords": "delivered/rounded",
         "recipe": "auto-v2",
         "line_style": line_style,
-        "placement": ("ring-cycle" if ring_mode else
-                      "column-chain" if column_mode else
-                      "symmetric" if sym_mode else
-                      "bowtie-vertex" if bowtie_mode else
-                      "spine-wing" if spine_mode else
-                      "comb-bilateral" if comb_mode else
-                      "radial" if radial_mode else
-                      "lens-chain" if lens_mode else "layered"),
+        "placement": (scene.get("placement")
+                      or ("ring-cycle" if ring_mode else
+                          "column-chain" if column_mode else
+                          "symmetric" if sym_mode else
+                          "bowtie-vertex" if bowtie_mode else
+                          "spine-wing" if spine_mode else
+                          "comb-bilateral" if comb_mode else
+                          "radial" if radial_mode else
+                          "lens-chain" if lens_mode else "layered")),
         # ref-scrubbed: which structural rule fired and why, trial-gate outcome,
         # and whether the registered anchor-band legacy exemption applies —
         # the trigger-template audit trail (None for scenes without the trace,

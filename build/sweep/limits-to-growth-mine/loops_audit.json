@@ -1,0 +1,73 @@
+{
+ "loops": [
+  {
+   "id": "R1",
+   "label": "增长引擎",
+   "declared_kind": "R",
+   "nodes": [
+    "action",
+    "state"
+   ],
+   "closed": true,
+   "walk": [
+    "action",
+    "state",
+    "action"
+   ],
+   "neg_edges": 0,
+   "parity_kind": "R",
+   "kind_consistent": true
+  },
+  {
+   "id": "B1",
+   "label": "增长制约",
+   "declared_kind": "B",
+   "nodes": [
+    "state",
+    "limit",
+    "action"
+   ],
+   "closed": true,
+   "walk": [
+    "state",
+    "limit",
+    "action",
+    "state"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  }
+ ],
+ "problems": [],
+ "extra_cycles": [
+  {
+   "nodes": [
+    "action",
+    "state"
+   ],
+   "kind": "R",
+   "neg_edges": 0,
+   "matches_declared": "R1"
+  },
+  {
+   "nodes": [
+    "action",
+    "limit",
+    "state"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": "B1"
+  }
+ ],
+ "summary": {
+  "declared": 2,
+  "closed": 2,
+  "kind_consistent": 2,
+  "enumerated": 2,
+  "undeclared": 0,
+  "problems": 0
+ },
+ "pass": true
+}

@@ -75,13 +75,15 @@ loop xauto1 "tidaiyizhi" "B" [demand, extraction, stock, scarcity, efficiency, s
 
 
 class TestFlowGrid:
-    def test_detect_prefers_longest_chain(self):
-        g = _load_cld(os.path.join(ROOT, "benchmarks/corpus/classic/bullwhip.cld"))
+    def test_detect_family_gate_and_longest_chain(self):
+        # n<10 graphs stay below the family gate (byte-stable corpus)
+        g8 = _load_cld(os.path.join(ROOT, "benchmarks/corpus/classic/bullwhip.cld"))
+        assert detect_flow_grid(g8) is None
+        # the 10-node tragedy graph: longest chain covers >= 0.5n
+        g = _tragedy_graph()
         plan = detect_flow_grid(g)
-        # 8-node corpus bullwhip: retail-forecast-orders-factory-inventory
-        # chain of 5 = 0.625n >= 0.5n
         assert plan is not None
-        assert len(plan["chain"]) >= 4
+        assert len(plan["chain"]) >= 5
 
     def test_trial_gate_and_row_order(self):
         g = _tragedy_graph()

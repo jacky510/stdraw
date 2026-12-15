@@ -1,0 +1,113 @@
+{
+ "name": "通胀工资螺旋",
+ "nodes": [
+  {
+   "id": "wages",
+   "label": "工资水平",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "cost",
+   "label": "企业成本",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "prices",
+   "label": "物价水平",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "real_income",
+   "label": "实际购买力",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "demand",
+   "label": "名义需求",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  }
+ ],
+ "edges": [
+  {
+   "a": "wages",
+   "b": "cost",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "cost",
+   "b": "prices",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "prices",
+   "b": "wages",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "prices",
+   "b": "real_income",
+   "polarity": "-",
+   "loops": [
+    "B1"
+   ]
+  },
+  {
+   "a": "real_income",
+   "b": "demand",
+   "polarity": "+",
+   "loops": [
+    "B1"
+   ]
+  },
+  {
+   "a": "demand",
+   "b": "prices",
+   "polarity": "+",
+   "loops": [
+    "B1"
+   ]
+  }
+ ],
+ "loops": [
+  {
+   "id": "R1",
+   "label": "工资-物价螺旋",
+   "nodes": [
+    "wages",
+    "cost",
+    "prices"
+   ],
+   "kind": "R"
+  },
+  {
+   "id": "B1",
+   "label": "购买力约束",
+   "nodes": [
+    "prices",
+    "real_income",
+    "demand"
+   ],
+   "kind": "B"
+  }
+ ],
+ "groups": []
+}

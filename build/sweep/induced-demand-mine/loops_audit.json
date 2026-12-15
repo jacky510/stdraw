@@ -1,0 +1,142 @@
+{
+ "loops": [
+  {
+   "id": "B1",
+   "label": "拥堵回避回路",
+   "declared_kind": "B",
+   "nodes": [
+    "congestion",
+    "driving_cost",
+    "car_trips"
+   ],
+   "closed": true,
+   "walk": [
+    "congestion",
+    "driving_cost",
+    "car_trips",
+    "congestion"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  },
+  {
+   "id": "R1",
+   "label": "扩建诱导回路",
+   "declared_kind": "R",
+   "nodes": [
+    "congestion",
+    "car_trips",
+    "expansion",
+    "road_capacity"
+   ],
+   "closed": true,
+   "walk": [
+    "congestion",
+    "car_trips",
+    "expansion",
+    "road_capacity",
+    "congestion"
+   ],
+   "neg_edges": 2,
+   "parity_kind": "R",
+   "kind_consistent": true
+  },
+  {
+   "id": "B2",
+   "label": "拥堵出行互制回路",
+   "declared_kind": "B",
+   "nodes": [
+    "car_trips",
+    "congestion"
+   ],
+   "closed": true,
+   "walk": [
+    "car_trips",
+    "congestion",
+    "car_trips"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  },
+  {
+   "id": "R3",
+   "label": "扩建诱导综合回路",
+   "declared_kind": "R",
+   "nodes": [
+    "congestion",
+    "driving_cost",
+    "car_trips",
+    "expansion",
+    "road_capacity"
+   ],
+   "closed": true,
+   "walk": [
+    "congestion",
+    "driving_cost",
+    "car_trips",
+    "expansion",
+    "road_capacity",
+    "congestion"
+   ],
+   "neg_edges": 2,
+   "parity_kind": "R",
+   "kind_consistent": true
+  }
+ ],
+ "problems": [],
+ "extra_cycles": [
+  {
+   "nodes": [
+    "car_trips",
+    "congestion"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": "B2"
+  },
+  {
+   "nodes": [
+    "car_trips",
+    "congestion",
+    "driving_cost"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": "B1"
+  },
+  {
+   "nodes": [
+    "car_trips",
+    "congestion",
+    "expansion",
+    "road_capacity"
+   ],
+   "kind": "R",
+   "neg_edges": 2,
+   "matches_declared": "R1"
+  },
+  {
+   "nodes": [
+    "car_trips",
+    "congestion",
+    "driving_cost",
+    "expansion",
+    "road_capacity"
+   ],
+   "kind": "R",
+   "neg_edges": 2,
+   "matches_declared": "R3"
+  }
+ ],
+ "summary": {
+  "declared": 4,
+  "closed": 4,
+  "kind_consistent": 4,
+  "enumerated": 4,
+  "undeclared": 0,
+  "problems": 0
+ },
+ "pass": true
+}

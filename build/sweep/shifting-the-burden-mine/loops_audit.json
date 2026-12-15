@@ -1,0 +1,103 @@
+{
+ "loops": [
+  {
+   "id": "B1",
+   "label": "快速见效",
+   "declared_kind": "B",
+   "nodes": [
+    "problem",
+    "symptomatic"
+   ],
+   "closed": true,
+   "walk": [
+    "problem",
+    "symptomatic",
+    "problem"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  },
+  {
+   "id": "B2",
+   "label": "根本治理",
+   "declared_kind": "B",
+   "nodes": [
+    "problem",
+    "fundamental"
+   ],
+   "closed": true,
+   "walk": [
+    "problem",
+    "fundamental",
+    "problem"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  },
+  {
+   "id": "R3",
+   "label": "依赖加深",
+   "declared_kind": "R",
+   "nodes": [
+    "problem",
+    "symptomatic",
+    "side_effect",
+    "fundamental"
+   ],
+   "closed": true,
+   "walk": [
+    "problem",
+    "symptomatic",
+    "side_effect",
+    "fundamental",
+    "problem"
+   ],
+   "neg_edges": 2,
+   "parity_kind": "R",
+   "kind_consistent": true
+  }
+ ],
+ "problems": [],
+ "extra_cycles": [
+  {
+   "nodes": [
+    "fundamental",
+    "problem"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": "B2"
+  },
+  {
+   "nodes": [
+    "fundamental",
+    "problem",
+    "side_effect",
+    "symptomatic"
+   ],
+   "kind": "R",
+   "neg_edges": 2,
+   "matches_declared": "R3"
+  },
+  {
+   "nodes": [
+    "problem",
+    "symptomatic"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": "B1"
+  }
+ ],
+ "summary": {
+  "declared": 3,
+  "closed": 3,
+  "kind_consistent": 3,
+  "enumerated": 3,
+  "undeclared": 0,
+  "problems": 0
+ },
+ "pass": true
+}

@@ -1,0 +1,799 @@
+{
+ "viewBox": [
+  0,
+  0,
+  576,
+  488
+ ],
+ "nodes": {
+  "fleet": {
+   "x": 174,
+   "y": 414,
+   "w": 124
+  },
+  "catch_amount": {
+   "x": 106,
+   "y": 202,
+   "w": 96
+  },
+  "profit": {
+   "x": 398,
+   "y": 414,
+   "w": 96
+  },
+  "fish_stock": {
+   "x": 286,
+   "y": 70,
+   "w": 96
+  },
+  "price": {
+   "x": 466,
+   "y": 202,
+   "w": 96
+  },
+  "quota": {
+   "x": 268,
+   "y": 230,
+   "w": 96
+  }
+ },
+ "edges": [
+  {
+   "a": "profit",
+   "b": "fleet",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      353.0,
+      414.0
+     ],
+     [
+      233.0,
+      414.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     353.0,
+     414.0
+    ],
+    "b": [
+     233.0,
+     414.0
+    ]
+   },
+   "arrow": [
+    293.0,
+    414.0
+   ],
+   "arrow_angle": 180.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "fleet",
+   "b": "catch_amount",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      160.1,
+      395.0
+     ],
+     [
+      95.4,
+      221.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     160.076,
+     395.0
+    ],
+    "b": [
+     95.38,
+     221.0
+    ]
+   },
+   "arrow": [
+    127.8,
+    308.0
+   ],
+   "arrow_angle": -110.4,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "catch_amount",
+   "b": "profit",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      106.0,
+      221.0
+     ],
+     [
+      387.4,
+      395.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     106.0,
+     221.0
+    ],
+    "b": [
+     387.38,
+     395.0
+    ]
+   },
+   "arrow": [
+    246.7,
+    308.0
+   ],
+   "arrow_angle": 31.7,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "catch_amount",
+   "b": "fish_stock",
+   "polarity": "-",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      151.0,
+      197.5
+     ],
+     [
+      275.4,
+      89.0
+     ]
+    ],
+    "rail": [
+     [
+      154.9,
+      202.0
+     ],
+     [
+      279.3,
+      93.5
+     ]
+    ],
+    "lens_form": "offset-pair"
+   },
+   "anchors": {
+    "a": [
+     151.0,
+     197.516
+    ],
+    "b": [
+     275.38,
+     89.0
+    ]
+   },
+   "arrow": [
+    217.1,
+    147.8
+   ],
+   "arrow_angle": -41.1,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "fish_stock",
+   "b": "catch_amount",
+   "polarity": "-",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      241.0,
+      74.5
+     ],
+     [
+      116.6,
+      183.0
+     ]
+    ],
+    "rail": [
+     [
+      237.1,
+      70.0
+     ],
+     [
+      112.7,
+      178.5
+     ]
+    ],
+    "lens_form": "offset-pair"
+   },
+   "anchors": {
+    "a": [
+     241.0,
+     74.484
+    ],
+    "b": [
+     116.62,
+     183.0
+    ]
+   },
+   "arrow": [
+    174.9,
+    124.2
+   ],
+   "arrow_angle": 138.9,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "fish_stock",
+   "b": "price",
+   "polarity": "-",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      296.6,
+      89.0
+     ],
+     [
+      421.0,
+      197.5
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     296.62,
+     89.0
+    ],
+    "b": [
+     421.0,
+     197.516
+    ]
+   },
+   "arrow": [
+    358.8,
+    143.2
+   ],
+   "arrow_angle": 41.1,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "price",
+   "b": "profit",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      455.4,
+      221.0
+     ],
+     [
+      408.6,
+      395.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     455.38,
+     221.0
+    ],
+    "b": [
+     408.62,
+     395.0
+    ]
+   },
+   "arrow": [
+    432.0,
+    308.0
+   ],
+   "arrow_angle": 105.1,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "catch_amount",
+   "b": "quota",
+   "polarity": "+",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "arc",
+    "points": [
+     [
+      151.0,
+      206.5
+     ],
+     [
+      155.5,
+      204.0
+     ],
+     [
+      160.1,
+      201.7
+     ],
+     [
+      164.6,
+      199.6
+     ],
+     [
+      169.1,
+      197.8
+     ],
+     [
+      173.6,
+      196.2
+     ],
+     [
+      178.1,
+      194.8
+     ],
+     [
+      182.6,
+      193.7
+     ],
+     [
+      187.1,
+      192.9
+     ],
+     [
+      191.6,
+      192.2
+     ],
+     [
+      196.0,
+      191.8
+     ],
+     [
+      200.5,
+      191.7
+     ],
+     [
+      204.9,
+      191.7
+     ],
+     [
+      209.3,
+      192.0
+     ],
+     [
+      213.8,
+      192.6
+     ],
+     [
+      218.2,
+      193.3
+     ],
+     [
+      222.6,
+      194.4
+     ],
+     [
+      226.9,
+      195.6
+     ],
+     [
+      231.3,
+      197.1
+     ],
+     [
+      235.7,
+      198.8
+     ],
+     [
+      240.1,
+      200.8
+     ],
+     [
+      244.4,
+      203.0
+     ],
+     [
+      248.7,
+      205.4
+     ],
+     [
+      253.1,
+      208.1
+     ],
+     [
+      257.4,
+      211.0
+     ]
+    ],
+    "arc": true,
+    "ctrl": [
+     205.6,
+     174.7
+    ]
+   },
+   "anchors": {
+    "a": [
+     151.0,
+     206.484
+    ],
+    "b": [
+     257.38,
+     211.0
+    ]
+   },
+   "arrow": [
+    204.9,
+    191.7
+   ],
+   "arrow_angle": 2.4,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "quota",
+   "b": "catch_amount",
+   "polarity": "-",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "arc",
+    "points": [
+     [
+      223.0,
+      225.5
+     ],
+     [
+      218.5,
+      228.0
+     ],
+     [
+      213.9,
+      230.3
+     ],
+     [
+      209.4,
+      232.4
+     ],
+     [
+      204.9,
+      234.2
+     ],
+     [
+      200.4,
+      235.8
+     ],
+     [
+      195.9,
+      237.2
+     ],
+     [
+      191.4,
+      238.3
+     ],
+     [
+      186.9,
+      239.1
+     ],
+     [
+      182.4,
+      239.8
+     ],
+     [
+      178.0,
+      240.2
+     ],
+     [
+      173.5,
+      240.3
+     ],
+     [
+      169.1,
+      240.3
+     ],
+     [
+      164.7,
+      240.0
+     ],
+     [
+      160.2,
+      239.4
+     ],
+     [
+      155.8,
+      238.7
+     ],
+     [
+      151.4,
+      237.6
+     ],
+     [
+      147.1,
+      236.4
+     ],
+     [
+      142.7,
+      234.9
+     ],
+     [
+      138.3,
+      233.2
+     ],
+     [
+      133.9,
+      231.2
+     ],
+     [
+      129.6,
+      229.0
+     ],
+     [
+      125.3,
+      226.6
+     ],
+     [
+      120.9,
+      223.9
+     ],
+     [
+      116.6,
+      221.0
+     ]
+    ],
+    "arc": true,
+    "ctrl": [
+     168.4,
+     257.3
+    ]
+   },
+   "anchors": {
+    "a": [
+     223.0,
+     225.516
+    ],
+    "b": [
+     116.62,
+     221.0
+    ]
+   },
+   "arrow": [
+    169.1,
+    240.3
+   ],
+   "arrow_angle": -177.6,
+   "route_cross_edges": 0
+  }
+ ],
+ "bars": {},
+ "annotations": {
+  "legend": {
+   "corner": "tl",
+   "x": 12,
+   "y": 12,
+   "w": 221,
+   "h": 18,
+   "lang": "zh",
+   "min_gap": 18.7
+  }
+ },
+ "meta": {
+  "rows": 4,
+  "rowY": [
+   78,
+   210,
+   238,
+   422
+  ],
+  "pitch": null,
+  "deg0": [],
+  "cardH": 44,
+  "fs": [
+   12.5,
+   14.0
+  ],
+  "recipe": "auto-v2",
+  "line_style": "straight",
+  "position_engine": "ring-construct",
+  "mode_decision_trace": {
+   "engine": "ring-construct",
+   "placement": "ring-cycle",
+   "manual": false,
+   "rules": [
+    {
+     "tier": 1,
+     "rule": "symmetric (shared-edge bowtie)",
+     "triggered": false,
+     "reason": "core n=6, edges m=9 (need exactly 4 core nodes / 5 edges)",
+     "trial_gate": null
+    },
+    {
+     "tier": 1,
+     "rule": "bowtie-vertex",
+     "triggered": false,
+     "reason": "3 simple loops enumerated (need exactly 2)",
+     "trial_gate": null
+    },
+    {
+     "tier": 2,
+     "rule": "spine-wing",
+     "triggered": false,
+     "reason": "no hub-pair candidate: no directed edge whose endpoints share 3..4 common neighbors",
+     "trial_gate": null
+    },
+    {
+     "tier": 3,
+     "rule": "column-chain",
+     "triggered": false,
+     "reason": "longest simple loop k=5 (need 3..4)",
+     "trial_gate": null
+    },
+    {
+     "tier": 4,
+     "rule": "ring-cycle",
+     "triggered": true,
+     "reason": "loop-dominated (trigger=cover), main ring k=5, chord crossings=0",
+     "trial_gate": "pass"
+    }
+   ],
+   "fallback": {
+    "used": false,
+    "reason": null
+   },
+   "legacy_band_exemption": {
+    "triggered": true,
+    "detail": "ring-cycle: keeps the registered v0.7.2 anchor-band baseline ratios (CI BASELINE_BAND lock); the enhanced mid-band re-anchor + mutual-straight reroute channels are spine-wing only"
+   }
+  },
+  "clearance": 16,
+  "router_cross_pairs": 0,
+  "anchor_snap_deferred": null,
+  "mutual_lens": {
+   "pairs": [
+    {
+     "pair": [
+      "catch_amount",
+      "fish_stock"
+     ],
+     "chord_tilt_deg": 55.7,
+     "status": "tilt",
+     "anchors": null,
+     "reasons": [
+      "corner:tilt:55.7",
+      "golden:tilt:55.7"
+     ],
+     "sag": [
+      0.0,
+      0.0
+     ],
+     "delivered_form": "straight-rail",
+     "reason": "offset-pair rail (axis-parallel)"
+    },
+    {
+     "pair": [
+      "catch_amount",
+      "quota"
+     ],
+     "chord_tilt_deg": 9.8,
+     "status": "built",
+     "closed": true,
+     "sep": 29.6,
+     "chord": 106.5,
+     "anchors": [
+      "joint",
+      [
+       "e-g2",
+       "n-g1"
+      ],
+      [
+       "s-g1",
+       "w-g2"
+      ]
+     ],
+     "joint_wedge_deg": 0.0,
+     "width_over_chord": null,
+     "steal": [
+      {
+       "edge": "catch_amount->profit",
+       "freed": "catch_amount.s-g1",
+       "end0_to": "s"
+      }
+     ],
+     "sag": [
+      17.04,
+      17.04
+     ],
+     "delivered_form": "lens-double-arc",
+     "reason": "readable double arc (built)"
+    }
+   ],
+   "k": 0.32,
+   "tilt_max_deg": 37.4
+  },
+  "edge_rules": null,
+  "loop_arcs": {
+   "rule": "loop-member lines (not mutual pairs) default to a straight chord (owner ruling 2026-11-30, edge-placement-rules-v1 sections 21.4 / 21.8); an arc is drawn only where the straight chord fails the hard gates (forced arc, measured reason in fallbacks)",
+   "preferred": 5,
+   "straight_delivered": 5,
+   "arced": 0,
+   "opposite_side_arcs": 0,
+   "templated": 0,
+   "mutual_pair_non_arc": 2,
+   "fallbacks": [
+    {
+     "edge": "catch_amount->fish_stock",
+     "delivered": "line",
+     "preferred_arc": "not scored: mutual pair -- its geometry belongs to the lens / rule-8 contract"
+    },
+    {
+     "edge": "fish_stock->catch_amount",
+     "delivered": "line",
+     "preferred_arc": "not scored: mutual pair -- its geometry belongs to the lens / rule-8 contract"
+    }
+   ]
+  },
+  "solver_available": true,
+  "placement": "ring-cycle",
+  "ring": {
+   "nodes": [
+    "fish_stock",
+    "price",
+    "profit",
+    "fleet",
+    "catch_amount"
+   ],
+   "radius": 190,
+   "center": [
+    190,
+    252
+   ],
+   "declared_loop": "R3",
+   "polarity": "R",
+   "trigger": "cover",
+   "chord_crossings": 0,
+   "residuals": {
+    "quota": [
+     "inner",
+     0.18
+    ]
+   }
+  },
+  "routing_math": "visibility-graph Dijkstra shortest path (clearance-inflated obstacles) + tangent-arc fillet smoothing (G1, clearance-verified); crossing dual-caliber: router theory vs Liang-Barsky delivered geometry",
+  "method": "layered + crossing-minimization (CP-SAT if available) with straight/arc first-class routing and visibility-graph detour; hard gates: box-over-line=0, edge-box clearance>=16px"
+ },
+ "delivery": "stdraw-cli",
+ "interactive": false,
+ "engine_version": "0.11.0"
+}

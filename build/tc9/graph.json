@@ -1,0 +1,266 @@
+{
+ "name": "公地悲剧·资源枯竭",
+ "nodes": [
+  {
+   "id": "population",
+   "label": "人口规模",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "consumption",
+   "label": "人均消费",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "demand",
+   "label": "总需求",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "extraction",
+   "label": "资源开采",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "stock",
+   "label": "资源存量",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "scarcity",
+   "label": "稀缺程度",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "price",
+   "label": "资源价格",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "regulation",
+   "label": "监管强度",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "efficiency",
+   "label": "使用效率",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "substitution",
+   "label": "替代进度",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  }
+ ],
+ "edges": [
+  {
+   "a": "population",
+   "b": "demand",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "consumption",
+   "b": "demand",
+   "polarity": "+",
+   "loops": [
+    "R3"
+   ]
+  },
+  {
+   "a": "demand",
+   "b": "extraction",
+   "polarity": "+",
+   "loops": [
+    "R1",
+    "B1",
+    "xauto1"
+   ]
+  },
+  {
+   "a": "extraction",
+   "b": "stock",
+   "polarity": "-",
+   "loops": [
+    "R1",
+    "B1",
+    "B2",
+    "xauto1"
+   ]
+  },
+  {
+   "a": "stock",
+   "b": "scarcity",
+   "polarity": "-",
+   "loops": [
+    "B1",
+    "B2",
+    "xauto1"
+   ]
+  },
+  {
+   "a": "scarcity",
+   "b": "price",
+   "polarity": "+",
+   "loops": [
+    "B1"
+   ]
+  },
+  {
+   "a": "price",
+   "b": "demand",
+   "polarity": "-",
+   "loops": [
+    "B1"
+   ]
+  },
+  {
+   "a": "scarcity",
+   "b": "regulation",
+   "polarity": "+",
+   "loops": [
+    "B2"
+   ]
+  },
+  {
+   "a": "regulation",
+   "b": "extraction",
+   "polarity": "-",
+   "loops": [
+    "B2"
+   ]
+  },
+  {
+   "a": "scarcity",
+   "b": "efficiency",
+   "polarity": "+",
+   "loops": [
+    "R2",
+    "xauto1"
+   ]
+  },
+  {
+   "a": "efficiency",
+   "b": "substitution",
+   "polarity": "+",
+   "loops": [
+    "R2",
+    "xauto1"
+   ]
+  },
+  {
+   "a": "substitution",
+   "b": "demand",
+   "polarity": "-",
+   "loops": [
+    "R2",
+    "xauto1"
+   ]
+  },
+  {
+   "a": "stock",
+   "b": "population",
+   "polarity": "-",
+   "loops": [
+    "R1"
+   ]
+  }
+ ],
+ "loops": [
+  {
+   "id": "R1",
+   "label": "开采扩张",
+   "nodes": [
+    "population",
+    "demand",
+    "extraction",
+    "stock"
+   ],
+   "kind": "R"
+  },
+  {
+   "id": "B1",
+   "label": "资源约束",
+   "nodes": [
+    "demand",
+    "extraction",
+    "stock",
+    "scarcity",
+    "price"
+   ],
+   "kind": "B"
+  },
+  {
+   "id": "B2",
+   "label": "监管介入",
+   "nodes": [
+    "extraction",
+    "stock",
+    "scarcity",
+    "regulation"
+   ],
+   "kind": "B"
+  },
+  {
+   "id": "R2",
+   "label": "效率回弹",
+   "nodes": [
+    "scarcity",
+    "efficiency",
+    "substitution",
+    "demand",
+    "extraction",
+    "stock"
+   ],
+   "kind": "R"
+  },
+  {
+   "id": "R3",
+   "label": "需求扩张",
+   "nodes": [
+    "consumption",
+    "demand",
+    "extraction",
+    "stock",
+    "population"
+   ],
+   "kind": "R"
+  },
+  {
+   "id": "xauto1",
+   "label": "替代抑制",
+   "nodes": [
+    "demand",
+    "extraction",
+    "stock",
+    "scarcity",
+    "efficiency",
+    "substitution"
+   ],
+   "kind": "B"
+  }
+ ],
+ "groups": []
+}

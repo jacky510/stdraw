@@ -1,0 +1,540 @@
+{
+ "viewBox": [
+  0,
+  0,
+  488,
+  488
+ ],
+ "nodes": {
+  "ad_spend": {
+   "x": 392,
+   "y": 156,
+   "w": 96
+  },
+  "ad_effect": {
+   "x": 244,
+   "y": 70,
+   "w": 124
+  },
+  "awareness": {
+   "x": 96,
+   "y": 156,
+   "w": 96
+  },
+  "sales": {
+   "x": 244,
+   "y": 414,
+   "w": 96
+  },
+  "budget": {
+   "x": 392,
+   "y": 328,
+   "w": 96
+  },
+  "wom": {
+   "x": 96,
+   "y": 328,
+   "w": 96
+  }
+ },
+ "edges": [
+  {
+   "a": "ad_spend",
+   "b": "ad_effect",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      347.0,
+      151.5
+     ],
+     [
+      257.9,
+      89.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     347.0,
+     151.516
+    ],
+    "b": [
+     257.924,
+     89.0
+    ]
+   },
+   "arrow": [
+    302.4,
+    120.2
+   ],
+   "arrow_angle": -145.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "ad_effect",
+   "b": "awareness",
+   "polarity": "+",
+   "loop_kinds": [
+    "B",
+    "R"
+   ],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      185.0,
+      74.5
+     ],
+     [
+      96.0,
+      137.0
+     ]
+    ],
+    "rail": [
+     [
+      181.6,
+      69.6
+     ],
+     [
+      92.6,
+      132.1
+     ]
+    ],
+    "lens_form": "offset-pair"
+   },
+   "anchors": {
+    "a": [
+     185.0,
+     74.484
+    ],
+    "b": [
+     96.0,
+     137.0
+    ]
+   },
+   "arrow": [
+    137.1,
+    100.8
+   ],
+   "arrow_angle": 144.9,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "awareness",
+   "b": "sales",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      106.6,
+      175.0
+     ],
+     [
+      233.4,
+      395.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     106.62,
+     175.0
+    ],
+    "b": [
+     233.38,
+     395.0
+    ]
+   },
+   "arrow": [
+    170.0,
+    285.0
+   ],
+   "arrow_angle": 60.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "sales",
+   "b": "budget",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      289.0,
+      409.5
+     ],
+     [
+      381.4,
+      347.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     289.0,
+     409.516
+    ],
+    "b": [
+     381.38,
+     347.0
+    ]
+   },
+   "arrow": [
+    335.2,
+    378.2
+   ],
+   "arrow_angle": -34.1,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "budget",
+   "b": "ad_spend",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      392.0,
+      309.0
+     ],
+     [
+      392.0,
+      175.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     392.0,
+     309.0
+    ],
+    "b": [
+     392.0,
+     175.0
+    ]
+   },
+   "arrow": [
+    392.0,
+    242.0
+   ],
+   "arrow_angle": -90.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "sales",
+   "b": "wom",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      199.0,
+      409.5
+     ],
+     [
+      106.6,
+      347.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     199.0,
+     409.516
+    ],
+    "b": [
+     106.62,
+     347.0
+    ]
+   },
+   "arrow": [
+    152.8,
+    378.2
+   ],
+   "arrow_angle": -145.9,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "wom",
+   "b": "awareness",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      96.0,
+      309.0
+     ],
+     [
+      85.4,
+      175.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     96.0,
+     309.0
+    ],
+    "b": [
+     85.38,
+     175.0
+    ]
+   },
+   "arrow": [
+    90.7,
+    242.0
+   ],
+   "arrow_angle": -94.5,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "awareness",
+   "b": "ad_effect",
+   "polarity": "-",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      141.0,
+      151.5
+     ],
+     [
+      230.1,
+      89.0
+     ]
+    ],
+    "rail": [
+     [
+      144.4,
+      156.4
+     ],
+     [
+      233.5,
+      93.9
+     ]
+    ],
+    "lens_form": "offset-pair"
+   },
+   "anchors": {
+    "a": [
+     141.0,
+     151.516
+    ],
+    "b": [
+     230.076,
+     89.0
+    ]
+   },
+   "arrow": [
+    188.9,
+    125.2
+   ],
+   "arrow_angle": -35.0,
+   "route_cross_edges": 0
+  }
+ ],
+ "bars": {},
+ "annotations": {
+  "legend": {
+   "corner": "tl",
+   "x": 12,
+   "y": 12,
+   "w": 221,
+   "h": 18,
+   "lang": "zh",
+   "min_gap": 18.0
+  }
+ },
+ "meta": {
+  "rows": 4,
+  "rowY": [
+   78,
+   164,
+   336,
+   422
+  ],
+  "pitch": null,
+  "deg0": [],
+  "cardH": 44,
+  "fs": [
+   12.5,
+   14.0
+  ],
+  "recipe": "auto-v2",
+  "line_style": "straight",
+  "position_engine": "ring-construct",
+  "mode_decision_trace": {
+   "engine": "ring-construct",
+   "placement": "ring-cycle",
+   "manual": false,
+   "rules": [
+    {
+     "tier": 1,
+     "rule": "symmetric (shared-edge bowtie)",
+     "triggered": false,
+     "reason": "core n=6, edges m=8 (need exactly 4 core nodes / 5 edges)",
+     "trial_gate": null
+    },
+    {
+     "tier": 1,
+     "rule": "bowtie-vertex",
+     "triggered": false,
+     "reason": "3 simple loops enumerated (need exactly 2)",
+     "trial_gate": null
+    },
+    {
+     "tier": 2,
+     "rule": "spine-wing",
+     "triggered": false,
+     "reason": "no hub-pair candidate: no directed edge whose endpoints share 3..4 common neighbors",
+     "trial_gate": null
+    },
+    {
+     "tier": 3,
+     "rule": "column-chain",
+     "triggered": false,
+     "reason": "longest simple loop k=6 (need 3..4)",
+     "trial_gate": null
+    },
+    {
+     "tier": 4,
+     "rule": "ring-cycle",
+     "triggered": true,
+     "reason": "loop-dominated (trigger=cover), main ring k=6, chord crossings=0",
+     "trial_gate": "pass"
+    }
+   ],
+   "fallback": {
+    "used": false,
+    "reason": null
+   },
+   "legacy_band_exemption": {
+    "triggered": true,
+    "detail": "ring-cycle: keeps the registered v0.7.2 anchor-band baseline ratios (CI BASELINE_BAND lock); the enhanced mid-band re-anchor + mutual-straight reroute channels are spine-wing only"
+   }
+  },
+  "clearance": 16,
+  "router_cross_pairs": 0,
+  "anchor_snap_deferred": null,
+  "mutual_lens": {
+   "pairs": [
+    {
+     "pair": [
+      "ad_effect",
+      "awareness"
+     ],
+     "chord_tilt_deg": 62.9,
+     "status": "blocked",
+     "reasons": [
+      "corner:tilt:62.9",
+      "golden:tilt:62.9",
+      "joint:w-g1n/s-g2e-g1:angle:1:3.6,ownbox:1,cert_angle:1,angle:7:3.5,ownbox:7,cert_angle:7,sep:5.3",
+      "joint-shape:w-g1n/s-g2e-g1:adopted"
+     ],
+     "joint_wedge_deg": 0.023,
+     "anchors": [
+      "joint-shape",
+      [
+       "w-g1",
+       "n"
+      ],
+      [
+       "s-g2",
+       "e-g1"
+      ]
+     ],
+     "sag": [
+      0.0,
+      0.0
+     ],
+     "delivered_form": "straight-rail",
+     "reason": "offset-pair rail (axis-parallel)"
+    }
+   ],
+   "k": 0.32,
+   "tilt_max_deg": 37.4
+  },
+  "edge_rules": null,
+  "loop_arcs": {
+   "rule": "loop-member lines (not mutual pairs) default to a straight chord (owner ruling 2026-11-30, edge-placement-rules-v1 sections 21.4 / 21.8); an arc is drawn only where the straight chord fails the hard gates (forced arc, measured reason in fallbacks)",
+   "preferred": 6,
+   "straight_delivered": 6,
+   "arced": 0,
+   "opposite_side_arcs": 0,
+   "templated": 0,
+   "mutual_pair_non_arc": 2,
+   "fallbacks": [
+    {
+     "edge": "ad_effect->awareness",
+     "delivered": "line",
+     "preferred_arc": "not scored: mutual pair -- its geometry belongs to the lens / rule-8 contract"
+    },
+    {
+     "edge": "awareness->ad_effect",
+     "delivered": "line",
+     "preferred_arc": "not scored: mutual pair -- its geometry belongs to the lens / rule-8 contract"
+    }
+   ]
+  },
+  "solver_available": true,
+  "placement": "ring-cycle",
+  "ring": {
+   "nodes": [
+    "ad_effect",
+    "ad_spend",
+    "budget",
+    "sales",
+    "wom",
+    "awareness"
+   ],
+   "radius": 172,
+   "center": [
+    172,
+    234
+   ],
+   "declared_loop": null,
+   "polarity": null,
+   "trigger": "cover",
+   "chord_crossings": 0,
+   "residuals": {}
+  },
+  "routing_math": "visibility-graph Dijkstra shortest path (clearance-inflated obstacles) + tangent-arc fillet smoothing (G1, clearance-verified); crossing dual-caliber: router theory vs Liang-Barsky delivered geometry",
+  "method": "layered + crossing-minimization (CP-SAT if available) with straight/arc first-class routing and visibility-graph detour; hard gates: box-over-line=0, edge-box clearance>=16px"
+ },
+ "delivery": "stdraw-cli",
+ "interactive": false,
+ "engine_version": "0.11.0"
+}

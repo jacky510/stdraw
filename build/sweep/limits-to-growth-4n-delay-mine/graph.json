@@ -1,0 +1,97 @@
+{
+ "name": "Limits to Growth",
+ "nodes": [
+  {
+   "id": "eff",
+   "label": "Efforts",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "perf",
+   "label": "Performance",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "lim",
+   "label": "Limiting action",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "cap",
+   "label": "Capacity constraint",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  }
+ ],
+ "edges": [
+  {
+   "a": "eff",
+   "b": "perf",
+   "polarity": "+",
+   "loops": [
+    "R1",
+    "B1"
+   ]
+  },
+  {
+   "a": "perf",
+   "b": "eff",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ],
+   "delay": true
+  },
+  {
+   "a": "perf",
+   "b": "lim",
+   "polarity": "+",
+   "loops": [
+    "B1"
+   ]
+  },
+  {
+   "a": "cap",
+   "b": "lim",
+   "polarity": "+",
+   "loops": [],
+   "delay": true
+  },
+  {
+   "a": "lim",
+   "b": "perf",
+   "polarity": "-",
+   "loops": [
+    "B1"
+   ]
+  }
+ ],
+ "loops": [
+  {
+   "id": "R1",
+   "label": "Growth",
+   "nodes": [
+    "eff",
+    "perf"
+   ],
+   "kind": "R"
+  },
+  {
+   "id": "B1",
+   "label": "Limit",
+   "nodes": [
+    "perf",
+    "lim"
+   ],
+   "kind": "B"
+  }
+ ],
+ "groups": []
+}

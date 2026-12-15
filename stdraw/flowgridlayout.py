@@ -38,6 +38,12 @@ def detect_flow_grid(graph, why=None):
         if why is not None:
             why["reason"] = "core too small (<4 nodes)"
         return None
+    if len(core) < 10:
+        # n>=10 family gate (round-2 spec: bullwhip-10-class figures;
+        # smaller graphs keep their existing engine byte-for-byte)
+        if why is not None:
+            why["reason"] = "n<10: below the flow-grid family gate"
+        return None
     thresh = max(2, -(-len(core) // 2))          # ceil(0.5n)
     adj = _adj(edges)
     best = None

@@ -1,0 +1,1102 @@
+{
+ "viewBox": [
+  0,
+  0,
+  536,
+  552
+ ],
+ "nodes": {
+  "N00": {
+   "x": 168,
+   "y": 92,
+   "w": 96
+  },
+  "N01": {
+   "x": 408,
+   "y": 252,
+   "w": 96
+  },
+  "N02": {
+   "x": 408,
+   "y": 332,
+   "w": 96
+  },
+  "N03": {
+   "x": 384,
+   "y": 172,
+   "w": 96
+  },
+  "N04": {
+   "x": 288,
+   "y": 252,
+   "w": 96
+  },
+  "N05": {
+   "x": 240,
+   "y": 172,
+   "w": 96
+  },
+  "N06": {
+   "x": 144,
+   "y": 332,
+   "w": 96
+  },
+  "N07": {
+   "x": 168,
+   "y": 252,
+   "w": 96
+  },
+  "N08": {
+   "x": 288,
+   "y": 332,
+   "w": 96
+  },
+  "N09": {
+   "x": 144,
+   "y": 412,
+   "w": 96
+  }
+ },
+ "edges": [
+  {
+   "a": "N00",
+   "b": "N03",
+   "polarity": "-",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "arc",
+    "points": [
+     [
+      216.0,
+      103.0
+     ],
+     [
+      221.5,
+      110.3
+     ],
+     [
+      227.0,
+      110.9
+     ],
+     [
+      232.4,
+      111.7
+     ],
+     [
+      237.7,
+      112.5
+     ],
+     [
+      243.1,
+      113.5
+     ],
+     [
+      248.3,
+      114.6
+     ],
+     [
+      253.6,
+      115.8
+     ],
+     [
+      258.8,
+      117.1
+     ],
+     [
+      263.9,
+      118.6
+     ],
+     [
+      269.0,
+      120.1
+     ],
+     [
+      274.1,
+      121.8
+     ],
+     [
+      279.1,
+      123.6
+     ],
+     [
+      284.1,
+      125.5
+     ],
+     [
+      289.0,
+      127.5
+     ],
+     [
+      293.9,
+      129.7
+     ],
+     [
+      298.8,
+      131.9
+     ],
+     [
+      303.6,
+      134.3
+     ],
+     [
+      308.3,
+      136.8
+     ],
+     [
+      313.1,
+      139.4
+     ],
+     [
+      317.7,
+      142.1
+     ],
+     [
+      322.4,
+      145.0
+     ],
+     [
+      327.0,
+      148.0
+     ],
+     [
+      331.5,
+      151.0
+     ],
+     [
+      336.0,
+      161.0
+     ]
+    ],
+    "arc": true,
+    "ctrl": [
+     282.2,
+     115.2
+    ]
+   },
+   "anchors": {
+    "a": [
+     216.0,
+     103.0
+    ],
+    "b": [
+     336.0,
+     161.0
+    ]
+   },
+   "arrow": [
+    279.1,
+    123.6
+   ],
+   "arrow_angle": 25.8,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "N00",
+   "b": "N06",
+   "polarity": "-",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "arc",
+    "points": [
+     [
+      144.0,
+      114.0
+     ],
+     [
+      129.3,
+      121.6
+     ],
+     [
+      123.4,
+      129.3
+     ],
+     [
+      117.9,
+      137.0
+     ],
+     [
+      112.9,
+      144.7
+     ],
+     [
+      108.4,
+      152.5
+     ],
+     [
+      104.4,
+      160.4
+     ],
+     [
+      100.9,
+      168.3
+     ],
+     [
+      97.9,
+      176.2
+     ],
+     [
+      95.4,
+      184.2
+     ],
+     [
+      93.3,
+      192.2
+     ],
+     [
+      91.8,
+      200.3
+     ],
+     [
+      90.7,
+      208.5
+     ],
+     [
+      90.1,
+      216.7
+     ],
+     [
+      90.1,
+      224.9
+     ],
+     [
+      90.5,
+      233.2
+     ],
+     [
+      91.4,
+      241.5
+     ],
+     [
+      92.8,
+      249.9
+     ],
+     [
+      94.6,
+      258.4
+     ],
+     [
+      97.0,
+      266.8
+     ],
+     [
+      99.9,
+      275.4
+     ],
+     [
+      103.2,
+      284.0
+     ],
+     [
+      107.1,
+      292.6
+     ],
+     [
+      111.4,
+      301.3
+     ],
+     [
+      120.0,
+      310.0
+     ]
+    ],
+    "arc": true,
+    "ctrl": [
+     55.4,
+     204.9
+    ]
+   },
+   "anchors": {
+    "a": [
+     144.0,
+     114.0
+    ],
+    "b": [
+     120.0,
+     310.0
+    ]
+   },
+   "arrow": [
+    93.7,
+    208.4
+   ],
+   "arrow_angle": 97.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "N00",
+   "b": "N07",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      168,
+      114.0
+     ],
+     [
+      168,
+      230.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     168,
+     114.0
+    ],
+    "b": [
+     168,
+     230.0
+    ]
+   },
+   "arrow": [
+    168.0,
+    172.0
+   ],
+   "arrow_angle": 90.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "N01",
+   "b": "N04",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      360.0,
+      252
+     ],
+     [
+      336.0,
+      252
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     360.0,
+     252
+    ],
+    "b": [
+     336.0,
+     252
+    ]
+   },
+   "arrow": [
+    348.0,
+    252.0
+   ],
+   "arrow_angle": 180.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "N02",
+   "b": "N06",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "arc",
+    "points": [
+     [
+      360.0,
+      343.0
+     ],
+     [
+      353.0,
+      361.1
+     ],
+     [
+      346.0,
+      370.2
+     ],
+     [
+      339.0,
+      378.6
+     ],
+     [
+      332.0,
+      386.0
+     ],
+     [
+      325.0,
+      392.6
+     ],
+     [
+      318.0,
+      398.2
+     ],
+     [
+      311.0,
+      403.1
+     ],
+     [
+      304.0,
+      407.0
+     ],
+     [
+      297.0,
+      410.1
+     ],
+     [
+      290.0,
+      412.2
+     ],
+     [
+      283.0,
+      413.6
+     ],
+     [
+      276.0,
+      414.0
+     ],
+     [
+      269.0,
+      413.6
+     ],
+     [
+      262.0,
+      412.2
+     ],
+     [
+      255.0,
+      410.1
+     ],
+     [
+      248.0,
+      407.0
+     ],
+     [
+      241.0,
+      403.1
+     ],
+     [
+      234.0,
+      398.2
+     ],
+     [
+      227.0,
+      392.6
+     ],
+     [
+      220.0,
+      386.0
+     ],
+     [
+      213.0,
+      378.6
+     ],
+     [
+      206.0,
+      370.2
+     ],
+     [
+      199.0,
+      361.1
+     ],
+     [
+      192.0,
+      343.0
+     ]
+    ],
+    "arc": true,
+    "ctrl": [
+     276.0,
+     477.0
+    ]
+   },
+   "anchors": {
+    "a": [
+     360.0,
+     343.0
+    ],
+    "b": [
+     192.0,
+     343.0
+    ]
+   },
+   "arrow": [
+    276.0,
+    410.0
+   ],
+   "arrow_angle": 180.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "N02",
+   "b": "N08",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      360.0,
+      332
+     ],
+     [
+      336.0,
+      332
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     360.0,
+     332
+    ],
+    "b": [
+     336.0,
+     332
+    ]
+   },
+   "arrow": [
+    348.0,
+    332.0
+   ],
+   "arrow_angle": 180.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "N03",
+   "b": "N08",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "poly",
+    "points": [
+     [
+      408.0,
+      194.0
+     ],
+     [
+      426.0,
+      212.0
+     ],
+     [
+      474.5,
+      212.0
+     ],
+     [
+      474.5,
+      292.0
+     ],
+     [
+      330.0,
+      292.0
+     ],
+     [
+      306.0,
+      310.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     408.0,
+     194.0
+    ],
+    "b": [
+     306.0,
+     310.0
+    ]
+   },
+   "arrow": [
+    464.2,
+    292.0
+   ],
+   "arrow_angle": 180.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "N04",
+   "b": "N05",
+   "polarity": "-",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      274.8,
+      230.0
+     ],
+     [
+      253.2,
+      194.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     274.8,
+     230.0
+    ],
+    "b": [
+     253.2,
+     194.0
+    ]
+   },
+   "arrow": [
+    264.0,
+    212.0
+   ],
+   "arrow_angle": -121.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "N04",
+   "b": "N07",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      240.0,
+      252
+     ],
+     [
+      216.0,
+      252
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     240.0,
+     252
+    ],
+    "b": [
+     216.0,
+     252
+    ]
+   },
+   "arrow": [
+    228.0,
+    252.0
+   ],
+   "arrow_angle": 180.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "N04",
+   "b": "N08",
+   "polarity": "-",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      288,
+      274.0
+     ],
+     [
+      288.0,
+      310.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     288,
+     274.0
+    ],
+    "b": [
+     288.0,
+     310.0
+    ]
+   },
+   "arrow": [
+    288.0,
+    292.0
+   ],
+   "arrow_angle": 90.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "N06",
+   "b": "N07",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      150.6,
+      310.0
+     ],
+     [
+      159.0,
+      274.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     150.6,
+     310.0
+    ],
+    "b": [
+     159.0,
+     274.0
+    ]
+   },
+   "arrow": [
+    154.8,
+    292.0
+   ],
+   "arrow_angle": -76.9,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "N06",
+   "b": "N08",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      192.0,
+      332
+     ],
+     [
+      240.0,
+      332
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     192.0,
+     332
+    ],
+    "b": [
+     240.0,
+     332
+    ]
+   },
+   "arrow": [
+    216.0,
+    332.0
+   ],
+   "arrow_angle": 0.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "N06",
+   "b": "N09",
+   "polarity": "-",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      144,
+      354.0
+     ],
+     [
+      144,
+      390.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     144,
+     354.0
+    ],
+    "b": [
+     144,
+     390.0
+    ]
+   },
+   "arrow": [
+    144.0,
+    372.0
+   ],
+   "arrow_angle": 90.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "N07",
+   "b": "N08",
+   "polarity": "-",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      177.0,
+      274.0
+     ],
+     [
+      270.0,
+      310.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     177.0,
+     274.0
+    ],
+    "b": [
+     270.0,
+     310.0
+    ]
+   },
+   "arrow": [
+    223.5,
+    292.0
+   ],
+   "arrow_angle": 21.2,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "N07",
+   "b": "N09",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "poly",
+    "points": [
+     [
+      120.0,
+      252
+     ],
+     [
+      77.5,
+      252
+     ],
+     [
+      77.5,
+      412
+     ],
+     [
+      96.0,
+      412
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     120.0,
+     252
+    ],
+    "b": [
+     96.0,
+     412
+    ]
+   },
+   "arrow": [
+    77.5,
+    320.0
+   ],
+   "arrow_angle": 90.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "N08",
+   "b": "N09",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      264.0,
+      354.0
+     ],
+     [
+      168.0,
+      390.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     264.0,
+     354.0
+    ],
+    "b": [
+     168.0,
+     390.0
+    ]
+   },
+   "arrow": [
+    216.0,
+    372.0
+   ],
+   "arrow_angle": 159.4,
+   "route_cross_edges": 0
+  }
+ ],
+ "bars": {},
+ "annotations": {
+  "legend": {
+   "corner": "tl",
+   "x": 12,
+   "y": 12,
+   "w": 241,
+   "h": 18,
+   "lang": "en",
+   "min_gap": 40.0
+  }
+ },
+ "meta": {
+  "rows": 5,
+  "rowY": [
+   92,
+   172,
+   252,
+   332,
+   412
+  ],
+  "pitch": 80,
+  "deg0": [],
+  "cardH": 44,
+  "fs": [
+   12.5,
+   14.0
+  ],
+  "recipe": "auto-v2",
+  "line_style": "straight",
+  "position_engine": "cp-sat",
+  "mode_decision_trace": {
+   "engine": "cp-sat",
+   "placement": "layered",
+   "manual": false,
+   "rules": [
+    {
+     "tier": 1,
+     "rule": "symmetric (shared-edge bowtie)",
+     "triggered": false,
+     "reason": "core n=10, edges m=16 (need exactly 4 core nodes / 5 edges)",
+     "trial_gate": null
+    },
+    {
+     "tier": 1,
+     "rule": "bowtie-vertex",
+     "triggered": false,
+     "reason": "45 simple loops enumerated (need exactly 2)",
+     "trial_gate": null
+    },
+    {
+     "tier": 2,
+     "rule": "spine-wing",
+     "triggered": false,
+     "reason": "hub pair N06->N07 with W=3 common neighbors, rest n=5 mirror-pairable (2 pairs / 1 leftover) — trial gate: hard-gate proxy failed (crossings<=2 / press=0 / clearance>=16 / smooth anchors / mutual separation / card gap)",
+     "trial_gate": "fail"
+    },
+    {
+     "tier": 3,
+     "rule": "column-chain",
+     "triggered": false,
+     "reason": "longest simple loop k=7 (need 3..4)",
+     "trial_gate": null
+    },
+    {
+     "tier": 4,
+     "rule": "ring-cycle",
+     "triggered": false,
+     "reason": "not loop-dominated: main-ring coverage < n-2 and non-bridge edge ratio 0.88 < 0.9",
+     "trial_gate": null
+    },
+    {
+     "tier": 5,
+     "rule": "layered (existing path)",
+     "triggered": true,
+     "reason": "fallback: no structural mode triggered — layered layering + placement (byte-stable default)",
+     "trial_gate": null
+    }
+   ],
+   "fallback": {
+    "used": true,
+    "reason": "no structural mode triggered — layered path"
+   },
+   "legacy_band_exemption": {
+    "triggered": true,
+    "detail": "layered: keeps the registered v0.7.2 anchor-band baseline ratios (CI BASELINE_BAND lock); the enhanced mid-band re-anchor + mutual-straight reroute channels are spine-wing only"
+   }
+  },
+  "clearance": 16,
+  "router_cross_pairs": 2,
+  "anchor_snap_deferred": {
+   "density_en": 1.6,
+   "reason": [
+    "1 endpoint(s) unanchored"
+   ],
+   "moved_before_revert": 29
+  },
+  "edge_rules": {
+   "version": "v1",
+   "edges_total": 16,
+   "violations": [
+    {
+     "edge": "N02->N06",
+     "rule": 0,
+     "detail": "hard-gate precedence: preset dropped, legacy pool used"
+    },
+    {
+     "edge": "N06->N08",
+     "rule": 0,
+     "detail": "hard-gate precedence: preset dropped, legacy pool used"
+    },
+    {
+     "edge": "N00->N06",
+     "rule": 2,
+     "detail": "delivered route presses 1 box(es)"
+    },
+    {
+     "edge": "N03->N08",
+     "rule": 2,
+     "detail": "delivered route presses 2 box(es)"
+    },
+    {
+     "edge": "N07->N09",
+     "rule": 2,
+     "detail": "delivered route presses 1 box(es)"
+    },
+    {
+     "edge": "*",
+     "rule": 0,
+     "detail": "graph-level exemption: legacy delivery wins the hard-gate tuple"
+    }
+   ],
+   "overflow_to_adjacent_side": 5,
+   "lens_pairs": 0,
+   "exempt": true
+  },
+  "solver_available": true,
+  "routing_math": "visibility-graph Dijkstra shortest path (clearance-inflated obstacles) + tangent-arc fillet smoothing (G1, clearance-verified); crossing dual-caliber: router theory vs Liang-Barsky delivered geometry",
+  "form_fallback": [
+   {
+    "mode": "spine-wing",
+    "reason": "trial gate: hard-gate proxy failed (crossings<=2 / press=0 / clearance>=16 / smooth anchors / mutual separation / card gap)"
+   }
+  ],
+  "method": "layered + crossing-minimization (CP-SAT if available) with straight/arc first-class routing and visibility-graph detour; hard gates: box-over-line=0, edge-box clearance>=16px"
+ },
+ "delivery": "stdraw-cli",
+ "interactive": false,
+ "engine_version": "0.11.0"
+}

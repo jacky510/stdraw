@@ -1,0 +1,156 @@
+{
+ "loops": [
+  {
+   "id": "R1",
+   "label": "船队扩张回路",
+   "declared_kind": "R",
+   "nodes": [
+    "profit",
+    "fleet",
+    "catch_amount"
+   ],
+   "closed": true,
+   "walk": [
+    "profit",
+    "fleet",
+    "catch_amount",
+    "profit"
+   ],
+   "neg_edges": 0,
+   "parity_kind": "R",
+   "kind_consistent": true
+  },
+  {
+   "id": "R2",
+   "label": "种群耗竭回路",
+   "declared_kind": "R",
+   "nodes": [
+    "fleet",
+    "catch_amount",
+    "fish_stock"
+   ],
+   "closed": true,
+   "walk": [
+    "fleet",
+    "catch_amount",
+    "profit",
+    "fleet"
+   ],
+   "neg_edges": 2,
+   "parity_kind": "R",
+   "kind_consistent": true
+  },
+  {
+   "id": "R3",
+   "label": "稀缺涨价回路",
+   "declared_kind": "R",
+   "nodes": [
+    "fish_stock",
+    "price",
+    "profit",
+    "fleet",
+    "catch_amount"
+   ],
+   "closed": true,
+   "walk": [
+    "fish_stock",
+    "price",
+    "profit",
+    "fleet",
+    "catch_amount",
+    "fish_stock"
+   ],
+   "neg_edges": 2,
+   "parity_kind": "R",
+   "kind_consistent": true
+  },
+  {
+   "id": "R4",
+   "label": "捕捞种群互制回路",
+   "declared_kind": "R",
+   "nodes": [
+    "catch_amount",
+    "fish_stock"
+   ],
+   "closed": true,
+   "walk": [
+    "catch_amount",
+    "fish_stock",
+    "catch_amount"
+   ],
+   "neg_edges": 2,
+   "parity_kind": "R",
+   "kind_consistent": true
+  },
+  {
+   "id": "B1",
+   "label": "配额平衡回路",
+   "declared_kind": "B",
+   "nodes": [
+    "catch_amount",
+    "quota"
+   ],
+   "closed": true,
+   "walk": [
+    "catch_amount",
+    "quota",
+    "catch_amount"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  }
+ ],
+ "problems": [],
+ "extra_cycles": [
+  {
+   "nodes": [
+    "catch_amount",
+    "fish_stock"
+   ],
+   "kind": "R",
+   "neg_edges": 2,
+   "matches_declared": "R4"
+  },
+  {
+   "nodes": [
+    "catch_amount",
+    "fish_stock",
+    "fleet",
+    "price",
+    "profit"
+   ],
+   "kind": "R",
+   "neg_edges": 2,
+   "matches_declared": "R3"
+  },
+  {
+   "nodes": [
+    "catch_amount",
+    "fleet",
+    "profit"
+   ],
+   "kind": "R",
+   "neg_edges": 0,
+   "matches_declared": "R1"
+  },
+  {
+   "nodes": [
+    "catch_amount",
+    "quota"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": "B1"
+  }
+ ],
+ "summary": {
+  "declared": 5,
+  "closed": 5,
+  "kind_consistent": 5,
+  "enumerated": 4,
+  "undeclared": 0,
+  "problems": 0
+ },
+ "pass": true
+}

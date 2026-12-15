@@ -1,0 +1,33 @@
+graph "公地悲剧·资源枯竭"
+
+var population "人口规模"
+var consumption "人均消费"
+var demand "总需求"
+var extraction "资源开采"
+var stock "资源存量"
+var scarcity "稀缺程度"
+var price "资源价格"
+var regulation "监管强度"
+var efficiency "使用效率"
+var substitution "替代进度"
+
+population -> + demand @loops R1
+consumption -> + demand @loops R3
+demand -> + extraction @loops R1,B1,xauto1
+extraction -> - stock @loops R1,B1,B2,xauto1
+stock -> - scarcity @loops B1,B2,xauto1
+scarcity -> + price @loops B1
+price -> - demand @loops B1
+scarcity -> + regulation @loops B2
+regulation -> - extraction @loops B2
+scarcity -> + efficiency @loops R2,xauto1
+efficiency -> + substitution @loops R2,xauto1
+substitution -> - demand @loops R2,xauto1
+stock -> - population @loops R1
+
+loop R1 "开采扩张" "R" [population, demand, extraction, stock]
+loop B1 "资源约束" "B" [demand, extraction, stock, scarcity, price]
+loop B2 "监管介入" "B" [extraction, stock, scarcity, regulation]
+loop R2 "效率回弹" "R" [scarcity, efficiency, substitution, demand, extraction, stock]
+loop R3 "需求扩张" "R" [consumption, demand, extraction, stock, population]
+loop xauto1 "替代抑制" "B" [demand, extraction, stock, scarcity, efficiency, substitution]

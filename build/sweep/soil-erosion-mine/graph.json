@@ -1,0 +1,151 @@
+{
+ "name": "耕地水土流失",
+ "nodes": [
+  {
+   "id": "farming",
+   "label": "耕作强度",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "vegetation",
+   "label": "植被覆盖",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "erosion",
+   "label": "水土流失",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "soil_quality",
+   "label": "土壤质量",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "crop_yield",
+   "label": "亩产",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "abandonment",
+   "label": "弃耕",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  }
+ ],
+ "edges": [
+  {
+   "a": "farming",
+   "b": "crop_yield",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "crop_yield",
+   "b": "farming",
+   "polarity": "+",
+   "loops": [
+    "R1",
+    "B2"
+   ]
+  },
+  {
+   "a": "farming",
+   "b": "vegetation",
+   "polarity": "-",
+   "loops": [
+    "B2",
+    "B3"
+   ]
+  },
+  {
+   "a": "vegetation",
+   "b": "erosion",
+   "polarity": "-",
+   "loops": [
+    "B2",
+    "B3"
+   ]
+  },
+  {
+   "a": "erosion",
+   "b": "soil_quality",
+   "polarity": "-",
+   "loops": [
+    "B2"
+   ]
+  },
+  {
+   "a": "soil_quality",
+   "b": "crop_yield",
+   "polarity": "+",
+   "loops": [
+    "B2"
+   ]
+  },
+  {
+   "a": "erosion",
+   "b": "abandonment",
+   "polarity": "+",
+   "loops": [
+    "B3"
+   ]
+  },
+  {
+   "a": "abandonment",
+   "b": "farming",
+   "polarity": "-",
+   "loops": [
+    "B3"
+   ]
+  }
+ ],
+ "loops": [
+  {
+   "id": "R1",
+   "label": "短期增产回路",
+   "nodes": [
+    "farming",
+    "crop_yield"
+   ],
+   "kind": "R"
+  },
+  {
+   "id": "B2",
+   "label": "地力衰减回路",
+   "nodes": [
+    "farming",
+    "vegetation",
+    "erosion",
+    "soil_quality",
+    "crop_yield"
+   ],
+   "kind": "B"
+  },
+  {
+   "id": "B3",
+   "label": "弃耕退出回路",
+   "nodes": [
+    "farming",
+    "vegetation",
+    "erosion",
+    "abandonment"
+   ],
+   "kind": "B"
+  }
+ ],
+ "groups": []
+}

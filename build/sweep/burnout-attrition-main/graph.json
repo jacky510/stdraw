@@ -1,0 +1,117 @@
+{
+ "name": "倦怠与离职",
+ "nodes": [
+  {
+   "id": "workload",
+   "label": "工作负荷",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "overtime",
+   "label": "加班时长",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "burnout",
+   "label": "倦怠水平",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "productivity",
+   "label": "人均产出",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "attrition",
+   "label": "离职率",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  }
+ ],
+ "edges": [
+  {
+   "a": "workload",
+   "b": "overtime",
+   "polarity": "+",
+   "loops": [
+    "R1",
+    "B1"
+   ]
+  },
+  {
+   "a": "overtime",
+   "b": "burnout",
+   "polarity": "+",
+   "loops": [
+    "R1",
+    "B1"
+   ]
+  },
+  {
+   "a": "burnout",
+   "b": "productivity",
+   "polarity": "-",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "productivity",
+   "b": "workload",
+   "polarity": "-",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "burnout",
+   "b": "attrition",
+   "polarity": "+",
+   "loops": [
+    "B1"
+   ]
+  },
+  {
+   "a": "attrition",
+   "b": "workload",
+   "polarity": "-",
+   "loops": [
+    "B1"
+   ]
+  }
+ ],
+ "loops": [
+  {
+   "id": "R1",
+   "label": "倦怠恶性循环",
+   "nodes": [
+    "workload",
+    "overtime",
+    "burnout",
+    "productivity"
+   ],
+   "kind": "R"
+  },
+  {
+   "id": "B1",
+   "label": "离职减负回路",
+   "nodes": [
+    "workload",
+    "overtime",
+    "burnout",
+    "attrition"
+   ],
+   "kind": "B"
+  }
+ ],
+ "groups": []
+}

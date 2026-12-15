@@ -1,0 +1,1165 @@
+{
+ "viewBox": [
+  0,
+  0,
+  672,
+  600
+ ],
+ "nodes": {
+  "susceptible": {
+   "x": 510,
+   "y": 438,
+   "w": 110
+  },
+  "infected": {
+   "x": 554,
+   "y": 268,
+   "w": 96
+  },
+  "recovered": {
+   "x": 294,
+   "y": 390,
+   "w": 110
+  },
+  "contact_rate": {
+   "x": 188,
+   "y": 484,
+   "w": 96
+  },
+  "new_infections": {
+   "x": 358,
+   "y": 528,
+   "w": 96
+  },
+  "hospital_load": {
+   "x": 464,
+   "y": 116,
+   "w": 96
+  },
+  "bed_capacity": {
+   "x": 338,
+   "y": 242,
+   "w": 96
+  },
+  "npi": {
+   "x": 98,
+   "y": 332,
+   "w": 96
+  },
+  "fatality": {
+   "x": 294,
+   "y": 72,
+   "w": 96
+  },
+  "public_concern": {
+   "x": 142,
+   "y": 162,
+   "w": 96
+  }
+ },
+ "edges": [
+  {
+   "a": "susceptible",
+   "b": "new_infections",
+   "polarity": "+",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      458.0,
+      442.5
+     ],
+     [
+      368.6,
+      509.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     458.0,
+     442.484
+    ],
+    "b": [
+     368.62,
+     509.0
+    ]
+   },
+   "arrow": [
+    413.3,
+    475.8
+   ],
+   "arrow_angle": 143.4,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "contact_rate",
+   "b": "new_infections",
+   "polarity": "+",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      233.0,
+      488.5
+     ],
+     [
+      313.0,
+      523.5
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     233.0,
+     488.484
+    ],
+    "b": [
+     313.0,
+     523.516
+    ]
+   },
+   "arrow": [
+    273.0,
+    506.0
+   ],
+   "arrow_angle": 23.6,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "infected",
+   "b": "new_infections",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "arc",
+    "points": [
+     [
+      543.4,
+      287.0
+     ],
+     [
+      532.8,
+      294.4
+     ],
+     [
+      522.5,
+      302.0
+     ],
+     [
+      512.4,
+      309.8
+     ],
+     [
+      502.6,
+      317.7
+     ],
+     [
+      493.0,
+      325.7
+     ],
+     [
+      483.7,
+      334.0
+     ],
+     [
+      474.6,
+      342.3
+     ],
+     [
+      465.8,
+      350.9
+     ],
+     [
+      457.2,
+      359.6
+     ],
+     [
+      448.9,
+      368.4
+     ],
+     [
+      440.8,
+      377.4
+     ],
+     [
+      432.9,
+      386.6
+     ],
+     [
+      425.3,
+      395.9
+     ],
+     [
+      418.0,
+      405.4
+     ],
+     [
+      410.9,
+      415.1
+     ],
+     [
+      404.0,
+      424.9
+     ],
+     [
+      397.4,
+      434.8
+     ],
+     [
+      391.0,
+      445.0
+     ],
+     [
+      384.9,
+      455.2
+     ],
+     [
+      379.0,
+      465.7
+     ],
+     [
+      373.4,
+      476.3
+     ],
+     [
+      368.0,
+      487.0
+     ],
+     [
+      362.9,
+      497.9
+     ],
+     [
+      358.0,
+      509.0
+     ]
+    ],
+    "arc": true,
+    "ctrl": [
+     415.1,
+     375.2
+    ]
+   },
+   "anchors": {
+    "a": [
+     543.38,
+     287.0
+    ],
+    "b": [
+     358.0,
+     509.0
+    ]
+   },
+   "arrow": [
+    432.9,
+    386.6
+   ],
+   "arrow_angle": 129.9,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "new_infections",
+   "b": "infected",
+   "polarity": "+",
+   "loop_kinds": [
+    "B",
+    "R"
+   ],
+   "loop_color": null,
+   "route": {
+    "kind": "poly",
+    "points": [
+     [
+      403.0,
+      528.0
+     ],
+     [
+      620.0,
+      528.0
+     ],
+     [
+      620.0,
+      268.0
+     ],
+     [
+      599.0,
+      268.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     403.0,
+     528.0
+    ],
+    "b": [
+     599.0,
+     268.0
+    ]
+   },
+   "arrow": [
+    620.0,
+    496.0
+   ],
+   "arrow_angle": -90.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "infected",
+   "b": "susceptible",
+   "polarity": "-",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      554.0,
+      287.0
+     ],
+     [
+      510.0,
+      419.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     554.0,
+     287.0
+    ],
+    "b": [
+     510.0,
+     419.0
+    ]
+   },
+   "arrow": [
+    532.0,
+    353.0
+   ],
+   "arrow_angle": 108.4,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "infected",
+   "b": "recovered",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      509.0,
+      272.5
+     ],
+     [
+      346.0,
+      385.5
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     509.0,
+     272.484
+    ],
+    "b": [
+     346.0,
+     385.516
+    ]
+   },
+   "arrow": [
+    427.5,
+    329.0
+   ],
+   "arrow_angle": 145.3,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "infected",
+   "b": "hospital_load",
+   "polarity": "+",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      543.4,
+      249.0
+     ],
+     [
+      474.6,
+      135.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     543.38,
+     249.0
+    ],
+    "b": [
+     474.62,
+     135.0
+    ]
+   },
+   "arrow": [
+    509.0,
+    192.0
+   ],
+   "arrow_angle": -121.1,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "hospital_load",
+   "b": "fatality",
+   "polarity": "+",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      419.0,
+      111.5
+     ],
+     [
+      339.0,
+      76.5
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     419.0,
+     111.516
+    ],
+    "b": [
+     339.0,
+     76.484
+    ]
+   },
+   "arrow": [
+    379.0,
+    94.0
+   ],
+   "arrow_angle": -156.4,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "bed_capacity",
+   "b": "fatality",
+   "polarity": "-",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      327.4,
+      223.0
+     ],
+     [
+      304.6,
+      91.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     327.38,
+     223.0
+    ],
+    "b": [
+     304.62,
+     91.0
+    ]
+   },
+   "arrow": [
+    316.0,
+    157.0
+   ],
+   "arrow_angle": -99.8,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "fatality",
+   "b": "public_concern",
+   "polarity": "+",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      249.0,
+      76.5
+     ],
+     [
+      152.6,
+      143.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     249.0,
+     76.484
+    ],
+    "b": [
+     152.62,
+     143.0
+    ]
+   },
+   "arrow": [
+    200.8,
+    109.8
+   ],
+   "arrow_angle": 145.4,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "public_concern",
+   "b": "npi",
+   "polarity": "+",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      131.4,
+      181.0
+     ],
+     [
+      108.6,
+      313.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     131.38,
+     181.0
+    ],
+    "b": [
+     108.62,
+     313.0
+    ]
+   },
+   "arrow": [
+    120.0,
+    247.0
+   ],
+   "arrow_angle": 99.8,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "npi",
+   "b": "contact_rate",
+   "polarity": "-",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      108.6,
+      351.0
+     ],
+     [
+      177.4,
+      465.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     108.62,
+     351.0
+    ],
+    "b": [
+     177.38,
+     465.0
+    ]
+   },
+   "arrow": [
+    143.0,
+    408.0
+   ],
+   "arrow_angle": 58.9,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "public_concern",
+   "b": "bed_capacity",
+   "polarity": "+",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      187.0,
+      166.5
+     ],
+     [
+      293.0,
+      237.5
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     187.0,
+     166.484
+    ],
+    "b": [
+     293.0,
+     237.516
+    ]
+   },
+   "arrow": [
+    240.0,
+    202.0
+   ],
+   "arrow_angle": 33.8,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "bed_capacity",
+   "b": "hospital_load",
+   "polarity": "-",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      348.6,
+      223.0
+     ],
+     [
+      453.4,
+      135.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     348.62,
+     223.0
+    ],
+    "b": [
+     453.38,
+     135.0
+    ]
+   },
+   "arrow": [
+    401.0,
+    179.0
+   ],
+   "arrow_angle": -40.0,
+   "route_cross_edges": 0
+  }
+ ],
+ "bars": {},
+ "annotations": {
+  "legend": {
+   "corner": "tl",
+   "x": 12,
+   "y": 12,
+   "w": 221,
+   "h": 18,
+   "lang": "zh",
+   "min_gap": 23.9
+  }
+ },
+ "meta": {
+  "rows": 10,
+  "rowY": [
+   80,
+   124,
+   170,
+   250,
+   276,
+   340,
+   398,
+   446,
+   492,
+   536
+  ],
+  "pitch": null,
+  "deg0": [],
+  "cardH": 44,
+  "fs": [
+   12.5,
+   14.0
+  ],
+  "recipe": "auto-v2",
+  "line_style": "straight",
+  "position_engine": "ring-construct",
+  "mode_decision_trace": {
+   "engine": "ring-construct",
+   "placement": "ring-cycle",
+   "manual": false,
+   "rules": [
+    {
+     "tier": 1,
+     "rule": "symmetric (shared-edge bowtie)",
+     "triggered": false,
+     "reason": "core n=10, edges m=14 (need exactly 4 core nodes / 5 edges)",
+     "trial_gate": null
+    },
+    {
+     "tier": 1,
+     "rule": "bowtie-vertex",
+     "triggered": false,
+     "reason": "12 simple loops enumerated (need exactly 2)",
+     "trial_gate": null
+    },
+    {
+     "tier": 2,
+     "rule": "spine-wing",
+     "triggered": false,
+     "reason": "no hub-pair candidate: no directed edge whose endpoints share 3..4 common neighbors",
+     "trial_gate": null
+    },
+    {
+     "tier": 3,
+     "rule": "column-chain",
+     "triggered": false,
+     "reason": "longest simple loop k=9 (need 3..4)",
+     "trial_gate": null
+    },
+    {
+     "tier": 4,
+     "rule": "ring-cycle",
+     "triggered": true,
+     "reason": "loop-dominated (trigger=cover), main ring k=9, chord crossings=1",
+     "trial_gate": "pass"
+    }
+   ],
+   "fallback": {
+    "used": false,
+    "reason": null
+   },
+   "legacy_band_exemption": {
+    "triggered": true,
+    "detail": "ring-cycle: keeps the registered v0.7.2 anchor-band baseline ratios (CI BASELINE_BAND lock); the enhanced mid-band re-anchor + mutual-straight reroute channels are spine-wing only"
+   },
+   "post_layout_reposition": {
+    "triggered": true,
+    "node": "bed_capacity",
+    "delta_xy": [
+     2,
+     172
+    ],
+    "rotation_deg": -8.0,
+    "ring_k_before": 9,
+    "ring_k_after": 8,
+    "crossings_before": 1,
+    "crossings_after": 0,
+    "visual_crossings_before": 1,
+    "visual_crossings_after": 0,
+    "moved_nodes": [
+     "bed_capacity",
+     "contact_rate",
+     "fatality",
+     "hospital_load",
+     "infected",
+     "new_infections",
+     "npi",
+     "public_concern",
+     "recovered",
+     "susceptible"
+    ],
+    "reason": "one ring node demoted to an in-ring residual; the ring re-fits onto the rotated (k-1)-gon; both crossing calibers reach 0 and every hard gate still passes"
+   }
+  },
+  "clearance": 16,
+  "router_cross_pairs": 0,
+  "anchor_snap_deferred": null,
+  "mutual_lens": {
+   "pairs": [
+    {
+     "pair": [
+      "infected",
+      "new_infections"
+     ],
+     "chord_tilt_deg": 41.4,
+     "status": "blocked",
+     "reasons": [
+      "golden:tilt:41.4",
+      "corner:tilt:41.4",
+      "joint:w-g2n/s-g2e-g1:press:2,clearance:2:1.2,angle:2:0.1,ownbox:2,sibling:2,cert_angle:2,angle:3:0.8,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:w-g2n/s-g2e-g1:refused",
+      "joint:w-g1n/se-g1:press:2,clearance:2:5.1,angle:2:1.0,ownbox:2,sibling:2,cert_angle:2,angle:3:1.0,ownbox:3,sibling:3,cert_angle:3,sep:1.2",
+      "joint-shape:w-g1n/se-g1:refused",
+      "joint:wn/se-g1:press:2,clearance:2:2.3,angle:2:0.5,ownbox:2,sibling:2,cert_angle:2,angle:3:1.0,ownbox:3,sibling:3,cert_angle:3,sep:1.3",
+      "joint-shape:wn/se-g1:refused",
+      "joint:w-g1n/se:press:2,clearance:2:5.1,angle:2:1.0,ownbox:2,sibling:2,cert_angle:2,angle:3:0.5,ownbox:3,sibling:3,cert_angle:3,sep:1.3",
+      "joint-shape:w-g1n/se:refused",
+      "joint:w-g2n/se-g1:press:2,clearance:2:1.2,angle:2:0.1,ownbox:2,sibling:2,cert_angle:2,angle:3:1.0,ownbox:3,sibling:3,cert_angle:3,sep:1.7",
+      "joint-shape:w-g2n/se-g1:refused",
+      "joint:w-g1n-g2/s-g2e-g1:press:2,clearance:2:1.8,angle:2:0.8,ownbox:2,sibling:2,cert_angle:2,angle:3:0.8,ownbox:3,sibling:3,cert_angle:3,sep:1.3",
+      "joint-shape:w-g1n-g2/s-g2e-g1:refused",
+      "joint:wn/se:press:2,clearance:2:2.3,angle:2:0.5,ownbox:2,sibling:2,cert_angle:2,angle:3:0.5,ownbox:3,sibling:3,cert_angle:3,sep:1.2",
+      "joint-shape:wn/se:refused",
+      "joint:wn-g2/s-g2e-g1:press:2,clearance:2:4.0,angle:2:1.3,ownbox:2,sibling:2,cert_angle:2,angle:3:0.8,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:wn-g2/s-g2e-g1:refused",
+      "joint:w-g1n/se-g2:press:2,clearance:2:5.1,angle:2:1.0,ownbox:2,sibling:2,cert_angle:2,angle:3:0.1,ownbox:3,sibling:3,cert_angle:3,sep:1.7",
+      "joint-shape:w-g1n/se-g2:refused",
+      "joint:w-g2n/se:press:2,clearance:2:1.2,angle:2:0.1,ownbox:2,sibling:2,cert_angle:2,angle:3:0.5,ownbox:3,sibling:3,cert_angle:3,sep:1.2",
+      "joint-shape:w-g2n/se:refused",
+      "joint:w-g1n-g2/s-g2e:press:2,clearance:2:1.8,angle:2:0.8,ownbox:2,sibling:2,cert_angle:2,angle:3:1.3,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:w-g1n-g2/s-g2e:refused",
+      "joint:wn/se-g2:press:2,clearance:2:2.3,angle:2:0.5,ownbox:2,sibling:2,cert_angle:2,angle:3:0.1,ownbox:3,sibling:3,cert_angle:3,sep:1.2",
+      "joint-shape:wn/se-g2:refused",
+      "joint:w-g2n-g2/s-g2e-g1:press:2,clearance:2:1.2,angle:2:1.8,ownbox:2,sibling:2,cert_angle:2,angle:3:0.8,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:w-g2n-g2/s-g2e-g1:refused",
+      "joint:wn-g2/s-g2e:press:2,clearance:2:4.0,angle:2:1.3,ownbox:2,sibling:2,cert_angle:2,angle:3:1.3,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:wn-g2/s-g2e:refused",
+      "joint:w-g2n/se-g2:press:2,clearance:2:1.2,angle:2:0.1,ownbox:2,sibling:2,cert_angle:2,angle:3:0.1,ownbox:3,sibling:3,cert_angle:3,sep:1.3",
+      "joint-shape:w-g2n/se-g2:refused",
+      "joint:w-g1n-g2/s-g2e-g2:press:2,clearance:2:1.8,angle:2:0.8,ownbox:2,sibling:2,cert_angle:2,angle:3:1.8,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:w-g1n-g2/s-g2e-g2:refused",
+      "joint:w-g1n/s-g1e-g2:press:2,clearance:2:5.1,angle:2:1.0,ownbox:2,sibling:2,cert_angle:2,angle:3:1.8,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:w-g1n/s-g1e-g2:refused",
+      "joint:w-g2n-g2/s-g2e:press:2,clearance:2:1.2,angle:2:1.8,ownbox:2,sibling:2,cert_angle:2,angle:3:1.3,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:w-g2n-g2/s-g2e:refused",
+      "joint:s-g2e-g1/w-g1n-g2:press:2,clearance:2:2.5,sibling:2,sibling:3",
+      "joint-shape:s-g2e-g1/w-g1n-g2:refused",
+      "joint:wn-g2/s-g2e-g2:press:2,clearance:2:4.0,angle:2:1.3,ownbox:2,sibling:2,cert_angle:2,angle:3:1.8,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:wn-g2/s-g2e-g2:refused",
+      "joint:w-g2n-g1/se-g1:press:2,clearance:2:2.9,angle:2:1.8,ownbox:2,sibling:2,cert_angle:2,angle:3:1.0,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:w-g2n-g1/se-g1:refused",
+      "joint:s-g2e/w-g1n-g2:press:2,clearance:2:0.5,sibling:2,sibling:3",
+      "joint-shape:s-g2e/w-g1n-g2:refused",
+      "joint:w-g1n-g1/s-g1e-g1:press:2,clearance:2:3.4,angle:2:2.8,ownbox:2,sibling:2,cert_angle:2,angle:3:2.8,ownbox:3,sibling:3,cert_angle:3,sep:1.3",
+      "joint-shape:w-g1n-g1/s-g1e-g1:refused",
+      "joint:w-g2n-g2/s-g2e-g2:press:2,clearance:2:1.2,angle:2:1.8,ownbox:2,sibling:2,cert_angle:2,angle:3:1.8,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:w-g2n-g2/s-g2e-g2:refused",
+      "joint:s-g2e-g2/w-g1n-g2:press:2,clearance:2:3.9,sibling:2,sibling:3",
+      "joint-shape:s-g2e-g2/w-g1n-g2:refused",
+      "joint:s-g2e-g1/wn-g2:press:2,clearance:2:2.5,sibling:2,sibling:3",
+      "joint-shape:s-g2e-g1/wn-g2:refused",
+      "joint:w-g1n-g2/se-g2:press:2,clearance:2:1.8,angle:2:0.8,ownbox:2,sibling:2,cert_angle:2,angle:3:0.1,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:w-g1n-g2/se-g2:refused",
+      "joint:wn-g1/s-g1e-g1:press:2,clearance:2:0.6,angle:2:2.3,ownbox:2,sibling:2,cert_angle:2,angle:3:2.8,ownbox:3,sibling:3,cert_angle:3,sep:1.2",
+      "joint-shape:wn-g1/s-g1e-g1:refused",
+      "joint:s-g2e/wn-g2:press:2,clearance:2:0.5,sibling:2,sibling:3",
+      "joint-shape:s-g2e/wn-g2:refused",
+      "joint:w-g1n-g1/s-g1e:press:2,clearance:2:3.4,angle:2:2.8,ownbox:2,sibling:2,cert_angle:2,angle:3:2.3,ownbox:3,sibling:3,cert_angle:3,sep:1.2",
+      "joint-shape:w-g1n-g1/s-g1e:refused",
+      "joint:w-g2n-g1/s-g1e-g1:press:2,clearance:2:2.9,angle:2:1.8,ownbox:2,sibling:2,cert_angle:2,angle:3:2.8,ownbox:3,sibling:3,cert_angle:3,sep:1.4",
+      "joint-shape:w-g2n-g1/s-g1e-g1:refused",
+      "joint:s-g2e-g2/wn-g2:press:2,clearance:2:3.9,sibling:2,sibling:3",
+      "joint-shape:s-g2e-g2/wn-g2:refused",
+      "joint:s-g2e-g1/w-g2n-g2:press:2,clearance:2:2.5,sibling:2,sibling:3",
+      "joint-shape:s-g2e-g1/w-g2n-g2:refused",
+      "joint:wn-g1/s-g1e:press:2,clearance:2:0.6,angle:2:2.3,ownbox:2,sibling:2,cert_angle:2,angle:3:2.3,ownbox:3,sibling:3,cert_angle:3,sep:1.4",
+      "joint-shape:wn-g1/s-g1e:refused",
+      "joint:s-g2e/w-g2n-g2:press:2,clearance:2:0.5,sibling:2,sibling:3",
+      "joint-shape:s-g2e/w-g2n-g2:refused",
+      "joint:w-g1n-g1/s-g1e-g2:press:2,clearance:2:3.4,angle:2:2.8,ownbox:2,sibling:2,cert_angle:2,angle:3:1.8,ownbox:3,sibling:3,cert_angle:3,sep:1.4",
+      "joint-shape:w-g1n-g1/s-g1e-g2:refused",
+      "joint:w-g2n-g1/s-g1e:press:2,clearance:2:2.9,angle:2:1.8,ownbox:2,sibling:2,cert_angle:2,angle:3:2.3,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:w-g2n-g1/s-g1e:refused",
+      "joint:s-g2e-g2/w-g2n-g2:press:2,clearance:2:3.9,sibling:2,sibling:3",
+      "joint-shape:s-g2e-g2/w-g2n-g2:refused",
+      "joint:wn-g1/s-g1e-g2:press:2,clearance:2:0.6,angle:2:2.3,ownbox:2,sibling:2,cert_angle:2,angle:3:1.8,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:wn-g1/s-g1e-g2:refused",
+      "joint:se-g2/w-g1n-g2:press:2,clearance:2:2.2,sibling:2,sibling:3",
+      "joint-shape:se-g2/w-g1n-g2:refused",
+      "joint:w-g2n-g1/s-g1e-g2:press:2,clearance:2:2.9,angle:2:1.8,ownbox:2,sibling:2,cert_angle:2,angle:3:1.8,ownbox:3,sibling:3,cert_angle:3,sep:1.5",
+      "joint-shape:w-g2n-g1/s-g1e-g2:refused",
+      "joint:s-g2e-g1/w-g2n:press:2,clearance:2:2.5,sibling:2,sibling:3",
+      "joint-shape:s-g2e-g1/w-g2n:refused",
+      "joint:se-g1/w-g1n:press:2,clearance:2:0.8,sibling:2,sibling:3",
+      "joint-shape:se-g1/w-g1n:refused",
+      "joint:se/w-g1n:press:2,clearance:2:4.1,sibling:2,sibling:3",
+      "joint-shape:se/w-g1n:refused",
+      "joint:se-g2/w-g1n:press:2,clearance:2:2.2,sibling:2,sibling:3",
+      "joint-shape:se-g2/w-g1n:refused",
+      "joint:se-g1/wn:press:2,clearance:2:0.8,sibling:2,sibling:3",
+      "joint-shape:se-g1/wn:refused",
+      "joint:se/wn:press:2,clearance:2:4.1,sibling:2,sibling:3",
+      "joint-shape:se/wn:refused",
+      "joint:se-g2/wn:press:2,clearance:2:2.2,sibling:2,sibling:3",
+      "joint-shape:se-g2/wn:refused",
+      "joint:se-g1/w-g2n:press:2,clearance:2:0.8,sibling:2,sibling:3",
+      "joint-shape:se-g1/w-g2n:refused",
+      "joint:se/w-g2n:press:2,clearance:2:4.1,sibling:2,sibling:3",
+      "joint-shape:se/w-g2n:refused",
+      "joint:se-g2/w-g2n:press:2,clearance:2:2.2,sibling:2,sibling:3",
+      "joint-shape:se-g2/w-g2n:refused",
+      "joint:s-g1e-g2/w-g1n:press:2,clearance:2:0.6,sibling:3",
+      "joint-shape:s-g1e-g2/w-g1n:refused",
+      "joint:se-g1/w-g2n-g1:press:2,clearance:2:0.8,sibling:2,clearance:3:12.4,sibling:3",
+      "joint-shape:se-g1/w-g2n-g1:refused",
+      "joint:s-g1e-g1/w-g1n-g1:press:2,clearance:2:4.3,clearance:3:14.4,sibling:3",
+      "joint-shape:s-g1e-g1/w-g1n-g1:refused",
+      "joint:s-g1e/w-g1n-g1:press:2,clearance:2:2.4,clearance:3:14.4,sibling:3",
+      "joint-shape:s-g1e/w-g1n-g1:refused",
+      "joint:s-g1e-g2/w-g1n-g1:press:2,clearance:2:0.6,clearance:3:14.4,sibling:3",
+      "joint-shape:s-g1e-g2/w-g1n-g1:refused",
+      "joint:s-g1e-g1/wn-g1:press:2,clearance:2:4.3,clearance:3:13.4,sibling:3",
+      "joint-shape:s-g1e-g1/wn-g1:refused",
+      "joint:s-g1e/wn-g1:press:2,clearance:2:2.4,clearance:3:13.4,sibling:3",
+      "joint-shape:s-g1e/wn-g1:refused",
+      "joint:s-g1e-g2/wn-g1:press:2,clearance:2:0.6,clearance:3:13.4,sibling:3",
+      "joint-shape:s-g1e-g2/wn-g1:refused",
+      "joint:s-g1e-g1/w-g2n-g1:press:2,clearance:2:4.3,clearance:3:12.4,sibling:3",
+      "joint-shape:s-g1e-g1/w-g2n-g1:refused",
+      "joint:s-g1e/w-g2n-g1:press:2,clearance:2:2.4,clearance:3:12.4,sibling:3",
+      "joint-shape:s-g1e/w-g2n-g1:refused",
+      "joint:s-g1e-g2/w-g2n-g1:press:2,clearance:2:0.6,clearance:3:12.4,sibling:3",
+      "joint-shape:s-g1e-g2/w-g2n-g1:refused",
+      "joint:w-g1n/s-g2ne:press:2,clearance:2:5.1,angle:2:1.0,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:w-g1n/s-g2ne:refused",
+      "joint:wn/s-g2ne:press:2,clearance:2:2.3,angle:2:0.5,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:1.6",
+      "joint-shape:wn/s-g2ne:refused",
+      "joint:w-g2n/s-g2ne:press:2,clearance:2:1.2,angle:2:0.1,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:2.0",
+      "joint-shape:w-g2n/s-g2ne:refused",
+      "joint:w-g1n-g1/sne:press:2,clearance:2:3.4,angle:2:2.8,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:w-g1n-g1/sne:refused",
+      "joint:wn-g1/sne:press:2,clearance:2:0.6,angle:2:2.3,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:1.2",
+      "joint-shape:wn-g1/sne:refused",
+      "joint:swn/s-g1e-g1:press:2,clearance:2:2.3,ownbox:2,sibling:2,cert_angle:2,angle:3:2.8,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:swn/s-g1e-g1:refused",
+      "joint:w-g2n-g1/sne:press:2,clearance:2:2.9,angle:2:1.8,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:1.2",
+      "joint-shape:w-g2n-g1/sne:refused",
+      "joint:swn/s-g1e:press:2,clearance:2:2.3,ownbox:2,sibling:2,cert_angle:2,angle:3:2.3,ownbox:3,sibling:3,cert_angle:3,sep:1.2",
+      "joint-shape:swn/s-g1e:refused",
+      "joint:swn-g2/se-g1:press:2,clearance:2:3.9,ownbox:2,sibling:2,cert_angle:2,angle:3:1.0,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:swn-g2/se-g1:refused",
+      "joint:nwn/s-g2e-g1:press:2,clearance:2:1.2,ownbox:2,sibling:2,cert_angle:2,angle:3:0.8,ownbox:3,sibling:3,cert_angle:3,sep:1.2",
+      "joint-shape:nwn/s-g2e-g1:refused",
+      "joint:swn/s-g1e-g2:press:2,clearance:2:2.3,ownbox:2,sibling:2,cert_angle:2,angle:3:1.8,ownbox:3,sibling:3,cert_angle:3,sep:1.2",
+      "joint-shape:swn/s-g1e-g2:refused",
+      "joint:se-g1/swn-g2:press:2,clearance:2:0.8,sibling:2",
+      "joint-shape:se-g1/swn-g2:refused",
+      "joint:swn-g2/se:press:2,clearance:2:3.9,ownbox:2,sibling:2,cert_angle:2,angle:3:0.5,ownbox:3,sibling:3,cert_angle:3,sep:1.6",
+      "joint-shape:swn-g2/se:refused",
+      "joint:nwn/s-g2e:press:2,clearance:2:1.2,ownbox:2,sibling:2,cert_angle:2,angle:3:1.3,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:nwn/s-g2e:refused",
+      "joint:se/swn-g2:press:2,clearance:2:4.1,sibling:2",
+      "joint-shape:se/swn-g2:refused",
+      "joint:se-g2/swn-g2:press:2,clearance:2:2.2,sibling:2",
+      "joint-shape:se-g2/swn-g2:refused",
+      "joint:swn-g2/se-g2:press:2,clearance:2:3.9,ownbox:2,sibling:2,cert_angle:2,angle:3:0.1,ownbox:3,sibling:3,cert_angle:3,sep:2.0",
+      "joint-shape:swn-g2/se-g2:refused",
+      "joint:nwn/s-g2e-g2:press:2,clearance:2:1.2,ownbox:2,sibling:2,cert_angle:2,angle:3:1.8,ownbox:3,sibling:3,cert_angle:3,sep:1.2",
+      "joint-shape:nwn/s-g2e-g2:refused",
+      "joint:s-g2ne/w-g1n:press:2,clearance:2:3.9,sibling:2,sibling:3",
+      "joint-shape:s-g2ne/w-g1n:refused",
+      "joint:s-g2ne/wn:press:2,clearance:2:3.9,sibling:2,sibling:3",
+      "joint-shape:s-g2ne/wn:refused",
+      "joint:nwn-g1/se-g1:press:2,clearance:2:3.0,ownbox:2,sibling:2,cert_angle:2,angle:3:1.0,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:nwn-g1/se-g1:refused",
+      "joint:w-g1n/s-g1se:press:2,clearance:2:5.1,angle:2:1.0,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:w-g1n/s-g1se:refused",
+      "joint:wn/s-g1se:press:2,clearance:2:2.3,angle:2:0.5,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:wn/s-g1se:refused",
+      "joint:s-g2ne/w-g2n:press:2,clearance:2:3.9,sibling:2,sibling:3",
+      "joint-shape:s-g2ne/w-g2n:refused",
+      "joint:nwn-g1/se:press:2,clearance:2:3.0,ownbox:2,sibling:2,cert_angle:2,angle:3:0.5,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:nwn-g1/se:refused",
+      "joint:s-g1e-g1/swn:press:2,clearance:2:4.3",
+      "joint-shape:s-g1e-g1/swn:refused",
+      "joint:w-g2n/s-g1se:press:2,clearance:2:1.2,angle:2:0.1,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:1.3",
+      "joint-shape:w-g2n/s-g1se:refused",
+      "joint:w-g1n-g2/sse:press:2,clearance:2:1.8,angle:2:0.8,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:1.2",
+      "joint-shape:w-g1n-g2/sse:refused",
+      "joint:s-g1e/swn:press:2,clearance:2:2.4",
+      "joint-shape:s-g1e/swn:refused",
+      "joint:wn-g2/sse:press:2,clearance:2:4.0,angle:2:1.3,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:wn-g2/sse:refused",
+      "joint:nwn-g1/se-g2:press:2,clearance:2:3.0,ownbox:2,sibling:2,cert_angle:2,angle:3:0.1,ownbox:3,sibling:3,cert_angle:3,sep:1.3",
+      "joint-shape:nwn-g1/se-g2:refused",
+      "joint:s-g1e-g2/swn:press:2,clearance:2:0.6",
+      "joint-shape:s-g1e-g2/swn:refused",
+      "joint:w-g2n-g2/sse:press:2,clearance:2:1.2,angle:2:1.8,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:1.2",
+      "joint-shape:w-g2n-g2/sse:refused",
+      "joint:sse/w-g1n-g2:press:2,clearance:2:4.0,sibling:2,sibling:3",
+      "joint-shape:sse/w-g1n-g2:refused",
+      "joint:sne/w-g1n-g1:press:2,clearance:2:2.3,sibling:2,clearance:3:14.4,sibling:3",
+      "joint-shape:sne/w-g1n-g1:refused",
+      "joint:sse/wn-g2:press:2,clearance:2:4.0,sibling:2,sibling:3",
+      "joint-shape:sse/wn-g2:refused",
+      "joint:sne/wn-g1:press:2,clearance:2:2.3,sibling:2,clearance:3:13.4,sibling:3",
+      "joint-shape:sne/wn-g1:refused",
+      "joint:s-g2e-g1/nwn:press:2,clearance:2:2.5,sibling:2,sibling:3",
+      "joint-shape:s-g2e-g1/nwn:refused",
+      "joint:sse/w-g2n-g2:press:2,clearance:2:4.0,sibling:2,sibling:3",
+      "joint-shape:sse/w-g2n-g2:refused",
+      "joint:s-g2e/nwn:press:2,clearance:2:0.5,sibling:2,sibling:3",
+      "joint-shape:s-g2e/nwn:refused",
+      "joint:sne/w-g2n-g1:press:2,clearance:2:2.3,sibling:2,clearance:3:12.4,sibling:3",
+      "joint-shape:sne/w-g2n-g1:refused",
+      "joint:s-g2e-g2/nwn:press:2,clearance:2:3.9,sibling:2,sibling:3",
+      "joint-shape:s-g2e-g2/nwn:refused",
+      "joint:s-g1se/w-g1n:press:2,clearance:2:2.3,sibling:3",
+      "joint-shape:s-g1se/w-g1n:refused",
+      "joint:s-g1se/wn:press:2,clearance:2:2.3,sibling:3",
+      "joint-shape:s-g1se/wn:refused",
+      "joint:se-g1/nwn-g1:press:2,clearance:2:0.8,sibling:2,clearance:3:9.5,sibling:3",
+      "joint-shape:se-g1/nwn-g1:refused",
+      "joint:s-g1se/w-g2n:press:2,clearance:2:2.3,sibling:3",
+      "joint-shape:s-g1se/w-g2n:refused",
+      "joint:se/nwn-g1:press:2,clearance:2:4.1,sibling:2,clearance:3:9.5,sibling:3",
+      "joint-shape:se/nwn-g1:refused",
+      "joint:se-g2/nwn-g1:press:2,clearance:2:2.2,sibling:2,clearance:3:9.5,sibling:3",
+      "joint-shape:se-g2/nwn-g1:refused",
+      "joint:swn/sne:press:2,clearance:2:2.3,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:1.5",
+      "joint-shape:swn/sne:refused",
+      "joint:swn-g2/s-g2ne:press:2,clearance:2:3.9,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:1.8",
+      "joint-shape:swn-g2/s-g2ne:refused",
+      "joint:s-g2ne/swn-g2:press:2,clearance:2:3.9,sibling:2",
+      "joint-shape:s-g2ne/swn-g2:refused",
+      "joint:swn-g1/s-g1ne:press:2,clearance:2:0.6,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:1.7",
+      "joint-shape:swn-g1/s-g1ne:refused",
+      "joint:nwn-g1/s-g2ne:press:2,clearance:2:3.0,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:nwn-g1/s-g2ne:refused",
+      "joint:nwn-g1/swn-g2:press:2,clearance:2:3.0,ownbox:2,sibling:2,cert_angle:2,sibling:3,sep:1.5",
+      "joint-shape:nwn-g1/swn-g2:refused",
+      "joint:sne/swn:press:2,clearance:2:2.3,sibling:2",
+      "joint-shape:sne/swn:refused",
+      "joint:s-g1se/s-g2ne:press:2,clearance:2:2.3,ownbox:3,sibling:3,cert_angle:3",
+      "joint-shape:s-g1se/s-g2ne:refused",
+      "joint:s-g2ne/s-g1se:press:2,clearance:2:3.9,sibling:2,ownbox:3,sibling:3,cert_angle:3,sep:1.5",
+      "joint-shape:s-g2ne/s-g1se:refused",
+      "joint:swn-g2/s-g1se:press:2,clearance:2:3.9,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:swn-g2/s-g1se:refused",
+      "joint:nwn/sse:press:2,clearance:2:1.2,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:2.3",
+      "joint-shape:nwn/sse:refused",
+      "joint:s-g1se/swn-g2:press:2,clearance:2:2.3",
+      "joint-shape:s-g1se/swn-g2:refused",
+      "joint:s-g1ne/swn-g1:press:2,clearance:2:0.6",
+      "joint-shape:s-g1ne/swn-g1:refused",
+      "joint:nwn-g2/s-g2se:press:2,clearance:2:2.9,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:0.0",
+      "joint-shape:nwn-g2/s-g2se:refused",
+      "joint:s-g2se/nwn-g2:press:2,clearance:2:1.7,sibling:2,sibling:3",
+      "joint-shape:s-g2se/nwn-g2:refused",
+      "joint:s-g2ne/nwn-g1:press:2,clearance:2:3.9,sibling:2,clearance:3:9.5,sibling:3",
+      "joint-shape:s-g2ne/nwn-g1:refused",
+      "joint:swn-g2/nwn-g1:press:2,clearance:2:3.9,ownbox:2,sibling:2,cert_angle:2,clearance:3:9.5,sibling:3",
+      "joint-shape:swn-g2/nwn-g1:refused",
+      "joint:nwn-g1/s-g1se:press:2,clearance:2:3.0,ownbox:2,sibling:2,cert_angle:2,ownbox:3,sibling:3,cert_angle:3,sep:1.8",
+      "joint-shape:nwn-g1/s-g1se:refused"
+     ],
+     "sag": [
+      20.95,
+      0.0
+     ],
+     "delivered_form": "sub-readable-arc-kept",
+     "reason": "sub-readable arcs (20.95/0.00 px) kept: straight chords and readable raise both gate-blocked"
+    }
+   ],
+   "k": 0.32,
+   "tilt_max_deg": 37.4
+  },
+  "edge_rules": null,
+  "loop_arcs": {
+   "rule": "loop-member lines (not mutual pairs) default to a straight chord (owner ruling 2026-11-30, edge-placement-rules-v1 sections 21.4 / 21.8); an arc is drawn only where the straight chord fails the hard gates (forced arc, measured reason in fallbacks)",
+   "preferred": 11,
+   "straight_delivered": 11,
+   "arced": 0,
+   "opposite_side_arcs": 0,
+   "templated": 0,
+   "mutual_pair_non_arc": 1,
+   "fallbacks": [
+    {
+     "edge": "new_infections->infected",
+     "delivered": "poly",
+     "preferred_arc": "not scored: mutual pair -- its geometry belongs to the lens / rule-8 contract"
+    }
+   ]
+  },
+  "solver_available": true,
+  "placement": "ring-cycle",
+  "ring": {
+   "nodes": [
+    "fatality",
+    "hospital_load",
+    "infected",
+    "susceptible",
+    "new_infections",
+    "contact_rate",
+    "npi",
+    "public_concern"
+   ],
+   "radius": 230,
+   "center": [
+    230,
+    292
+   ],
+   "declared_loop": null,
+   "polarity": null,
+   "trigger": "cover",
+   "chord_crossings": 0,
+   "residuals": {
+    "bed_capacity": [
+     "inner",
+     0.26
+    ],
+    "recovered": [
+     "inner",
+     0.42
+    ]
+   }
+  },
+  "routing_math": "visibility-graph Dijkstra shortest path (clearance-inflated obstacles) + tangent-arc fillet smoothing (G1, clearance-verified); crossing dual-caliber: router theory vs Liang-Barsky delivered geometry",
+  "placement_alignment": {
+   "rows": [],
+   "cols": [
+    [
+     "fatality",
+     "recovered"
+    ]
+   ],
+   "tol": 8.0
+  },
+  "method": "layered + crossing-minimization (CP-SAT if available) with straight/arc first-class routing and visibility-graph detour; hard gates: box-over-line=0, edge-box clearance>=16px",
+  "final_delivery_repair": {
+   "nudged": 1,
+   "note": "corridor coordination + corner-hit re-anchor on the final delivery; candidate comparisons measured the un-nudged routes; certificate fail set verified non-growing"
+  }
+ },
+ "delivery": "stdraw-cli",
+ "interactive": false,
+ "engine_version": "0.11.0"
+}

@@ -1,0 +1,380 @@
+{
+ "loops": [
+  {
+   "id": "R1",
+   "label": "订单放大",
+   "declared_kind": "R",
+   "nodes": [
+    "orders",
+    "backlog",
+    "leadtime"
+   ],
+   "closed": true,
+   "walk": [
+    "orders",
+    "backlog",
+    "leadtime",
+    "orders"
+   ],
+   "neg_edges": 0,
+   "parity_kind": "R",
+   "kind_consistent": true
+  },
+  {
+   "id": "R5",
+   "label": "积压复订",
+   "declared_kind": "R",
+   "nodes": [
+    "orders",
+    "backlog"
+   ],
+   "closed": true,
+   "walk": [
+    "orders",
+    "backlog",
+    "orders"
+   ],
+   "neg_edges": 0,
+   "parity_kind": "R",
+   "kind_consistent": true
+  },
+  {
+   "id": "B1",
+   "label": "补库存",
+   "declared_kind": "B",
+   "nodes": [
+    "orders",
+    "production",
+    "inventory"
+   ],
+   "closed": true,
+   "walk": [
+    "orders",
+    "production",
+    "inventory",
+    "orders"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  },
+  {
+   "id": "B2",
+   "label": "去积压",
+   "declared_kind": "B",
+   "nodes": [
+    "backlog",
+    "production"
+   ],
+   "closed": true,
+   "walk": [
+    "backlog",
+    "production",
+    "backlog"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  },
+  {
+   "id": "B4",
+   "label": "需求满足",
+   "declared_kind": "B",
+   "nodes": [
+    "inventory",
+    "shipment",
+    "backlog",
+    "production"
+   ],
+   "closed": true,
+   "walk": [
+    "inventory",
+    "shipment",
+    "backlog",
+    "production",
+    "inventory"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  },
+  {
+   "id": "R2",
+   "label": "扩产潮",
+   "declared_kind": "R",
+   "nodes": [
+    "production",
+    "expansion",
+    "capacity"
+   ],
+   "closed": true,
+   "walk": [
+    "production",
+    "expansion",
+    "capacity",
+    "production"
+   ],
+   "neg_edges": 0,
+   "parity_kind": "R",
+   "kind_consistent": true
+  },
+  {
+   "id": "xauto1",
+   "label": "交付放大",
+   "declared_kind": "B",
+   "nodes": [
+    "backlog",
+    "leadtime",
+    "orders",
+    "production"
+   ],
+   "closed": true,
+   "walk": [
+    "backlog",
+    "leadtime",
+    "orders",
+    "backlog"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  },
+  {
+   "id": "xauto2",
+   "label": "全链放大",
+   "declared_kind": "B",
+   "nodes": [
+    "backlog",
+    "leadtime",
+    "orders",
+    "production",
+    "inventory",
+    "shipment"
+   ],
+   "closed": true,
+   "walk": [
+    "backlog",
+    "leadtime",
+    "orders",
+    "backlog"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  },
+  {
+   "id": "xauto3",
+   "label": "复订增产",
+   "declared_kind": "B",
+   "nodes": [
+    "backlog",
+    "orders",
+    "production"
+   ],
+   "closed": true,
+   "walk": [
+    "backlog",
+    "orders",
+    "production",
+    "backlog"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  },
+  {
+   "id": "xauto4",
+   "label": "复订发货",
+   "declared_kind": "B",
+   "nodes": [
+    "backlog",
+    "orders",
+    "production",
+    "inventory",
+    "shipment"
+   ],
+   "closed": true,
+   "walk": [
+    "backlog",
+    "orders",
+    "backlog"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  },
+  {
+   "id": "xauto5",
+   "label": "去库回流",
+   "declared_kind": "B",
+   "nodes": [
+    "backlog",
+    "production",
+    "inventory",
+    "orders"
+   ],
+   "closed": true,
+   "walk": [
+    "backlog",
+    "production",
+    "inventory",
+    "orders",
+    "backlog"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  }
+ ],
+ "problems": [
+  "undeclared cycle backlog->leadtime->orders->production (B, negative edges 1)",
+  "undeclared cycle backlog->leadtime->orders->production->inventory->shipment (B, negative edges 1)",
+  "undeclared cycle backlog->orders->production->inventory->shipment (B, negative edges 1)"
+ ],
+ "extra_cycles": [
+  {
+   "nodes": [
+    "backlog",
+    "leadtime",
+    "orders"
+   ],
+   "kind": "R",
+   "neg_edges": 0,
+   "matches_declared": "R1"
+  },
+  {
+   "nodes": [
+    "backlog",
+    "leadtime",
+    "orders",
+    "production"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": null
+  },
+  {
+   "nodes": [
+    "backlog",
+    "inventory",
+    "leadtime",
+    "orders",
+    "production",
+    "shipment"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": null
+  },
+  {
+   "nodes": [
+    "backlog",
+    "orders"
+   ],
+   "kind": "R",
+   "neg_edges": 0,
+   "matches_declared": "R5"
+  },
+  {
+   "nodes": [
+    "backlog",
+    "orders",
+    "production"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": "xauto3"
+  },
+  {
+   "nodes": [
+    "backlog",
+    "inventory",
+    "orders",
+    "production",
+    "shipment"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": null
+  },
+  {
+   "nodes": [
+    "backlog",
+    "production"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": "B2"
+  },
+  {
+   "nodes": [
+    "backlog",
+    "inventory",
+    "orders",
+    "production"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": "xauto5"
+  },
+  {
+   "nodes": [
+    "backlog",
+    "inventory",
+    "production",
+    "shipment"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": "B4"
+  },
+  {
+   "nodes": [
+    "capacity",
+    "expansion",
+    "production"
+   ],
+   "kind": "R",
+   "neg_edges": 0,
+   "matches_declared": "R2"
+  },
+  {
+   "nodes": [
+    "inventory",
+    "orders",
+    "production"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": "B1"
+  }
+ ],
+ "suggested_declarations": [
+  "loop xauto6 \"undeclared cycle (auto)\" \"B\" [backlog, leadtime, orders, production]",
+  "loop xauto7 \"undeclared cycle (auto)\" \"B\" [backlog, leadtime, orders, production, inventory, shipment]",
+  "loop xauto8 \"undeclared cycle (auto)\" \"B\" [backlog, orders, production, inventory, shipment]"
+ ],
+ "summary": {
+  "declared": 11,
+  "closed": 11,
+  "kind_consistent": 11,
+  "enumerated": 11,
+  "undeclared": 3,
+  "problems": 3
+ },
+ "pass": false,
+ "repair_hints": [
+  {
+   "problem": "undeclared cycle backlog->leadtime->orders->production (B)",
+   "fix": "loop xauto6 \"undeclared cycle (auto)\" \"B\" [backlog, leadtime, orders, production] — then tag the cycle's edges with @loops xauto6"
+  },
+  {
+   "problem": "undeclared cycle backlog->leadtime->orders->production->inventory->shipment (B)",
+   "fix": "loop xauto7 \"undeclared cycle (auto)\" \"B\" [backlog, leadtime, orders, production, inventory, shipment] — then tag the cycle's edges with @loops xauto7"
+  },
+  {
+   "problem": "undeclared cycle backlog->orders->production->inventory->shipment (B)",
+   "fix": "loop xauto8 \"undeclared cycle (auto)\" \"B\" [backlog, orders, production, inventory, shipment] — then tag the cycle's edges with @loops xauto8"
+  }
+ ]
+}

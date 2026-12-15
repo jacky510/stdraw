@@ -1,0 +1,100 @@
+{
+ "loops": [
+  {
+   "id": "R1",
+   "label": "出生增长回路",
+   "declared_kind": "R",
+   "nodes": [
+    "population",
+    "births"
+   ],
+   "closed": true,
+   "walk": [
+    "population",
+    "births",
+    "population"
+   ],
+   "neg_edges": 0,
+   "parity_kind": "R",
+   "kind_consistent": true
+  },
+  {
+   "id": "B1",
+   "label": "死亡平衡回路",
+   "declared_kind": "B",
+   "nodes": [
+    "population",
+    "deaths"
+   ],
+   "closed": true,
+   "walk": [
+    "population",
+    "deaths",
+    "population"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  },
+  {
+   "id": "R2",
+   "label": "资源约束回路",
+   "declared_kind": "R",
+   "nodes": [
+    "population",
+    "rpc",
+    "births"
+   ],
+   "closed": true,
+   "walk": [
+    "population",
+    "rpc",
+    "births",
+    "population"
+   ],
+   "neg_edges": 2,
+   "parity_kind": "R",
+   "kind_consistent": true
+  }
+ ],
+ "problems": [],
+ "extra_cycles": [
+  {
+   "nodes": [
+    "births",
+    "population"
+   ],
+   "kind": "R",
+   "neg_edges": 0,
+   "matches_declared": "R1"
+  },
+  {
+   "nodes": [
+    "births",
+    "population",
+    "rpc"
+   ],
+   "kind": "R",
+   "neg_edges": 2,
+   "matches_declared": "R2"
+  },
+  {
+   "nodes": [
+    "deaths",
+    "population"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": "B1"
+  }
+ ],
+ "summary": {
+  "declared": 3,
+  "closed": 3,
+  "kind_consistent": 3,
+  "enumerated": 3,
+  "undeclared": 0,
+  "problems": 0
+ },
+ "pass": true
+}

@@ -1,0 +1,724 @@
+{
+ "viewBox": [
+  0,
+  0,
+  832,
+  392
+ ],
+ "nodes": {
+  "eff": {
+   "x": 144,
+   "y": 120,
+   "w": 160
+  },
+  "perf": {
+   "x": 456,
+   "y": 120,
+   "w": 160
+  },
+  "lim": {
+   "x": 456,
+   "y": 314,
+   "w": 160
+  },
+  "cap": {
+   "x": 672,
+   "y": 314,
+   "w": 192
+  }
+ },
+ "edges": [
+  {
+   "a": "eff",
+   "b": "perf",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "arc",
+    "points": [
+     [
+      221.0,
+      101.0
+     ],
+     [
+      227.6,
+      97.0
+     ],
+     [
+      234.2,
+      93.3
+     ],
+     [
+      240.8,
+      89.9
+     ],
+     [
+      247.3,
+      87.0
+     ],
+     [
+      253.9,
+      84.3
+     ],
+     [
+      260.5,
+      82.0
+     ],
+     [
+      267.1,
+      80.1
+     ],
+     [
+      273.7,
+      78.5
+     ],
+     [
+      280.2,
+      77.3
+     ],
+     [
+      286.8,
+      76.4
+     ],
+     [
+      293.4,
+      75.9
+     ],
+     [
+      300.0,
+      75.7
+     ],
+     [
+      306.6,
+      75.9
+     ],
+     [
+      313.2,
+      76.4
+     ],
+     [
+      319.8,
+      77.3
+     ],
+     [
+      326.3,
+      78.5
+     ],
+     [
+      332.9,
+      80.1
+     ],
+     [
+      339.5,
+      82.0
+     ],
+     [
+      346.1,
+      84.3
+     ],
+     [
+      352.7,
+      87.0
+     ],
+     [
+      359.2,
+      89.9
+     ],
+     [
+      365.8,
+      93.3
+     ],
+     [
+      372.4,
+      97.0
+     ],
+     [
+      379.0,
+      101.0
+     ]
+    ],
+    "arc": true,
+    "ctrl": [
+     300.0,
+     50.400000000000006
+    ]
+   },
+   "anchors": {
+    "a": [
+     221.0,
+     101.0
+    ],
+    "b": [
+     379.0,
+     101.0
+    ]
+   },
+   "arrow": [
+    300.0,
+    75.7
+   ],
+   "arrow_angle": 0.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "perf",
+   "b": "eff",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "arc",
+    "points": [
+     [
+      379.0,
+      139.0
+     ],
+     [
+      372.4,
+      143.0
+     ],
+     [
+      365.8,
+      146.7
+     ],
+     [
+      359.2,
+      150.1
+     ],
+     [
+      352.7,
+      153.0
+     ],
+     [
+      346.1,
+      155.7
+     ],
+     [
+      339.5,
+      158.0
+     ],
+     [
+      332.9,
+      159.9
+     ],
+     [
+      326.3,
+      161.5
+     ],
+     [
+      319.8,
+      162.7
+     ],
+     [
+      313.2,
+      163.6
+     ],
+     [
+      306.6,
+      164.1
+     ],
+     [
+      300.0,
+      164.3
+     ],
+     [
+      293.4,
+      164.1
+     ],
+     [
+      286.8,
+      163.6
+     ],
+     [
+      280.2,
+      162.7
+     ],
+     [
+      273.7,
+      161.5
+     ],
+     [
+      267.1,
+      159.9
+     ],
+     [
+      260.5,
+      158.0
+     ],
+     [
+      253.9,
+      155.7
+     ],
+     [
+      247.3,
+      153.0
+     ],
+     [
+      240.8,
+      150.1
+     ],
+     [
+      234.2,
+      146.7
+     ],
+     [
+      227.6,
+      143.0
+     ],
+     [
+      221.0,
+      139.0
+     ]
+    ],
+    "arc": true,
+    "ctrl": [
+     300.0,
+     189.6
+    ]
+   },
+   "anchors": {
+    "a": [
+     379.0,
+     139.0
+    ],
+    "b": [
+     221.0,
+     139.0
+    ]
+   },
+   "arrow": [
+    300.0,
+    164.3
+   ],
+   "arrow_angle": 180.0,
+   "route_cross_edges": 0,
+   "delay": true
+  },
+  {
+   "a": "perf",
+   "b": "lim",
+   "polarity": "+",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "arc",
+    "points": [
+     [
+      474.2,
+      139.0
+     ],
+     [
+      478.2,
+      145.5
+     ],
+     [
+      481.8,
+      152.0
+     ],
+     [
+      485.1,
+      158.5
+     ],
+     [
+      488.0,
+      165.0
+     ],
+     [
+      490.6,
+      171.5
+     ],
+     [
+      492.9,
+      178.0
+     ],
+     [
+      494.8,
+      184.5
+     ],
+     [
+      496.4,
+      191.0
+     ],
+     [
+      497.6,
+      197.5
+     ],
+     [
+      498.4,
+      204.0
+     ],
+     [
+      499.0,
+      210.5
+     ],
+     [
+      499.1,
+      217.0
+     ],
+     [
+      499.0,
+      223.5
+     ],
+     [
+      498.4,
+      230.0
+     ],
+     [
+      497.6,
+      236.5
+     ],
+     [
+      496.4,
+      243.0
+     ],
+     [
+      494.8,
+      249.5
+     ],
+     [
+      492.9,
+      256.0
+     ],
+     [
+      490.6,
+      262.5
+     ],
+     [
+      488.0,
+      269.0
+     ],
+     [
+      485.1,
+      275.5
+     ],
+     [
+      481.8,
+      282.0
+     ],
+     [
+      478.2,
+      288.5
+     ],
+     [
+      474.2,
+      295.0
+     ]
+    ],
+    "arc": true,
+    "ctrl": [
+     524.1,
+     217.0
+    ]
+   },
+   "anchors": {
+    "a": [
+     474.172,
+     139.0
+    ],
+    "b": [
+     474.172,
+     295.0
+    ]
+   },
+   "arrow": [
+    499.2,
+    217.0
+   ],
+   "arrow_angle": 90.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "cap",
+   "b": "lim",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      579.0,
+      314.0
+     ],
+     [
+      533.0,
+      314.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     579.0,
+     314.0
+    ],
+    "b": [
+     533.0,
+     314.0
+    ]
+   },
+   "arrow": [
+    556.0,
+    314.0
+   ],
+   "arrow_angle": 180.0,
+   "route_cross_edges": 0,
+   "delay": true
+  },
+  {
+   "a": "lim",
+   "b": "perf",
+   "polarity": "-",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "arc",
+    "points": [
+     [
+      437.8,
+      295.0
+     ],
+     [
+      433.8,
+      288.5
+     ],
+     [
+      430.2,
+      282.0
+     ],
+     [
+      426.9,
+      275.5
+     ],
+     [
+      424.0,
+      269.0
+     ],
+     [
+      421.4,
+      262.5
+     ],
+     [
+      419.1,
+      256.0
+     ],
+     [
+      417.2,
+      249.5
+     ],
+     [
+      415.6,
+      243.0
+     ],
+     [
+      414.4,
+      236.5
+     ],
+     [
+      413.6,
+      230.0
+     ],
+     [
+      413.0,
+      223.5
+     ],
+     [
+      412.9,
+      217.0
+     ],
+     [
+      413.0,
+      210.5
+     ],
+     [
+      413.6,
+      204.0
+     ],
+     [
+      414.4,
+      197.5
+     ],
+     [
+      415.6,
+      191.0
+     ],
+     [
+      417.2,
+      184.5
+     ],
+     [
+      419.1,
+      178.0
+     ],
+     [
+      421.4,
+      171.5
+     ],
+     [
+      424.0,
+      165.0
+     ],
+     [
+      426.9,
+      158.5
+     ],
+     [
+      430.2,
+      152.0
+     ],
+     [
+      433.8,
+      145.5
+     ],
+     [
+      437.8,
+      139.0
+     ]
+    ],
+    "arc": true,
+    "ctrl": [
+     387.9,
+     217.0
+    ]
+   },
+   "anchors": {
+    "a": [
+     437.828,
+     295.0
+    ],
+    "b": [
+     437.828,
+     139.0
+    ]
+   },
+   "arrow": [
+    412.8,
+    217.0
+   ],
+   "arrow_angle": -90.0,
+   "route_cross_edges": 0
+  }
+ ],
+ "bars": {},
+ "annotations": {
+  "legend": {
+   "corner": "tl",
+   "x": 12,
+   "y": 12,
+   "w": 241,
+   "h": 18,
+   "lang": "en",
+   "min_gap": 52.0
+  }
+ },
+ "meta": {
+  "rows": 2,
+  "rowY": [
+   120,
+   314
+  ],
+  "pitch": null,
+  "deg0": [],
+  "cardH": 44,
+  "fs": [
+   12.5,
+   14.0
+  ],
+  "recipe": "auto-v2",
+  "line_style": "straight",
+  "position_engine": "lens-construct",
+  "mode_decision_trace": {
+   "engine": "lens-construct",
+   "placement": "lens-chain",
+   "manual": false,
+   "rules": [
+    {
+     "tier": 1,
+     "rule": "symmetric (shared-edge bowtie)",
+     "triggered": false,
+     "reason": "degree sequence not {3,3,2,2} (deg-3: 0, deg-2: 2)",
+     "trial_gate": null
+    },
+    {
+     "tier": 1,
+     "rule": "bowtie-vertex",
+     "triggered": false,
+     "reason": "core n=4 (need 5..12)",
+     "trial_gate": null
+    },
+    {
+     "tier": 2,
+     "rule": "spine-wing",
+     "triggered": false,
+     "reason": "core n=4 (need 6..12)",
+     "trial_gate": null
+    },
+    {
+     "tier": 3,
+     "rule": "column-chain",
+     "triggered": false,
+     "reason": "no simple loop (declared or enumerated) — nothing to close the main chain",
+     "trial_gate": null
+    },
+    {
+     "tier": 4,
+     "rule": "ring-cycle",
+     "triggered": false,
+     "reason": "no simple loop (declared or enumerated) — not loop-dominated",
+     "trial_gate": null
+    },
+    {
+     "tier": 5,
+     "rule": "lens-chain",
+     "triggered": true,
+     "reason": "2 mutual pair(s) over a forest (1 chain(s))",
+     "trial_gate": "pass"
+    }
+   ],
+   "fallback": {
+    "used": false,
+    "reason": null
+   },
+   "legacy_band_exemption": {
+    "triggered": true,
+    "detail": "lens-chain: keeps the registered v0.7.2 anchor-band baseline ratios (CI BASELINE_BAND lock); the enhanced mid-band re-anchor + mutual-straight reroute channels are spine-wing only"
+   }
+  },
+  "clearance": 16,
+  "router_cross_pairs": 0,
+  "anchor_snap_deferred": null,
+  "edge_rules": null,
+  "solver_available": true,
+  "placement": "lens-chain",
+  "lens": {
+   "pairs": [
+    [
+     "eff",
+     "perf",
+     "E"
+    ],
+    [
+     "perf",
+     "lim",
+     "S"
+    ]
+   ],
+   "gap": 150,
+   "k": 0.32,
+   "link_gap": 48
+  },
+  "routing_math": "visibility-graph Dijkstra shortest path (clearance-inflated obstacles) + tangent-arc fillet smoothing (G1, clearance-verified); crossing dual-caliber: router theory vs Liang-Barsky delivered geometry",
+  "method": "layered + crossing-minimization (CP-SAT if available) with straight/arc first-class routing and visibility-graph detour; hard gates: box-over-line=0, edge-box clearance>=16px"
+ },
+ "delivery": "stdraw-cli",
+ "interactive": false,
+ "engine_version": "0.11.0"
+}

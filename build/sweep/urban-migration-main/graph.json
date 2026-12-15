@@ -1,0 +1,153 @@
+{
+ "name": "城市化与拥挤",
+ "nodes": [
+  {
+   "id": "jobs",
+   "label": "就业机会",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "amenity",
+   "label": "城市吸引力",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "in_migration",
+   "label": "人口流入",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "population",
+   "label": "城市人口",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "congestion",
+   "label": "交通拥堵",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "housing_cost",
+   "label": "住房成本",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  }
+ ],
+ "edges": [
+  {
+   "a": "jobs",
+   "b": "amenity",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "amenity",
+   "b": "in_migration",
+   "polarity": "+",
+   "loops": [
+    "R1",
+    "B1",
+    "B2"
+   ]
+  },
+  {
+   "a": "in_migration",
+   "b": "population",
+   "polarity": "+",
+   "loops": [
+    "R1",
+    "B1",
+    "B2"
+   ]
+  },
+  {
+   "a": "population",
+   "b": "jobs",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "population",
+   "b": "congestion",
+   "polarity": "+",
+   "loops": [
+    "B1"
+   ]
+  },
+  {
+   "a": "congestion",
+   "b": "amenity",
+   "polarity": "-",
+   "loops": [
+    "B1"
+   ]
+  },
+  {
+   "a": "population",
+   "b": "housing_cost",
+   "polarity": "+",
+   "loops": [
+    "B2"
+   ]
+  },
+  {
+   "a": "housing_cost",
+   "b": "amenity",
+   "polarity": "-",
+   "loops": [
+    "B2"
+   ]
+  }
+ ],
+ "loops": [
+  {
+   "id": "R1",
+   "label": "集聚增长回路",
+   "nodes": [
+    "jobs",
+    "amenity",
+    "in_migration",
+    "population"
+   ],
+   "kind": "R"
+  },
+  {
+   "id": "B1",
+   "label": "拥堵抑制回路",
+   "nodes": [
+    "population",
+    "congestion",
+    "amenity",
+    "in_migration"
+   ],
+   "kind": "B"
+  },
+  {
+   "id": "B2",
+   "label": "房价抑制回路",
+   "nodes": [
+    "population",
+    "housing_cost",
+    "amenity",
+    "in_migration"
+   ],
+   "kind": "B"
+  }
+ ],
+ "groups": []
+}

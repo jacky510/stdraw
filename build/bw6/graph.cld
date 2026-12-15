@@ -1,0 +1,41 @@
+graph "牛鞭效应·供应链"
+
+var demand "终端需求"
+var orders "订单量"
+var backlog "订单积压"
+var forecast "需求预测"
+var inventory "库存"
+var production "生产量"
+var capacity "产能"
+var expansion "扩产投资"
+var shipment "发货量"
+var leadtime "交付周期"
+
+demand -> + forecast
+forecast -> + orders
+orders -> + backlog @loops R1,R5,xauto1,xauto2,xauto4,xauto5
+backlog -> + orders @loops R5,xauto3,xauto4
+backlog -> + production @loops B2,B4,xauto5
+production -> - backlog @loops B2,xauto1,xauto3
+orders -> + production @loops B1,xauto1,xauto2,xauto3,xauto4
+production -> + inventory @loops B1,B4,xauto2,xauto4,xauto5
+inventory -> - orders @loops B1,xauto5
+inventory -> + shipment @loops B4,xauto2,xauto4
+shipment -> - backlog @loops B4,xauto2,xauto4
+production -> + expansion @loops R2
+expansion -> + capacity @loops R2
+capacity -> + production @loops R2
+leadtime -> + orders @loops R1,xauto1,xauto2
+backlog -> + leadtime @loops R1,xauto1,xauto2
+
+loop R1 "订单放大" "R" [orders, backlog, leadtime]
+loop R5 "积压复订" "R" [orders, backlog]
+loop B1 "补库存" "B" [orders, production, inventory]
+loop B2 "去积压" "B" [backlog, production]
+loop B4 "需求满足" "B" [inventory, shipment, backlog, production]
+loop R2 "扩产潮" "R" [production, expansion, capacity]
+loop xauto1 "交付放大" "B" [backlog, leadtime, orders, production]
+loop xauto2 "全链放大" "B" [backlog, leadtime, orders, production, inventory, shipment]
+loop xauto3 "复订增产" "B" [backlog, orders, production]
+loop xauto4 "复订发货" "B" [backlog, orders, production, inventory, shipment]
+loop xauto5 "去库回流" "B" [backlog, production, inventory, orders]

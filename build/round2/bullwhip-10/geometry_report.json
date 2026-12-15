@@ -52,7 +52,7 @@
   },
   {
    "check": "10. auto-v2 metadata complete",
-   "pass": false,
+   "pass": true,
    "detail": "recipe=auto-v2 line_style=straight engine=flowgrid-construct"
   },
   {
@@ -81,7 +81,7 @@
    "detail": "corner tl / zh / min clearance 184.0px"
   }
  ],
- "fail": 2,
+ "fail": 1,
  "summary": {
   "viewBox": [
    1408,
@@ -96,6 +96,6 @@
   "recipe": "auto-v2",
   "line_style": "straight",
   "position_engine": "flowgrid-construct",
-  "fail": 2
+  "fail": 1
  }
 }

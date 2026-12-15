@@ -1,0 +1,169 @@
+{
+ "name": "转嫁负担·语义提示",
+ "nodes": [
+  {
+   "id": "symptom",
+   "label": "问题症状",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "quick",
+   "label": "症状解投入",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "fundamental",
+   "label": "根本解投入",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "sideeffect",
+   "label": "副作用累积",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "dependence",
+   "label": "对症状解依赖",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  }
+ ],
+ "edges": [
+  {
+   "a": "symptom",
+   "b": "quick",
+   "polarity": "+",
+   "loops": [
+    "B1",
+    "R1",
+    "R2"
+   ],
+   "delay": true
+  },
+  {
+   "a": "quick",
+   "b": "symptom",
+   "polarity": "-",
+   "loops": [
+    "B1"
+   ]
+  },
+  {
+   "a": "symptom",
+   "b": "fundamental",
+   "polarity": "+",
+   "loops": [
+    "B2"
+   ]
+  },
+  {
+   "a": "fundamental",
+   "b": "symptom",
+   "polarity": "-",
+   "loops": [
+    "B2",
+    "R2"
+   ]
+  },
+  {
+   "a": "quick",
+   "b": "sideeffect",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "sideeffect",
+   "b": "symptom",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "quick",
+   "b": "dependence",
+   "polarity": "+",
+   "loops": [
+    "R2"
+   ]
+  },
+  {
+   "a": "dependence",
+   "b": "fundamental",
+   "polarity": "-",
+   "loops": [
+    "R2"
+   ]
+  }
+ ],
+ "loops": [
+  {
+   "id": "R1",
+   "label": "副作用反噬",
+   "nodes": [
+    "symptom",
+    "quick",
+    "sideeffect"
+   ],
+   "kind": "R"
+  },
+  {
+   "id": "B1",
+   "label": "症状缓解",
+   "nodes": [
+    "symptom",
+    "quick"
+   ],
+   "kind": "B"
+  },
+  {
+   "id": "R2",
+   "label": "依赖侵蚀根本解",
+   "nodes": [
+    "symptom",
+    "quick",
+    "dependence",
+    "fundamental"
+   ],
+   "kind": "R"
+  },
+  {
+   "id": "B2",
+   "label": "根本治理",
+   "nodes": [
+    "symptom",
+    "fundamental"
+   ],
+   "kind": "B"
+  }
+ ],
+ "groups": [],
+ "hints": {
+  "main": [
+   "R1"
+  ],
+  "order": [
+   "R1",
+   "B1",
+   "R2",
+   "B2"
+  ],
+  "pairs": [
+   [
+    "symptom",
+    "quick"
+   ]
+  ]
+ }
+}

@@ -1,0 +1,79 @@
+{
+ "loops": [
+  {
+   "id": "B1",
+   "label": "库存订单纠偏回路",
+   "declared_kind": "B",
+   "nodes": [
+    "orders",
+    "factory",
+    "inventory"
+   ],
+   "closed": true,
+   "walk": [
+    "orders",
+    "factory",
+    "inventory",
+    "orders"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  },
+  {
+   "id": "B2",
+   "label": "库存预测纠偏回路",
+   "declared_kind": "B",
+   "nodes": [
+    "forecast",
+    "orders",
+    "factory",
+    "inventory"
+   ],
+   "closed": true,
+   "walk": [
+    "forecast",
+    "orders",
+    "factory",
+    "inventory",
+    "forecast"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  }
+ ],
+ "problems": [],
+ "extra_cycles": [
+  {
+   "nodes": [
+    "factory",
+    "forecast",
+    "inventory",
+    "orders"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": "B2"
+  },
+  {
+   "nodes": [
+    "factory",
+    "inventory",
+    "orders"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": "B1"
+  }
+ ],
+ "summary": {
+  "declared": 2,
+  "closed": 2,
+  "kind_consistent": 2,
+  "enumerated": 2,
+  "undeclared": 0,
+  "problems": 0
+ },
+ "pass": true
+}

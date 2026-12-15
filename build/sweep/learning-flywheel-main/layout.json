@@ -1,0 +1,326 @@
+{
+ "viewBox": [
+  0,
+  0,
+  520,
+  264
+ ],
+ "nodes": {
+  "practice": {
+   "x": 264,
+   "y": 92,
+   "w": 96
+  },
+  "skill": {
+   "x": 264,
+   "y": 172,
+   "w": 96
+  },
+  "confidence": {
+   "x": 410,
+   "y": 132,
+   "w": 96
+  },
+  "challenge": {
+   "x": 118,
+   "y": 132,
+   "w": 124
+  }
+ },
+ "edges": [
+  {
+   "a": "practice",
+   "b": "skill",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      264.0,
+      111.0
+     ],
+     [
+      264.0,
+      153.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     264.0,
+     111.0
+    ],
+    "b": [
+     264.0,
+     153.0
+    ]
+   },
+   "arrow": [
+    264.0,
+    132.0
+   ],
+   "arrow_angle": 90.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "skill",
+   "b": "confidence",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      309.0,
+      167.5
+     ],
+     [
+      365.0,
+      136.5
+     ]
+    ],
+    "straightened_from": "degenerate-arc",
+    "straightened_sag": 5.39
+   },
+   "anchors": {
+    "a": [
+     309.0,
+     167.516
+    ],
+    "b": [
+     365.0,
+     136.484
+    ]
+   },
+   "arrow": [
+    337.0,
+    152.0
+   ],
+   "arrow_angle": -29.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "confidence",
+   "b": "practice",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      365.0,
+      127.5
+     ],
+     [
+      309.0,
+      96.5
+     ]
+    ],
+    "straightened_from": "degenerate-arc",
+    "straightened_sag": 5.39
+   },
+   "anchors": {
+    "a": [
+     365.0,
+     127.516
+    ],
+    "b": [
+     309.0,
+     96.484
+    ]
+   },
+   "arrow": [
+    337.0,
+    112.0
+   ],
+   "arrow_angle": -151.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "skill",
+   "b": "challenge",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      219.0,
+      167.5
+     ],
+     [
+      177.0,
+      136.5
+     ]
+    ],
+    "straightened_from": "loop-member-recheck",
+    "straightened_sag": 6.77
+   },
+   "anchors": {
+    "a": [
+     219.0,
+     167.516
+    ],
+    "b": [
+     177.0,
+     136.484
+    ]
+   },
+   "arrow": [
+    198.0,
+    152.0
+   ],
+   "arrow_angle": -143.6,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "challenge",
+   "b": "practice",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      177.0,
+      127.5
+     ],
+     [
+      219.0,
+      96.5
+     ]
+    ],
+    "straightened_from": "degenerate-arc",
+    "straightened_sag": 4.11
+   },
+   "anchors": {
+    "a": [
+     177.0,
+     127.516
+    ],
+    "b": [
+     219.0,
+     96.484
+    ]
+   },
+   "arrow": [
+    198.0,
+    112.0
+   ],
+   "arrow_angle": -36.4,
+   "route_cross_edges": 0
+  }
+ ],
+ "bars": {},
+ "annotations": {
+  "legend": {
+   "corner": "tl",
+   "x": 12,
+   "y": 12,
+   "w": 221,
+   "h": 18,
+   "lang": "zh",
+   "min_gap": 40.0
+  }
+ },
+ "meta": {
+  "rows": 3,
+  "rowY": [
+   92,
+   172,
+   252
+  ],
+  "pitch": 80,
+  "deg0": [],
+  "cardH": 44,
+  "fs": [
+   12.5,
+   14.0
+  ],
+  "recipe": "auto-v2",
+  "line_style": "straight",
+  "position_engine": "sym-construct",
+  "mode_decision_trace": {
+   "engine": "sym-construct",
+   "placement": "symmetric",
+   "manual": false,
+   "rules": [
+    {
+     "tier": 1,
+     "rule": "symmetric (shared-edge bowtie)",
+     "triggered": true,
+     "reason": "two triangles sharing edge practice-skill (deg sequence {3,3,2,2})",
+     "trial_gate": "pass"
+    }
+   ],
+   "fallback": {
+    "used": false,
+    "reason": null
+   },
+   "legacy_band_exemption": {
+    "triggered": true,
+    "detail": "symmetric: keeps the registered v0.7.2 anchor-band baseline ratios (CI BASELINE_BAND lock); the enhanced mid-band re-anchor + mutual-straight reroute channels are spine-wing only"
+   }
+  },
+  "clearance": 16,
+  "router_cross_pairs": 0,
+  "anchor_snap_deferred": null,
+  "edge_rules": null,
+  "loop_arcs": {
+   "rule": "loop-member lines (not mutual pairs) default to a straight chord (owner ruling 2026-11-30, edge-placement-rules-v1 sections 21.4 / 21.8); an arc is drawn only where the straight chord fails the hard gates (forced arc, measured reason in fallbacks)",
+   "preferred": 5,
+   "straight_delivered": 5,
+   "arced": 0,
+   "opposite_side_arcs": 0,
+   "templated": 0,
+   "mutual_pair_non_arc": 0,
+   "fallbacks": [
+    {
+     "edge": "skill->challenge",
+     "delivered": "line",
+     "preferred_arc": "loop-member terminal recheck (sag=6.77px; the terminal chord is gate-clean, so the straight chord is delivered)"
+    }
+   ]
+  },
+  "solver_available": true,
+  "placement": "symmetric",
+  "symmetry": {
+   "axis": "vertical",
+   "axis_x": 264,
+   "shared_edge": [
+    "practice",
+    "skill"
+   ],
+   "mirror_pairs": [
+    [
+     "challenge",
+     "confidence"
+    ]
+   ],
+   "gap": 36,
+   "line_style_rule": "axis-straight + mirrored-arcs",
+   "axis_y": 0
+  },
+  "routing_math": "visibility-graph Dijkstra shortest path (clearance-inflated obstacles) + tangent-arc fillet smoothing (G1, clearance-verified); crossing dual-caliber: router theory vs Liang-Barsky delivered geometry",
+  "method": "layered + crossing-minimization (CP-SAT if available) with straight/arc first-class routing and visibility-graph detour; hard gates: box-over-line=0, edge-box clearance>=16px"
+ },
+ "delivery": "stdraw-cli",
+ "interactive": false,
+ "engine_version": "0.11.0"
+}

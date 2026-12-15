@@ -1,0 +1,83 @@
+{
+ "name": "limits-to-growth",
+ "nodes": [
+  {
+   "id": "action",
+   "label": "增长行动",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "state",
+   "label": "增长状态",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "limit",
+   "label": "制约因素",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  }
+ ],
+ "edges": [
+  {
+   "a": "action",
+   "b": "state",
+   "polarity": "+",
+   "loops": [
+    "R1",
+    "B1"
+   ]
+  },
+  {
+   "a": "state",
+   "b": "action",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "state",
+   "b": "limit",
+   "polarity": "+",
+   "loops": [
+    "B1"
+   ]
+  },
+  {
+   "a": "limit",
+   "b": "action",
+   "polarity": "-",
+   "loops": [
+    "B1"
+   ]
+  }
+ ],
+ "loops": [
+  {
+   "id": "R1",
+   "label": "增长引擎",
+   "nodes": [
+    "action",
+    "state"
+   ],
+   "kind": "R"
+  },
+  {
+   "id": "B1",
+   "label": "增长制约",
+   "nodes": [
+    "state",
+    "limit",
+    "action"
+   ],
+   "kind": "B"
+  }
+ ],
+ "groups": []
+}

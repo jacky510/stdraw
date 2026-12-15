@@ -1,0 +1,15 @@
+graph "success-to-the-successful"
+
+var a_res "甲方资源"
+var a_suc "甲方成功"
+var b_res "乙方资源"
+var b_suc "乙方成功"
+
+a_res -> + a_suc @loops R1
+a_suc -> + a_res @loops R1
+b_res -> + b_suc @loops R2
+b_suc -> + b_res @loops R2
+a_res -> - b_res
+
+loop R1 "甲方滚雪球" "R" [a_res, a_suc]
+loop R2 "乙方滚雪球" "R" [b_res, b_suc]

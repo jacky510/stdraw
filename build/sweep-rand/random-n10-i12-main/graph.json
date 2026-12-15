@@ -1,0 +1,175 @@
+{
+ "name": "random-n10-i12",
+ "nodes": [
+  {
+   "id": "N00",
+   "label": "N00",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "N01",
+   "label": "N01",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "N02",
+   "label": "N02",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "N03",
+   "label": "N03",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "N04",
+   "label": "N04",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "N05",
+   "label": "N05",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "N06",
+   "label": "N06",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "N07",
+   "label": "N07",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "N08",
+   "label": "N08",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "N09",
+   "label": "N09",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  }
+ ],
+ "edges": [
+  {
+   "a": "N00",
+   "b": "N04",
+   "polarity": "+",
+   "loops": []
+  },
+  {
+   "a": "N00",
+   "b": "N05",
+   "polarity": "+",
+   "loops": []
+  },
+  {
+   "a": "N00",
+   "b": "N07",
+   "polarity": "+",
+   "loops": []
+  },
+  {
+   "a": "N00",
+   "b": "N09",
+   "polarity": "-",
+   "loops": []
+  },
+  {
+   "a": "N01",
+   "b": "N03",
+   "polarity": "+",
+   "loops": []
+  },
+  {
+   "a": "N01",
+   "b": "N09",
+   "polarity": "+",
+   "loops": []
+  },
+  {
+   "a": "N02",
+   "b": "N03",
+   "polarity": "+",
+   "loops": []
+  },
+  {
+   "a": "N02",
+   "b": "N04",
+   "polarity": "-",
+   "loops": []
+  },
+  {
+   "a": "N02",
+   "b": "N07",
+   "polarity": "-",
+   "loops": []
+  },
+  {
+   "a": "N03",
+   "b": "N04",
+   "polarity": "+",
+   "loops": []
+  },
+  {
+   "a": "N04",
+   "b": "N07",
+   "polarity": "+",
+   "loops": []
+  },
+  {
+   "a": "N04",
+   "b": "N08",
+   "polarity": "-",
+   "loops": []
+  },
+  {
+   "a": "N04",
+   "b": "N09",
+   "polarity": "+",
+   "loops": []
+  },
+  {
+   "a": "N05",
+   "b": "N08",
+   "polarity": "+",
+   "loops": []
+  },
+  {
+   "a": "N05",
+   "b": "N09",
+   "polarity": "+",
+   "loops": []
+  },
+  {
+   "a": "N06",
+   "b": "N09",
+   "polarity": "-",
+   "loops": []
+  }
+ ],
+ "loops": [],
+ "groups": []
+}

@@ -1,0 +1,81 @@
+{
+ "name": "军备竞赛",
+ "nodes": [
+  {
+   "id": "our_arms",
+   "label": "我方军备",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "their_arms",
+   "label": "对方军备",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "our_fear",
+   "label": "我方受威胁感",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "their_fear",
+   "label": "对方受威胁感",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  }
+ ],
+ "edges": [
+  {
+   "a": "their_arms",
+   "b": "our_fear",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "our_fear",
+   "b": "our_arms",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "our_arms",
+   "b": "their_fear",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "their_fear",
+   "b": "their_arms",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  }
+ ],
+ "loops": [
+  {
+   "id": "R1",
+   "label": "军备竞赛螺旋",
+   "nodes": [
+    "their_arms",
+    "our_fear",
+    "our_arms",
+    "their_fear"
+   ],
+   "kind": "R"
+  }
+ ],
+ "groups": []
+}

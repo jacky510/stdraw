@@ -1,0 +1,94 @@
+{
+ "name": "success-to-the-successful",
+ "nodes": [
+  {
+   "id": "a_res",
+   "label": "甲方资源",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "a_suc",
+   "label": "甲方成功",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "b_res",
+   "label": "乙方资源",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "b_suc",
+   "label": "乙方成功",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  }
+ ],
+ "edges": [
+  {
+   "a": "a_res",
+   "b": "a_suc",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "a_suc",
+   "b": "a_res",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "b_res",
+   "b": "b_suc",
+   "polarity": "+",
+   "loops": [
+    "R2"
+   ]
+  },
+  {
+   "a": "b_suc",
+   "b": "b_res",
+   "polarity": "+",
+   "loops": [
+    "R2"
+   ]
+  },
+  {
+   "a": "a_res",
+   "b": "b_res",
+   "polarity": "-",
+   "loops": []
+  }
+ ],
+ "loops": [
+  {
+   "id": "R1",
+   "label": "甲方滚雪球",
+   "nodes": [
+    "a_res",
+    "a_suc"
+   ],
+   "kind": "R"
+  },
+  {
+   "id": "R2",
+   "label": "乙方滚雪球",
+   "nodes": [
+    "b_res",
+    "b_suc"
+   ],
+   "kind": "R"
+  }
+ ],
+ "groups": []
+}

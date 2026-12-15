@@ -738,6 +738,8 @@ def _agr_10_metadata_complete(meta, chk):
                                              "spine-construct",
                                              "radial-construct",
                                              "lens-construct",
+                                             "flowgrid-construct",
+                                             "axialweb-construct",
                                              "planarized")))
     chk("10. auto-v2 metadata complete", ok10,
         f"recipe={meta.get('recipe')} line_style={meta.get('line_style')} "

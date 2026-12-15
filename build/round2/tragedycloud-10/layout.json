@@ -925,6 +925,13 @@
      "triggered": true,
      "reason": "loop-dominated (trigger=cover), main ring k=8, chord crossings=1",
      "trial_gate": "pass"
+    },
+    {
+     "tier": 7,
+     "rule": "axial-web",
+     "triggered": true,
+     "reason": "detected + trial passed, but the ring incumbent keeps the delivery (penalty tie/loss: axial fails 0 detour 1.175 cv 0.159 vs ring fails 0 detour 1.013 cv 0.129)",
+     "trial_gate": "pass"
     }
    ],
    "fallback": {

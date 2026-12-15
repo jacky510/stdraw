@@ -1,0 +1,438 @@
+{
+ "viewBox": [
+  0,
+  0,
+  496,
+  440
+ ],
+ "nodes": {
+  "gain": {
+   "x": 96,
+   "y": 220,
+   "w": 96
+  },
+  "usage": {
+   "x": 246,
+   "y": 70,
+   "w": 96
+  },
+  "total": {
+   "x": 396,
+   "y": 220,
+   "w": 96
+  },
+  "resource": {
+   "x": 246,
+   "y": 370,
+   "w": 96
+  }
+ },
+ "edges": [
+  {
+   "a": "gain",
+   "b": "usage",
+   "polarity": "+",
+   "loop_kinds": [
+    "B",
+    "R"
+   ],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      141.0,
+      215.5
+     ],
+     [
+      235.4,
+      89.0
+     ]
+    ],
+    "rail": [
+     [
+      145.8,
+      219.1
+     ],
+     [
+      240.2,
+      92.6
+     ]
+    ],
+    "lens_form": "offset-pair"
+   },
+   "anchors": {
+    "a": [
+     141.0,
+     215.516
+    ],
+    "b": [
+     235.38,
+     89.0
+    ]
+   },
+   "arrow": [
+    193.0,
+    155.8
+   ],
+   "arrow_angle": -53.3,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "usage",
+   "b": "gain",
+   "polarity": "+",
+   "loop_kinds": [
+    "R"
+   ],
+   "loop_color": "#c2410c",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      201.0,
+      74.5
+     ],
+     [
+      106.6,
+      201.0
+     ]
+    ],
+    "rail": [
+     [
+      196.2,
+      70.9
+     ],
+     [
+      101.8,
+      197.4
+     ]
+    ],
+    "lens_form": "offset-pair"
+   },
+   "anchors": {
+    "a": [
+     201.0,
+     74.484
+    ],
+    "b": [
+     106.62,
+     201.0
+    ]
+   },
+   "arrow": [
+    149.0,
+    134.2
+   ],
+   "arrow_angle": 126.7,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "usage",
+   "b": "total",
+   "polarity": "+",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      256.6,
+      89.0
+     ],
+     [
+      385.4,
+      201.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     256.62,
+     89.0
+    ],
+    "b": [
+     385.38,
+     201.0
+    ]
+   },
+   "arrow": [
+    321.0,
+    145.0
+   ],
+   "arrow_angle": 41.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "total",
+   "b": "gain",
+   "polarity": "-",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      351.0,
+      220.0
+     ],
+     [
+      141.0,
+      220.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     351.0,
+     220.0
+    ],
+    "b": [
+     141.0,
+     220.0
+    ]
+   },
+   "arrow": [
+    246.0,
+    220.0
+   ],
+   "arrow_angle": 180.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "total",
+   "b": "resource",
+   "polarity": "-",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      385.4,
+      239.0
+     ],
+     [
+      256.6,
+      351.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     385.38,
+     239.0
+    ],
+    "b": [
+     256.62,
+     351.0
+    ]
+   },
+   "arrow": [
+    321.0,
+    295.0
+   ],
+   "arrow_angle": 139.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "resource",
+   "b": "gain",
+   "polarity": "+",
+   "loop_kinds": [
+    "B"
+   ],
+   "loop_color": "#1e6fae",
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      235.4,
+      351.0
+     ],
+     [
+      106.6,
+      239.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     235.38,
+     351.0
+    ],
+    "b": [
+     106.62,
+     239.0
+    ]
+   },
+   "arrow": [
+    171.0,
+    295.0
+   ],
+   "arrow_angle": -139.0,
+   "route_cross_edges": 0
+  }
+ ],
+ "bars": {},
+ "annotations": {
+  "legend": {
+   "corner": "tl",
+   "x": 12,
+   "y": 12,
+   "w": 221,
+   "h": 18,
+   "lang": "zh",
+   "min_gap": 18.0
+  }
+ },
+ "meta": {
+  "rows": 3,
+  "rowY": [
+   78,
+   228,
+   378
+  ],
+  "pitch": null,
+  "deg0": [],
+  "cardH": 44,
+  "fs": [
+   12.5,
+   14.0
+  ],
+  "recipe": "auto-v2",
+  "line_style": "straight",
+  "position_engine": "ring-construct",
+  "mode_decision_trace": {
+   "engine": "ring-construct",
+   "placement": "ring-cycle",
+   "manual": false,
+   "rules": [
+    {
+     "tier": 1,
+     "rule": "symmetric (shared-edge bowtie)",
+     "triggered": false,
+     "reason": "core n=4, edges m=6 (need exactly 4 core nodes / 5 edges)",
+     "trial_gate": null
+    },
+    {
+     "tier": 1,
+     "rule": "bowtie-vertex",
+     "triggered": false,
+     "reason": "core n=4 (need 5..12)",
+     "trial_gate": null
+    },
+    {
+     "tier": 2,
+     "rule": "spine-wing",
+     "triggered": false,
+     "reason": "core n=4 (need 6..12)",
+     "trial_gate": null
+    },
+    {
+     "tier": 3,
+     "rule": "column-chain",
+     "triggered": false,
+     "reason": "main ring covers the whole graph (k=4 >= n=4) — ring-dominated, not column",
+     "trial_gate": null
+    },
+    {
+     "tier": 4,
+     "rule": "ring-cycle",
+     "triggered": true,
+     "reason": "loop-dominated (trigger=cover), main ring k=4, chord crossings=0",
+     "trial_gate": "pass"
+    }
+   ],
+   "fallback": {
+    "used": false,
+    "reason": null
+   },
+   "legacy_band_exemption": {
+    "triggered": true,
+    "detail": "ring-cycle: keeps the registered v0.7.2 anchor-band baseline ratios (CI BASELINE_BAND lock); the enhanced mid-band re-anchor + mutual-straight reroute channels are spine-wing only"
+   }
+  },
+  "clearance": 16,
+  "router_cross_pairs": 0,
+  "anchor_snap_deferred": null,
+  "mutual_lens": {
+   "pairs": [
+    {
+     "pair": [
+      "gain",
+      "usage"
+     ],
+     "chord_tilt_deg": 68.2,
+     "status": "tilt",
+     "anchors": null,
+     "reasons": [
+      "corner:tilt:68.2",
+      "golden:tilt:68.2"
+     ],
+     "sag": [
+      0.0,
+      0.0
+     ],
+     "delivered_form": "straight-rail",
+     "reason": "offset-pair rail (axis-parallel)"
+    }
+   ],
+   "k": 0.32,
+   "tilt_max_deg": 37.4
+  },
+  "edge_rules": null,
+  "loop_arcs": {
+   "rule": "loop-member lines (not mutual pairs) default to a straight chord (owner ruling 2026-11-30, edge-placement-rules-v1 sections 21.4 / 21.8); an arc is drawn only where the straight chord fails the hard gates (forced arc, measured reason in fallbacks)",
+   "preferred": 4,
+   "straight_delivered": 4,
+   "arced": 0,
+   "opposite_side_arcs": 0,
+   "templated": 0,
+   "mutual_pair_non_arc": 2,
+   "fallbacks": [
+    {
+     "edge": "gain->usage",
+     "delivered": "line",
+     "preferred_arc": "not scored: mutual pair -- its geometry belongs to the lens / rule-8 contract"
+    },
+    {
+     "edge": "usage->gain",
+     "delivered": "line",
+     "preferred_arc": "not scored: mutual pair -- its geometry belongs to the lens / rule-8 contract"
+    }
+   ]
+  },
+  "solver_available": true,
+  "placement": "ring-cycle",
+  "ring": {
+   "nodes": [
+    "usage",
+    "total",
+    "resource",
+    "gain"
+   ],
+   "radius": 150,
+   "center": [
+    150,
+    212
+   ],
+   "declared_loop": "B3",
+   "polarity": "B",
+   "trigger": "cover",
+   "chord_crossings": 0,
+   "residuals": {}
+  },
+  "routing_math": "visibility-graph Dijkstra shortest path (clearance-inflated obstacles) + tangent-arc fillet smoothing (G1, clearance-verified); crossing dual-caliber: router theory vs Liang-Barsky delivered geometry",
+  "method": "layered + crossing-minimization (CP-SAT if available) with straight/arc first-class routing and visibility-graph detour; hard gates: box-over-line=0, edge-box clearance>=16px"
+ },
+ "delivery": "stdraw-cli",
+ "interactive": false,
+ "engine_version": "0.11.0"
+}

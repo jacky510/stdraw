@@ -8,10 +8,10 @@
  "coords": "delivered/rounded",
  "recipe": "auto-v2",
  "line_style": "straight",
- "placement": "layered",
+ "placement": "flow-grid",
  "mode_decision_trace": {
   "engine": "flowgrid-construct",
-  "placement": "layered",
+  "placement": "flow-grid",
   "manual": false,
   "rules": [
    {
@@ -58,12 +58,12 @@
    }
   ],
   "fallback": {
-   "used": true,
-   "reason": "no structural mode triggered — layered path"
+   "used": false,
+   "reason": null
   },
   "legacy_band_exemption": {
    "triggered": true,
-   "detail": "layered: keeps the registered v0.7.2 anchor-band baseline ratios (CI BASELINE_BAND lock); the enhanced mid-band re-anchor + mutual-straight reroute channels are spine-wing only"
+   "detail": "flow-grid: keeps the registered v0.7.2 anchor-band baseline ratios (CI BASELINE_BAND lock); the enhanced mid-band re-anchor + mutual-straight reroute channels are spine-wing only"
   }
  },
  "loop_arcs": {

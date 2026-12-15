@@ -1,0 +1,70 @@
+{
+ "loops": [
+  {
+   "id": "R1",
+   "label": "甲方滚雪球",
+   "declared_kind": "R",
+   "nodes": [
+    "a_res",
+    "a_suc"
+   ],
+   "closed": true,
+   "walk": [
+    "a_res",
+    "a_suc",
+    "a_res"
+   ],
+   "neg_edges": 0,
+   "parity_kind": "R",
+   "kind_consistent": true
+  },
+  {
+   "id": "R2",
+   "label": "乙方滚雪球",
+   "declared_kind": "R",
+   "nodes": [
+    "b_res",
+    "b_suc"
+   ],
+   "closed": true,
+   "walk": [
+    "b_res",
+    "b_suc",
+    "b_res"
+   ],
+   "neg_edges": 0,
+   "parity_kind": "R",
+   "kind_consistent": true
+  }
+ ],
+ "problems": [],
+ "extra_cycles": [
+  {
+   "nodes": [
+    "a_res",
+    "a_suc"
+   ],
+   "kind": "R",
+   "neg_edges": 0,
+   "matches_declared": "R1"
+  },
+  {
+   "nodes": [
+    "b_res",
+    "b_suc"
+   ],
+   "kind": "R",
+   "neg_edges": 0,
+   "matches_declared": "R2"
+  }
+ ],
+ "summary": {
+  "declared": 2,
+  "closed": 2,
+  "kind_consistent": 2,
+  "enumerated": 2,
+  "undeclared": 0,
+  "problems": 0
+ },
+ "pass": true
+}

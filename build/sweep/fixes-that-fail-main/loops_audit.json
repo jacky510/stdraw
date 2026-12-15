@@ -1,0 +1,73 @@
+{
+ "loops": [
+  {
+   "id": "B1",
+   "label": "症状缓解",
+   "declared_kind": "B",
+   "nodes": [
+    "problem",
+    "fix"
+   ],
+   "closed": true,
+   "walk": [
+    "problem",
+    "fix",
+    "problem"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  },
+  {
+   "id": "R2",
+   "label": "后果反噬",
+   "declared_kind": "R",
+   "nodes": [
+    "problem",
+    "fix",
+    "consequence"
+   ],
+   "closed": true,
+   "walk": [
+    "problem",
+    "fix",
+    "consequence",
+    "problem"
+   ],
+   "neg_edges": 0,
+   "parity_kind": "R",
+   "kind_consistent": true
+  }
+ ],
+ "problems": [],
+ "extra_cycles": [
+  {
+   "nodes": [
+    "consequence",
+    "fix",
+    "problem"
+   ],
+   "kind": "R",
+   "neg_edges": 0,
+   "matches_declared": "R2"
+  },
+  {
+   "nodes": [
+    "fix",
+    "problem"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": "B1"
+  }
+ ],
+ "summary": {
+  "declared": 2,
+  "closed": 2,
+  "kind_consistent": 2,
+  "enumerated": 2,
+  "undeclared": 0,
+  "problems": 0
+ },
+ "pass": true
+}

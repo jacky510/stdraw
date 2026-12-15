@@ -1,0 +1,101 @@
+{
+ "checks": [
+  {
+   "check": "1. crossings <= 2 (polyline/arc sampled intersection; on hard-gate conflict keep gates, release crossings)",
+   "pass": true,
+   "detail": "16 edges, conflicts 2[('N00->N06', 'N03->N07'), ('N03->N07', 'N06->N09')]"
+  },
+  {
+   "check": "2. box press = 0 (any angle, incl. 1px margin)",
+   "pass": true,
+   "detail": "[]"
+  },
+  {
+   "check": "3. edge-box clearance >= 16px",
+   "pass": true,
+   "detail": "minimum 17.6px (N01->N06 vs N05)"
+  },
+  {
+   "check": "4. anchor smoothness (border anchors, tangent angle >= 20 deg)",
+   "pass": true,
+   "detail": "[]"
+  },
+  {
+   "check": "5. cards pairwise non-overlapping (per-node width)",
+   "pass": true,
+   "detail": "[]"
+  },
+  {
+   "check": "6a. uniform row pitch (parking-lane nodes excluded)",
+   "pass": true,
+   "detail": "pitch=80"
+  },
+  {
+   "check": "6b. all coordinates on the 2px grid (even)",
+   "pass": true,
+   "detail": "[]"
+  },
+  {
+   "check": "7. all content inside the viewBox",
+   "pass": true,
+   "detail": "[]"
+  },
+  {
+   "check": "8. 1280x800 rendering scale >= 0.85",
+   "pass": true,
+   "detail": "viewBox 576x488 -> s=1.393; title 12.5x1.39~=17.4px"
+  },
+  {
+   "check": "9. simple-graph placement regularity",
+   "pass": true,
+   "detail": "n=10, 24px column snap 1.00, pitch uniform True"
+  },
+  {
+   "check": "10. auto-v2 metadata complete",
+   "pass": true,
+   "detail": "recipe=auto-v2 line_style=straight engine=cp-sat"
+  },
+  {
+   "check": "11. dual crossing accounting consistent (routing theory vs delivered-geometry recheck)",
+   "pass": true,
+   "detail": "router=2 geometric=2"
+  },
+  {
+   "check": "12. mutual-pair two-line minimum distance >= 4px (lens double arcs, merging forbidden)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "check": "13. path_d rendering geometry consistent with verification geometry + arc G1 tangent continuity",
+   "pass": true,
+   "detail": "no vg path_d routes in this graph (trivially passes)"
+  },
+  {
+   "check": "14. loop labels clear of cards, lines and each other (N/A: annotation layer replaced by legend)",
+   "pass": true,
+   "detail": "annotation layer replaced by legend"
+  },
+  {
+   "check": "14b. legend clear of cards, lines and other annotations (>=8px, >=12px inside the viewBox)",
+   "pass": true,
+   "detail": "corner tl / en / min clearance 21.5px"
+  }
+ ],
+ "fail": 0,
+ "summary": {
+  "viewBox": [
+   576,
+   488
+  ],
+  "aspect": 1.18,
+  "nodes": 10,
+  "edges": 16,
+  "rows": 5,
+  "pitch": 80,
+  "scale_1280x800": 1.393,
+  "recipe": "auto-v2",
+  "line_style": "straight",
+  "position_engine": "cp-sat",
+  "fail": 0
+ }
+}

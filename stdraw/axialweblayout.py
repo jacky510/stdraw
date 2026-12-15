@@ -119,6 +119,12 @@ def detect_axial_web(graph, why=None):
         if why is not None:
             why["reason"] = "core too small (<4 nodes)"
         return None
+    if len(core) < 10:
+        # n>=10 family gate (round-2 spec v3 task C; smaller graphs keep
+        # their existing engine byte-for-byte)
+        if why is not None:
+            why["reason"] = "n<10: below the axial-web family gate"
+        return None
     adj = _adj(edges)
     deg = {v: len(adj.get(v, ())) for v in core}
     # seed node: max degree, tie smallest id

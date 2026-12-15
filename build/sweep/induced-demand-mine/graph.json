@@ -1,0 +1,150 @@
+{
+ "name": "交通诱导需求",
+ "nodes": [
+  {
+   "id": "congestion",
+   "label": "拥堵程度",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "driving_cost",
+   "label": "驾车成本感知",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "car_trips",
+   "label": "汽车出行量",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "expansion",
+   "label": "扩建压力",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "road_capacity",
+   "label": "道路容量",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  }
+ ],
+ "edges": [
+  {
+   "a": "congestion",
+   "b": "driving_cost",
+   "polarity": "+",
+   "loops": [
+    "B1",
+    "R3"
+   ]
+  },
+  {
+   "a": "driving_cost",
+   "b": "car_trips",
+   "polarity": "-",
+   "loops": [
+    "B1",
+    "R3"
+   ]
+  },
+  {
+   "a": "car_trips",
+   "b": "congestion",
+   "polarity": "+",
+   "loops": [
+    "B1",
+    "B2"
+   ]
+  },
+  {
+   "a": "congestion",
+   "b": "car_trips",
+   "polarity": "-",
+   "loops": [
+    "R1",
+    "B2"
+   ]
+  },
+  {
+   "a": "car_trips",
+   "b": "expansion",
+   "polarity": "+",
+   "loops": [
+    "R1",
+    "R3"
+   ]
+  },
+  {
+   "a": "expansion",
+   "b": "road_capacity",
+   "polarity": "+",
+   "loops": [
+    "R1",
+    "R3"
+   ]
+  },
+  {
+   "a": "road_capacity",
+   "b": "congestion",
+   "polarity": "-",
+   "loops": [
+    "R1",
+    "R3"
+   ]
+  }
+ ],
+ "loops": [
+  {
+   "id": "B1",
+   "label": "拥堵回避回路",
+   "nodes": [
+    "congestion",
+    "driving_cost",
+    "car_trips"
+   ],
+   "kind": "B"
+  },
+  {
+   "id": "R1",
+   "label": "扩建诱导回路",
+   "nodes": [
+    "congestion",
+    "car_trips",
+    "expansion",
+    "road_capacity"
+   ],
+   "kind": "R"
+  },
+  {
+   "id": "B2",
+   "label": "拥堵出行互制回路",
+   "nodes": [
+    "car_trips",
+    "congestion"
+   ],
+   "kind": "B"
+  },
+  {
+   "id": "R3",
+   "label": "扩建诱导综合回路",
+   "nodes": [
+    "congestion",
+    "driving_cost",
+    "car_trips",
+    "expansion",
+    "road_capacity"
+   ],
+   "kind": "R"
+  }
+ ],
+ "groups": []
+}

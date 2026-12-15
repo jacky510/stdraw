@@ -1,0 +1,17 @@
+graph "shifting-the-burden"
+
+var problem "问题症状"
+var symptomatic "症状解"
+var fundamental "根本解"
+var side_effect "副作用"
+
+problem -> + symptomatic @loops B1,R3
+symptomatic -> - problem @loops B1
+problem -> + fundamental @loops B2
+fundamental -> - problem @loops B2,R3
+symptomatic -> + side_effect @loops R3
+side_effect -> - fundamental @loops R3
+
+loop B1 "快速见效" "B" [problem, symptomatic]
+loop B2 "根本治理" "B" [problem, fundamental]
+loop R3 "依赖加深" "R" [problem, symptomatic, side_effect, fundamental]

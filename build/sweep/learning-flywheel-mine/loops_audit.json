@@ -1,0 +1,76 @@
+{
+ "loops": [
+  {
+   "id": "R1",
+   "label": "信心增强回路",
+   "declared_kind": "R",
+   "nodes": [
+    "practice",
+    "skill",
+    "confidence"
+   ],
+   "closed": true,
+   "walk": [
+    "practice",
+    "skill",
+    "confidence",
+    "practice"
+   ],
+   "neg_edges": 0,
+   "parity_kind": "R",
+   "kind_consistent": true
+  },
+  {
+   "id": "R2",
+   "label": "能力进阶回路",
+   "declared_kind": "R",
+   "nodes": [
+    "practice",
+    "skill",
+    "challenge"
+   ],
+   "closed": true,
+   "walk": [
+    "practice",
+    "skill",
+    "challenge",
+    "practice"
+   ],
+   "neg_edges": 0,
+   "parity_kind": "R",
+   "kind_consistent": true
+  }
+ ],
+ "problems": [],
+ "extra_cycles": [
+  {
+   "nodes": [
+    "challenge",
+    "practice",
+    "skill"
+   ],
+   "kind": "R",
+   "neg_edges": 0,
+   "matches_declared": "R2"
+  },
+  {
+   "nodes": [
+    "confidence",
+    "practice",
+    "skill"
+   ],
+   "kind": "R",
+   "neg_edges": 0,
+   "matches_declared": "R1"
+  }
+ ],
+ "summary": {
+  "declared": 2,
+  "closed": 2,
+  "kind_consistent": 2,
+  "enumerated": 2,
+  "undeclared": 0,
+  "problems": 0
+ },
+ "pass": true
+}

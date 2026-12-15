@@ -1,0 +1,580 @@
+{
+ "viewBox": [
+  0,
+  0,
+  1184,
+  584
+ ],
+ "nodes": {
+  "wafer": {
+   "x": 592,
+   "y": 92,
+   "w": 314
+  },
+  "xval": {
+   "x": 592,
+   "y": 172,
+   "w": 378
+  },
+  "cloud": {
+   "x": 592,
+   "y": 252,
+   "w": 240
+  },
+  "resonac": {
+   "x": 592,
+   "y": 332,
+   "w": 212
+  },
+  "hoya": {
+   "x": 592,
+   "y": 412,
+   "w": 212
+  },
+  "head": {
+   "x": 592,
+   "y": 492,
+   "w": 212
+  },
+  "stx": {
+   "x": 170,
+   "y": 292,
+   "w": 212
+  },
+  "wdc": {
+   "x": 1014,
+   "y": 292,
+   "w": 212
+  }
+ },
+ "edges": [
+  {
+   "a": "wafer",
+   "b": "xval",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      592.0,
+      112.0
+     ],
+     [
+      592.0,
+      152.0
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     592.0,
+     112.0
+    ],
+    "b": [
+     592.0,
+     152.0
+    ]
+   },
+   "arrow": [
+    592.0,
+    132.0
+   ],
+   "arrow_angle": 90.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "xval",
+   "b": "stx",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      406.0,
+      176.72
+     ],
+     [
+      260,
+      269
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     403,
+     192
+    ],
+    "b": [
+     260,
+     269
+    ]
+   },
+   "arrow": [
+    333.0,
+    222.9
+   ],
+   "arrow_angle": 147.7,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "xval",
+   "b": "wdc",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      778.0,
+      176.72
+     ],
+     [
+      924,
+      269
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     781,
+     192
+    ],
+    "b": [
+     924,
+     269
+    ]
+   },
+   "arrow": [
+    851.0,
+    222.9
+   ],
+   "arrow_angle": 32.3,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "cloud",
+   "b": "stx",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      475.0,
+      256.72
+     ],
+     [
+      276,
+      284
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     472,
+     264
+    ],
+    "b": [
+     276,
+     284
+    ]
+   },
+   "arrow": [
+    375.5,
+    270.4
+   ],
+   "arrow_angle": 172.2,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "cloud",
+   "b": "wdc",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      709.0,
+      256.72
+     ],
+     [
+      908,
+      284
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     712,
+     264
+    ],
+    "b": [
+     908,
+     284
+    ]
+   },
+   "arrow": [
+    808.5,
+    270.4
+   ],
+   "arrow_angle": 7.8,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "resonac",
+   "b": "stx",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      489.0,
+      327.28
+     ],
+     [
+      276,
+      292
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     486,
+     322
+    ],
+    "b": [
+     276,
+     292
+    ]
+   },
+   "arrow": [
+    382.5,
+    309.6
+   ],
+   "arrow_angle": -170.6,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "resonac",
+   "b": "wdc",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      695.0,
+      327.28
+     ],
+     [
+      908,
+      292
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     698,
+     322
+    ],
+    "b": [
+     908,
+     292
+    ]
+   },
+   "arrow": [
+    801.5,
+    309.6
+   ],
+   "arrow_angle": -9.4,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "hoya",
+   "b": "stx",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      489.0,
+      407.28
+     ],
+     [
+      276,
+      300
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     486,
+     392
+    ],
+    "b": [
+     276,
+     300
+    ]
+   },
+   "arrow": [
+    382.5,
+    353.6
+   ],
+   "arrow_angle": -153.3,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "hoya",
+   "b": "wdc",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      695.0,
+      407.28
+     ],
+     [
+      908,
+      300
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     698,
+     392
+    ],
+    "b": [
+     908,
+     300
+    ]
+   },
+   "arrow": [
+    801.5,
+    353.6
+   ],
+   "arrow_angle": -26.7,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "head",
+   "b": "stx",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      489.0,
+      487.28
+     ],
+     [
+      260,
+      315
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     486,
+     472
+    ],
+    "b": [
+     260,
+     315
+    ]
+   },
+   "arrow": [
+    374.5,
+    401.1
+   ],
+   "arrow_angle": -143.0,
+   "route_cross_edges": 0
+  },
+  {
+   "a": "head",
+   "b": "wdc",
+   "polarity": "+",
+   "loop_kinds": [],
+   "loop_color": null,
+   "route": {
+    "kind": "line",
+    "points": [
+     [
+      695.0,
+      487.28
+     ],
+     [
+      924,
+      315
+     ]
+    ]
+   },
+   "anchors": {
+    "a": [
+     698,
+     472
+    ],
+    "b": [
+     924,
+     315
+    ]
+   },
+   "arrow": [
+    809.5,
+    401.1
+   ],
+   "arrow_angle": -37.0,
+   "route_cross_edges": 0
+  }
+ ],
+ "bars": {},
+ "annotations": {
+  "legend": {
+   "corner": "tl",
+   "x": 12,
+   "y": 12,
+   "w": 241,
+   "h": 18,
+   "lang": "en",
+   "min_gap": 186.1
+  }
+ },
+ "meta": {
+  "rows": 7,
+  "rowY": [
+   92,
+   172,
+   252,
+   292,
+   332,
+   412,
+   492
+  ],
+  "pitch": null,
+  "deg0": [],
+  "cardH": 46,
+  "fs": [
+   12.5,
+   14.0
+  ],
+  "recipe": "auto-v2",
+  "line_style": "straight",
+  "position_engine": "comb-construct",
+  "mode_decision_trace": {
+   "engine": "comb-construct",
+   "placement": "comb-bilateral",
+   "manual": false,
+   "rules": [
+    {
+     "tier": 1,
+     "rule": "symmetric (shared-edge bowtie)",
+     "triggered": false,
+     "reason": "core n=8, edges m=11 (need exactly 4 core nodes / 5 edges)",
+     "trial_gate": null
+    },
+    {
+     "tier": 1,
+     "rule": "bowtie-vertex",
+     "triggered": false,
+     "reason": "10 simple loops enumerated (need exactly 2)",
+     "trial_gate": null
+    },
+    {
+     "tier": 2,
+     "rule": "spine-wing",
+     "triggered": false,
+     "reason": "no hub-pair candidate: no directed edge whose endpoints share 3..4 common neighbors",
+     "trial_gate": null
+    },
+    {
+     "tier": 3,
+     "rule": "column-chain",
+     "triggered": false,
+     "reason": "main ring k=4 < n=8 (small main ring -> strong chain reading) — trial: constructed placement infeasible (InfeasibleColumn)",
+     "trial_gate": "fail"
+    },
+    {
+     "tier": 2,
+     "rule": "comb-bilateral",
+     "triggered": true,
+     "reason": "bilateral hubs stx/wdc with identical source-only neighborhood |S|=5",
+     "trial_gate": "pass"
+    },
+    {
+     "tier": 4,
+     "rule": "ring-cycle",
+     "triggered": false,
+     "reason": "ratio branch with best ring k<=4 and the bilateral-comb signature — that family belongs to comb-bilateral",
+     "trial_gate": null
+    }
+   ],
+   "fallback": {
+    "used": false,
+    "reason": null
+   },
+   "legacy_band_exemption": {
+    "triggered": true,
+    "detail": "comb-bilateral: keeps the registered v0.7.2 anchor-band baseline ratios (CI BASELINE_BAND lock); the enhanced mid-band re-anchor + mutual-straight reroute channels are spine-wing only"
+   }
+  },
+  "clearance": 16,
+  "router_cross_pairs": 0,
+  "anchor_snap_deferred": null,
+  "edge_rules": null,
+  "solver_available": true,
+  "placement": "comb-bilateral",
+  "comb": {
+   "column": [
+    "wafer",
+    "xval",
+    "cloud",
+    "resonac",
+    "hoya",
+    "head"
+   ],
+   "hubs": [
+    "stx",
+    "wdc"
+   ],
+   "sources": [
+    "xval",
+    "cloud",
+    "resonac",
+    "hoya",
+    "head"
+   ],
+   "axis_x": 592,
+   "hub_dx": 422,
+   "hub_y": 292,
+   "m": 5,
+   "fan": "facing-border"
+  },
+  "routing_math": "visibility-graph Dijkstra shortest path (clearance-inflated obstacles) + tangent-arc fillet smoothing (G1, clearance-verified); crossing dual-caliber: router theory vs Liang-Barsky delivered geometry",
+  "method": "layered + crossing-minimization (CP-SAT if available) with straight/arc first-class routing and visibility-graph detour; hard gates: box-over-line=0, edge-box clearance>=16px",
+  "final_delivery_repair": {
+   "nudged": 10,
+   "note": "corridor coordination + corner-hit re-anchor on the final delivery; candidate comparisons measured the un-nudged routes; certificate fail set verified non-growing"
+  }
+ },
+ "delivery": "stdraw-cli",
+ "interactive": false,
+ "engine_version": "0.11.0"
+}

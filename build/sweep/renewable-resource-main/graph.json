@@ -1,0 +1,129 @@
+{
+ "name": "可再生资源",
+ "nodes": [
+  {
+   "id": "economy",
+   "label": "经济产出",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "harvest",
+   "label": "资源开采量",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "profit",
+   "label": "行业利润",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "stock",
+   "label": "资源存量",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "regeneration",
+   "label": "资源再生量",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  }
+ ],
+ "edges": [
+  {
+   "a": "economy",
+   "b": "harvest",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "harvest",
+   "b": "profit",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "profit",
+   "b": "economy",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "harvest",
+   "b": "stock",
+   "polarity": "-",
+   "loops": [
+    "B1"
+   ]
+  },
+  {
+   "a": "stock",
+   "b": "harvest",
+   "polarity": "+",
+   "loops": [
+    "B1"
+   ]
+  },
+  {
+   "a": "stock",
+   "b": "regeneration",
+   "polarity": "+",
+   "loops": [
+    "R2"
+   ]
+  },
+  {
+   "a": "regeneration",
+   "b": "stock",
+   "polarity": "+",
+   "loops": [
+    "R2"
+   ]
+  }
+ ],
+ "loops": [
+  {
+   "id": "R1",
+   "label": "增长开采回路",
+   "nodes": [
+    "economy",
+    "harvest",
+    "profit"
+   ],
+   "kind": "R"
+  },
+  {
+   "id": "R2",
+   "label": "资源再生回路",
+   "nodes": [
+    "stock",
+    "regeneration"
+   ],
+   "kind": "R"
+  },
+  {
+   "id": "B1",
+   "label": "稀缺约束回路",
+   "nodes": [
+    "harvest",
+    "stock"
+   ],
+   "kind": "B"
+  }
+ ],
+ "groups": []
+}

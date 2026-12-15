@@ -1,0 +1,133 @@
+{
+ "loops": [
+  {
+   "id": "R1",
+   "label": "副作用反噬",
+   "declared_kind": "R",
+   "nodes": [
+    "symptom",
+    "quick",
+    "sideeffect"
+   ],
+   "closed": true,
+   "walk": [
+    "symptom",
+    "quick",
+    "sideeffect",
+    "symptom"
+   ],
+   "neg_edges": 0,
+   "parity_kind": "R",
+   "kind_consistent": true
+  },
+  {
+   "id": "B1",
+   "label": "症状缓解",
+   "declared_kind": "B",
+   "nodes": [
+    "symptom",
+    "quick"
+   ],
+   "closed": true,
+   "walk": [
+    "symptom",
+    "quick",
+    "symptom"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  },
+  {
+   "id": "R2",
+   "label": "依赖侵蚀根本解",
+   "declared_kind": "R",
+   "nodes": [
+    "symptom",
+    "quick",
+    "dependence",
+    "fundamental"
+   ],
+   "closed": true,
+   "walk": [
+    "symptom",
+    "quick",
+    "dependence",
+    "fundamental",
+    "symptom"
+   ],
+   "neg_edges": 2,
+   "parity_kind": "R",
+   "kind_consistent": true
+  },
+  {
+   "id": "B2",
+   "label": "根本治理",
+   "declared_kind": "B",
+   "nodes": [
+    "symptom",
+    "fundamental"
+   ],
+   "closed": true,
+   "walk": [
+    "symptom",
+    "fundamental",
+    "symptom"
+   ],
+   "neg_edges": 1,
+   "parity_kind": "B",
+   "kind_consistent": true
+  }
+ ],
+ "problems": [],
+ "extra_cycles": [
+  {
+   "nodes": [
+    "dependence",
+    "fundamental",
+    "quick",
+    "symptom"
+   ],
+   "kind": "R",
+   "neg_edges": 2,
+   "matches_declared": "R2"
+  },
+  {
+   "nodes": [
+    "fundamental",
+    "symptom"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": "B2"
+  },
+  {
+   "nodes": [
+    "quick",
+    "sideeffect",
+    "symptom"
+   ],
+   "kind": "R",
+   "neg_edges": 0,
+   "matches_declared": "R1"
+  },
+  {
+   "nodes": [
+    "quick",
+    "symptom"
+   ],
+   "kind": "B",
+   "neg_edges": 1,
+   "matches_declared": "B1"
+  }
+ ],
+ "summary": {
+  "declared": 4,
+  "closed": 4,
+  "kind_consistent": 4,
+  "enumerated": 4,
+  "undeclared": 0,
+  "problems": 0
+ },
+ "pass": true
+}

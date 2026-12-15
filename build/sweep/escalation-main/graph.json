@@ -1,0 +1,81 @@
+{
+ "name": "escalation",
+ "nodes": [
+  {
+   "id": "a_activity",
+   "label": "甲方行动",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "b_threat",
+   "label": "乙方威胁感",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "b_activity",
+   "label": "乙方行动",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  },
+  {
+   "id": "a_threat",
+   "label": "甲方威胁感",
+   "value": "",
+   "group": null,
+   "extra_w": 0
+  }
+ ],
+ "edges": [
+  {
+   "a": "a_activity",
+   "b": "b_threat",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "b_threat",
+   "b": "b_activity",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "b_activity",
+   "b": "a_threat",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  },
+  {
+   "a": "a_threat",
+   "b": "a_activity",
+   "polarity": "+",
+   "loops": [
+    "R1"
+   ]
+  }
+ ],
+ "loops": [
+  {
+   "id": "R1",
+   "label": "军备升级",
+   "nodes": [
+    "a_activity",
+    "b_threat",
+    "b_activity",
+    "a_threat"
+   ],
+   "kind": "R"
+  }
+ ],
+ "groups": []
+}
