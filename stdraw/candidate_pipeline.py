@@ -25,7 +25,11 @@ Flow (plan v1.3.1 section 2, M1 scope):
         (certificate_auto metrics + the auto_geometry_report fail count —
         the exact values the delivered certificate / CLI rc report), and a
         delivered candidate is accepted only if it is not worse than the
-        incumbent on every guard component; any regression falls back to
+        incumbent on every guard component AND its delivered visual
+        crossings strictly decrease (owner ruling 2026-12-15: see
+        vc_strictly_falls -- the lexicographic tuple alone allowed trading
+        MORE visual crossings for better geometry gates, visually rejected
+        on the real corpus); any regression falls back to
         the untouched v0.8.2 incumbent. The guard deliberately does NOT
         compare Router-proxy tuples: the proxy caliber can disagree with
         the delivery certificate (measured on random-n10-i04: incumbent
@@ -59,15 +63,22 @@ from .structure_analyzer import analyze_graph
 # Both guard sides are computed by _cert_guard below: certificate metrics +
 # the geometry-report fail count on the DELIVERED v4 (the values the
 # delivered certificate reports / the CLI rc is derived from). Component
-# order (lexicographic, lower is better):
+# Component order (lexicographic, lower is better):
 #   0 geo gate fails      auto_geometry_report fail count (rc determinant)
-#   1..8 hard breaches    box press / clearance deficit / anchor smoothing /
-#                         anchor standard / visual crossings / line
-#                         coincidence / card-gap deficit / mutual-pair deficit
-#   9 crossings           delivered crossing count (soft <= 2, still ordered)
-#   10..12 soft floor     spacing_cv / -min_card_gap / -edge_box_min_clear
-#                         (soft metrics are part of "not worse than v0.8.2")
-GUARD_TUPLE_LEN = 13
+#   1 box press           delivered box_press_1px count
+#   2 clearance deficit   clearance - edge_box_min_clear (ceil, >= 0)
+#   3 anchor smoothing    anchor_violations count
+#   4 anchor standard     anchor_standard_violations count
+#   5 visual crossings    delivered visual crossing count
+#   6 line coincidence    line_line_coincident_pairs count
+#   7 mutual-pair wedge   mutual_wedge_pairs count (placement balance)
+#   8 card-gap deficit    min_gap - min_card_gap (ceil, >= 0)
+#   9 mutual-pair deficit 4.0 - mutual_pair_min_sep (ceil, >= 0)
+#   10 crossings          delivered crossing count (soft <= 2, still ordered)
+#   11 spacing_cv         spacing coefficient of variation
+#   12 -min_card_gap      negated soft floor
+#   13 -edge_box_min_clear  negated soft floor
+GUARD_TUPLE_LEN = 14
 
 
 def _cert_guard(v4, cfg):
@@ -128,6 +139,28 @@ def _cert_guard(v4, cfg):
                                  "anchor_standard_violations",
                                  "line_line_coincident_pairs")}
     return tup, metrics
+
+
+# ---- P2 caliber hard constraint (owner ruling 2026-12-15) ----
+# Adoption must NEVER trade MORE visual crossings for better geometry
+# gates: the lexicographic tuple alone allowed exactly that (real corpus,
+# measured on the gt10 portfolio branch: climate-policy 5->18,
+# education-quality 1->4, healthcare-capacity 0->9 delivered crossings
+# with better geo / press numbers -- all three visually rejected by the
+# owner).  A challenger is adoptable only when its DELIVERED
+# visual_crossings are STRICTLY LOWER than the incumbent's; equal or
+# higher keeps the layered / incumbent delivery regardless of how the
+# remaining components compare.
+GUARD_VC_IDX = 5
+
+
+def vc_strictly_falls(chal_tup, inc_tup):
+    """P2 hard constraint on the delivered guard tuple (owner ruling
+    2026-12-15): the challenger's delivered visual_crossings (component
+    GUARD_VC_IDX) must be strictly lower than the incumbent's.  Strict
+    decrease is adoptable; a tie or an increase keeps the incumbent
+    delivery no matter how the rest of the tuple compares."""
+    return chal_tup[GUARD_VC_IDX] < inc_tup[GUARD_VC_IDX]
 
 
 @dataclass
@@ -340,13 +373,19 @@ def layout(graph, config=None, linestyle: str = "straight", manual: dict = None)
         })
         # not-worse guard on DELIVERED certificate metrics: the candidate
         # wins only if it is not worse than the incumbent on every guard
-        # component; on an exact tie the candidate wins (progressive — the
-        # delivered metrics are equal, so "not worse" holds either way).
-        if tup <= incumbent_tup:
+        # component AND its delivered visual crossings strictly decrease
+        # (P2 hard constraint, owner ruling 2026-12-15 -- see
+        # vc_strictly_falls; the tuple alone would allow trading more
+        # crossings for better geometry gates); on an exact tie the
+        # candidate is NOT adopted (P2: ties keep the incumbent/layered
+        # delivery).
+        if tup <= incumbent_tup and vc_strictly_falls(tup, incumbent_tup):
             best_v4, best_id, best_tup = v4c, cand.candidate_id, tup
             delivery_log[-1]["outcome"] = "delivered"
             break
-        delivery_log[-1]["outcome"] = "worse-than-incumbent"
+        delivery_log[-1]["outcome"] = (
+            "crossings-not-decreased" if tup <= incumbent_tup
+            else "worse-than-incumbent")
     if best_v4 is not None:
         # delivery pre/post consistency check (fail-closed): the metrics the
         # guard just compared must be exactly the delivered artifact's

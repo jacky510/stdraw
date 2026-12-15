@@ -4875,6 +4875,282 @@ def _ring_feedback_delivery(graph, cfg, linestyle, manual, v4, rots):
     return best_v4
 
 
+# ---- n>10 multi-candidate placement portfolio (stdraw20 P0 port) ----
+# Domain gates: only the layered fallback path, n>10 (the n<=10 domain is
+# already at the human level; its 24px column-snap gate would reject
+# graphviz candidates quantized to the 8px grid -- measured on stdraw20:
+# B2 random-n10 regularity 0.50 < 0.60), and up to the engine's declared
+# capability ceiling n<=20 (docs/validation-tiers.md): above it the gate
+# skips honestly instead of claiming capability.
+PORTFOLIO_MIN_N = 10
+PORTFOLIO_MAX_N = 20
+
+
+def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
+    """Cheap quick-score filters a finalist; the full delivery pipeline's
+    certificate guard tuple decides.
+
+    ENGINEERING INVARIANT (stdraw20 campaign, measured): the quick-score
+    is a FINALIST FILTER ONLY and never decides adoption across families
+    -- sweep-hybrid won the cheap score on 4 graphs and delivered WORSE
+    final grades (groundwater best->uncertified, healthcare cb->c) because
+    each family's routes interact differently with the downstream repair
+    chain.  Here the adoption guard is candidate_pipeline._cert_guard on
+    the DELIVERED pipeline output (certificate-caliber tuple led by the
+    geometry-report fail count): a challenger is adopted only on STRICT
+    improvement; an exact tie keeps the layered delivery (byte-stable for
+    every currently-winning layered graph).
+
+    P2 HARD CONSTRAINT (owner ruling 2026-12-15): strict tuple improvement
+    alone is NOT sufficient -- the challenger's DELIVERED visual crossings
+    (guard component 5) must STRICTLY DECREASE; a tie or an increase keeps
+    the layered delivery no matter how the remaining components compare
+    (candidate_pipeline.vc_strictly_falls).  The lexicographic tuple alone
+    allowed trading more crossings for better geometry gates, which the
+    owner visually rejected on the real corpus (climate-policy 5->18,
+    education-quality 1->4, healthcare-capacity 0->9 crossings).
+
+    Cost gate (stdraw20 measured): when the cheap winner is the layered
+    baseline AND the graph declares no loops (no loop-arc arm on layered
+    positions), the finalist evaluation is skipped entirely -- the stable
+    majority pays nothing.  A challenger winning the cheap score OR any
+    declared loop pays the evaluation.  M1-A generator-gap arm (stdraw20):
+    a DENSE graph (E/N >= 1.6) whose layered incumbent already breaches
+    the crossing band on the cheap score (router pairs > 2) also pays it
+    -- cheap scores are not comparable across families, so a dense
+    incumbent in breach gets a delivered-canvas verdict.  meta["portfolio"]
+    ["arm"] records which rule armed or skipped the evaluation.
+
+    Cache hygiene (stdraw20 measured: stale visibility caches collapsed a
+    25-point detour to a 5-point pressing shortcut): route caches are
+    reset before the quick-score batch; each finalist replay resets them
+    again at pipeline entry (see _layout_pipeline).
+
+    Honest fallback: when every generator fails or no challenger strictly
+    improves, the layered delivery is kept and the meta["portfolio"]
+    record states who won and why.  No-op (returns v4 unchanged) for
+    manual layouts, template engines, hinted graphs (the challenger
+    generators are hint-blind; the layered path keeps user-hint
+    authority), and outside the (10, 20] domain gate.
+    """
+    if manual is not None:
+        return v4
+    nodes = sorted(graph.node_ids())
+    n = len(nodes)
+    if not (PORTFOLIO_MIN_N < n <= PORTFOLIO_MAX_N):
+        return v4
+    if cand.get("engine") not in ("cp-sat", "construct"):
+        return v4
+    if (getattr(cfg, "hints_main", None) or getattr(cfg, "hints_main_nodes", None)
+            or getattr(cfg, "hints_pairs", None)):
+        return v4
+    widths, card_h = cand["widths"], cand["card_h"]
+    edges = list((e.a, e.b) for e in graph.edges)
+
+    # ---- candidate generation (each failure skips that candidate and is
+    # RECORDED -- a silent drop would hide nondeterministic behavior) ----
+    cands = []
+    _errors = {}
+    try:
+        from . import candidate_layouts as _cl
+    except Exception:
+        _cl = None
+        _errors["candidate_layouts"] = "import failed"
+    if _cl is not None:
+        sizes = {v: (widths[v], card_h) for v in nodes}
+        for _prog, _tag in (("dot", "graphviz-dot"), ("neato", "graphviz-neato")):
+            try:
+                _c = _cl.graphviz_candidate(graph, nodes, sizes, cfg, _prog)
+            except Exception as _exc:
+                _c = None
+                _errors[_tag] = "%s: %s" % (type(_exc).__name__, str(_exc)[:120])
+                if os.environ.get("STDRAW_PORTFOLIO_DEBUG"):
+                    print("[portfolio] %s generation failed: %s: %s"
+                          % (_tag, type(_exc).__name__, _exc),
+                          file=sys.stderr)
+            if _c:
+                cands.append(dict(_c, name=_tag))
+            else:
+                _errors.setdefault(_tag, "generator returned None")
+                if os.environ.get("STDRAW_PORTFOLIO_DEBUG"):
+                    print("[portfolio] %s candidate unavailable" % _tag,
+                          file=sys.stderr)
+        try:
+            _c = _cl.topology_candidate(graph, nodes, widths, cfg, card_h)
+        except Exception as _exc:
+            _c = None
+            _errors["topology"] = "%s: %s" % (type(_exc).__name__,
+                                              str(_exc)[:120])
+        if _c:
+            cands.append(dict(_c, name="topology"))
+        else:
+            _errors.setdefault("topology", "generator returned None")
+        try:
+            _c = _cl.stress_candidate(graph, nodes, widths, cfg)
+        except Exception as _exc:
+            _c = None
+            _errors["stress"] = "%s: %s" % (type(_exc).__name__,
+                                            str(_exc)[:120])
+        if _c:
+            cands.append(dict(_c, name="stress"))
+        else:
+            _errors.setdefault("stress", "generator returned None")
+    if not cands:
+        v4.setdefault("meta", {})["portfolio"] = {
+            "portfolio_winner": "layered", "adopted": False,
+            "n_nodes": n,
+            "candidate_errors": _errors,
+            "reason": "no challenger candidate generated",
+        }
+        return v4
+
+    # ---- cheap quick-score (finalist filter ONLY -- see invariant) ----
+    _reset_route_caches()
+
+    def _quick_score(px, py):
+        _r = Router({v: (px[v], py[v], widths[v], card_h) for v in nodes},
+                    edges, cfg.clearance, cfg.pitch)
+        _rt = _r.route_all()
+        _press = sum(1 for _i in _rt.values() if _i.get("press"))
+        _clr = sum(1 for _i in _rt.values()
+                   if _i.get("min_clear") is not None
+                   and _i["min_clear"] < cfg.clearance - 1e-6)
+        # stdraw's final_crossing_pairs returns the pair COUNT (int),
+        # unlike the stdraw20 list-returning variant.
+        return (_press, _clr, _r.final_crossing_pairs(_rt))
+
+    _scored = []
+    _trace = []
+    _lay_xy = (cand["pos"], cand["y"])
+    try:
+        _sc = _quick_score(_lay_xy[0], _lay_xy[1])
+        _scored.append((_sc, "layered", None))
+        _trace.append("layered=(p%d,c%d,x%d)" % _sc)
+    except Exception:
+        _sc = None
+    _best_name, _best_c = None, None
+    for _c in cands:
+        try:
+            _sc2 = _quick_score(_c["pos"], _c["y"])
+        except Exception as _exc:
+            _errors[_c["name"]] = "quick-score %s: %s" % (
+                type(_exc).__name__, str(_exc)[:120])
+            if os.environ.get("STDRAW_PORTFOLIO_DEBUG"):
+                print("[portfolio] %s quick-score failed: %s: %s"
+                      % (_c["name"], type(_exc).__name__, _exc),
+                      file=sys.stderr)
+            continue
+        _trace.append("%s=(p%d,c%d,x%d)"
+                      % (_c["name"], _sc2[0], _sc2[1], _sc2[2]))
+        _scored.append((_sc2, _c["name"], _c))
+        if _best_c is None or _sc2 < min(s for s, nm, _ in _scored
+                                         if nm == _best_name):
+            _best_name, _best_c = _c["name"], _c
+    # ---- evaluation arms (stdraw20 cost gate + M1-A generator-gap arm) ----
+    # The best cheap challenger is kept even when the layered baseline won
+    # the cheap score: the arms below may still arm its evaluation, because
+    # cheap scores are NOT comparable across families (see the invariant).
+    _chal = _best_c
+    _lay_sc = min((s for s, nm, _ in _scored if nm == "layered"), default=None)
+    _chal_sc = (min(s for s, nm, _ in _scored if nm == _best_name)
+                if _best_name is not None else None)
+    _chal_won_cheap = (_lay_sc is not None and _chal_sc is not None
+                       and _chal_sc < _lay_sc)
+    _has_loops = bool(getattr(graph, "loops", None))
+    # M1-A generator-gap arm: on a DENSE graph (E/N >= 1.6, the corpus
+    # dense definition) whose layered incumbent ALREADY breaches the
+    # crossing band on the cheap real-geometry score (router pairs > 2),
+    # the placement vocabulary itself is the suspect -- force the
+    # full-pipeline finalist evaluation so the delivered canvas decides.
+    # The cheap pairs value is already computed above: no extra route.
+    _dense_profile = bool(nodes) and len(edges) / float(len(nodes)) >= 1.6
+    _lay_pairs = _lay_sc[2] if _lay_sc is not None else None
+    _dense_breach = bool(_dense_profile and _lay_pairs is not None
+                         and _lay_pairs > 2)
+    _eval_needed = _chal_won_cheap or _has_loops or _dense_breach
+    if _chal_won_cheap:
+        _arm = "challenger-won-cheap"
+    elif _has_loops:
+        _arm = "declared-loops"
+    elif _dense_breach:
+        _arm = "dense-cheap-breach"
+    else:
+        _arm = "cost-gate-skip"
+
+    from .candidate_pipeline import _cert_guard as _cg
+    from .candidate_pipeline import _bbox as _cp_bbox
+    from .candidate_pipeline import vc_strictly_falls as _vc_falls
+
+    _lay_guard = _cg(v4, cfg)[0]
+    _winner_v4 = None
+    _winner_name = None
+    _finalists = {"layered": list(_lay_guard)}
+    _reason = None
+
+    if _eval_needed and _chal is not None:
+        _manual = {
+            "nodes": {v: {"x": int(_chal["pos"][v]), "y": int(_chal["y"][v])}
+                      for v in nodes},
+            "viewBox": _cp_bbox({v: (_chal["pos"][v], _chal["y"][v])
+                                 for v in nodes},
+                                widths, card_h, cfg.margin),
+            "source": "portfolio/%s" % _chal["name"],
+        }
+        _t_nudge = _NUDGE_CTX.set(False)
+        try:
+            _reset_route_caches()
+            _v4c = _layout_pipeline(graph, cfg, linestyle, manual=_manual)
+        except Exception as _exc:
+            _reason = ("challenger %s delivery failed: %s"
+                       % (_chal["name"], type(_exc).__name__))
+            _v4c = None
+        finally:
+            _NUDGE_CTX.reset(_t_nudge)
+        if _v4c is not None:
+            try:
+                _g = _cg(_v4c, cfg)[0]
+            except Exception:
+                _g = None
+            if _g is not None:
+                _finalists[_chal["name"]] = list(_g)
+                if _g < _lay_guard and _vc_falls(_g, _lay_guard):
+                    _winner_v4, _winner_name = _v4c, _chal["name"]
+                    _reason = ("strict improvement on the delivered "
+                               "certificate guard tuple with visual "
+                               "crossings strictly decreased")
+                elif _g < _lay_guard:
+                    # P2 hard constraint (owner ruling 2026-12-15): the
+                    # tuple improved but the delivered visual crossings
+                    # did not strictly decrease -- the crossing-for-
+                    # geometry trade is closed, layered stays.
+                    _reason = ("guard tuple improved but visual crossings "
+                               "did not strictly decrease (P2 caliber, "
+                               "owner ruling 2026-12-15); layered kept")
+                else:
+                    _reason = ("tie or worse on the delivered certificate "
+                               "guard tuple; layered kept")
+    elif _eval_needed:
+        _reason = ("evaluation armed (%s) but no challenger candidate "
+                   "exists" % _arm)
+    else:
+        _reason = ("cost gate: layered won the quick score, no loop arcs "
+                   "arm, not a dense cheap breach")
+
+    _target = _winner_v4 if _winner_v4 is not None else v4
+    _target.setdefault("meta", {})["portfolio"] = {
+        "portfolio_winner": _winner_name or "layered",
+        "adopted": _winner_v4 is not None,
+        "n_nodes": n,
+        "arm": _arm,
+        "quick_trace": list(_trace),
+        "finalists": _finalists,
+        "candidate_errors": _errors,
+        "reason": _reason or "no challenger strictly improved the layered "
+                             "delivery",
+    }
+    return _target
+
+
 # Owner ruling 2026-12-07 (alignment hard rule, card scope addendum): node
 # placement aligns to shared rows / columns so the figure shows a readable
 # row/column structure -- eaves share a y, pillars share an x.  Two centres
@@ -5066,6 +5342,13 @@ def _layout_pipeline(graph, cfg, linestyle, manual):
                                    er_report, _snap_deferred, _dsl_recs, cand)
     if mirror_report is not None:
         v4.setdefault("meta", {})["mirror_symmetry"] = mirror_report
+    # ---- n>10 multi-candidate placement portfolio (stdraw20 P0 port):
+    # cheap quick-score filters a finalist, the full delivery pipeline's
+    # certificate guard tuple decides, strict improvement adopts, ties
+    # keep the layered delivery.  No-op (fast gate) for manual layouts,
+    # n<=10, template engines, hinted graphs, and above the n<=20
+    # capability ceiling.
+    v4 = _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand)
     # ---- ring-family detour feedback: delivery-faithful candidate
     # selection (fixes 3+4 adoption; fires only when the trial ranked
     # rotations, i.e. the rot-0 figure carries a detour above the
