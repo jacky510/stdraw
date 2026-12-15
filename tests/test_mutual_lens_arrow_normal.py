@@ -15,6 +15,14 @@ Two engine channels are guarded here:
   2. the mutual-lens arrow-normal channel must land both arrows within
      ARRIVAL_TARGET_DEG of the border normal, keep the pair's separation,
      and keep the lens mirror-symmetric.
+
+2026-12-07 mutual form normalization (owner ruling, sub-readable nominal
+arcs abolished): this file's pair (crowding<->fundamental on classic-cld)
+now delivers an offset-pair rail whenever its straight chords are
+reachable -- the arrival / separation guards stay, the lens mirror test
+became the offset-pair rail test, and true-lens coverage moved to
+test_mutual_lens_rebuild (fixes-that-fail / growth-and-underinvestment
+still deliver real double arcs).
 """
 import math
 import os
@@ -63,13 +71,24 @@ class TestMutualLensArrowNormal(unittest.TestCase):
     def _arrival_dev(self, pair):
         """Deviation (deg) between the arrow tangent and the border normal."""
         r = self._route(pair)
-        pts, ctrl = r["points"], r["ctrl"]
+        pts = r["points"]
         node = self.nodes[pair[1]]
         box = (node["x"], node["y"], node["w"] / 2.0, node["h"] / 2.0) \
             if "h" in node else (node["x"], node["y"], node["w"] / 2.0, 22.0)
         end = pts[-1]
         nx, ny = _border_normal(box, end)
-        tx, ty = end[0] - ctrl[0], end[1] - ctrl[1]
+        # 2026-12-07 mutual form normalization: arrows ship from the rail
+        # lines on an offset-pair delivery (layout_auto's final pose ladder:
+        # rail -> arc ctrl -> points); measure the tangent accordingly.
+        if r.get("rail"):
+            seg = r["rail"][-2:]
+            tx, ty = seg[1][0] - seg[0][0], seg[1][1] - seg[0][1]
+        elif r.get("ctrl") is not None:
+            ctrl = r["ctrl"]
+            tx, ty = end[0] - ctrl[0], end[1] - ctrl[1]
+        else:
+            seg = pts[-2:]
+            tx, ty = seg[1][0] - seg[0][0], seg[1][1] - seg[0][1]
         n = math.hypot(tx, ty)
         self.assertGreater(n, 1e-9, f"{pair}: degenerate arrival tangent")
         c = abs(tx * nx + ty * ny) / n
@@ -108,36 +127,23 @@ class TestMutualLensArrowNormal(unittest.TestCase):
                 f"(anchor-caliber target <= {target}deg; pre-anchor target "
                 f"was {ARRIVAL_TARGET_DEG}deg)")
 
-    def test_lens_mirror_symmetric(self):
-        # The two arcs must be mirror images: same anchor offset on the
-        # crowding border, same outward bulge magnitude, opposite side.
+    def test_pair_delivers_offset_pair_rails(self):
+        # 2026-12-07 mutual form normalization (straight-first): this pair's
+        # readable lens converts to an offset-pair rail because a straight
+        # line is reachable -- the delivered routes are line-kind, carry the
+        # +-sep/2 rail lines the arrows ship from, and keep the pair
+        # separation floor on the RAILS (the delivered geometry).
         r1 = self._route(PAIR)
         r2 = self._route((PAIR[1], PAIR[0]))
-        a1 = r1["points"][0]
-        a2 = r2["points"][-1]
-        self.assertAlmostEqual(a1[1], a2[1], places=6,
-                               msg="the two lens anchors sit on different "
-                                   "borders -> not a lens")
-        b1 = r1["points"][-1]
-        b2 = r2["points"][0]
-        self.assertAlmostEqual(b1[1], b2[1], places=6,
-                               msg="the two lens anchors sit on different "
-                                   "borders -> not a lens")
-        # outward bulges must be opposite in sign and equal in magnitude
-        def bulge(route):
-            pts, ctrl = route["points"], route["ctrl"]
-            mid = ((pts[0][0] + pts[-1][0]) / 2.0,
-                   (pts[0][1] + pts[-1][1]) / 2.0)
-            dx, dy = pts[-1][0] - pts[0][0], pts[-1][1] - pts[0][1]
-            L = math.hypot(dx, dy)
-            px, py = -dy / L, dx / L
-            return (ctrl[0] - mid[0]) * px + (ctrl[1] - mid[1]) * py
-        b_1, b_2 = bulge(r1), bulge(r2)
-        self.assertGreater(b_1 * b_2, 0,
-                           "the two lens arcs bow to the same side "
-                           "(not a symmetric lens)")
-        self.assertAlmostEqual(abs(b_1), abs(b_2), delta=0.5,
-                               msg=f"lens bulges differ: {b_1:.2f} vs {b_2:.2f}")
+        for r in (r1, r2):
+            self.assertEqual(r.get("kind"), "line", "not a straight delivery")
+            self.assertIn("rail", r, "offset-pair rail missing")
+            self.assertEqual(r.get("lens_form"), "offset-pair")
+        sep = min_pair_dist(sample_polyline(r1["rail"], step=2),
+                            sample_polyline(r2["rail"], step=2))
+        self.assertGreaterEqual(
+            sep, SEP_FLOOR,
+            f"rail separation {sep:.2f}px < {SEP_FLOOR}px")
 
     def test_fan_spread_does_not_slide_arc_anchors(self):
         # Direct unit guard on the root cause, built from the REAL

@@ -153,8 +153,16 @@ def test_ring_cycle_loop_lines_are_straight_with_record():
     assert rec["preferred"] >= 2
     assert rec["straight_delivered"] == rec["preferred"]
     assert rec["arced"] == 0
-    assert rec["fallbacks"] == [] and rec["opposite_side_arcs"] == 0
-    assert rec["mutual_pair_non_arc"] == 0
+    # 2026-12-07 mutual form normalization: the ring fixture's mutual pair
+    # (action<->state) now delivers straight under the lens / rule-8
+    # contract, and the loop-arc ledger honestly records the two not-scored
+    # notes instead of shipping an empty fallbacks list.
+    assert [(fb["edge"], fb["delivered"]) for fb in rec["fallbacks"]] == [
+        ("action->state", "line"),
+        ("state->action", "line")]
+    assert all("not scored" in fb["preferred_arc"] for fb in rec["fallbacks"])
+    assert rec["mutual_pair_non_arc"] == 2
+    assert rec["opposite_side_arcs"] == 0
     assert cert["grade"] == "best"
     assert cert["loop_arcs"] == rec
     assert cert["reports"]["loop_lines_straight"] is True

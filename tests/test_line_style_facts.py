@@ -75,11 +75,14 @@ def test_h1_prints_delivered_line_kinds(tmp_path):
     assert f"line kinds {expected}" in html
     # the request echo must not pose as a delivered fact anywhere in the face
     assert "line style straight" not in html
-    # the loop-side arc default still delivers arcs, but the arc MAJORITY is
-    # not a contract: the degenerate-arc / axis / opposite-side fallbacks can
-    # legitimately make lines the majority on a figure whose loop members are
-    # mostly flattened (2026-11-30: classic-cld now delivers line 7 / arc 6)
-    assert counts.get("arc", 0) > 0
+    # Arcs have no guaranteed quota any more (2026-12-07 owner ruling: the
+    # sub-readable nominal arcs are abolished -- classic-cld's mutual pair
+    # arcs, sag 0.55px on a 122px chord on the pre-ruling engine, now
+    # deliver as straight rails, so the figure can legitimately ship
+    # line 13 / arc 0).  The lasting contract is the mutual-pair form
+    # ledger: every mutual pair carries an explicit delivered_form and no
+    # sub-readable arc ever ships.
+    _assert_no_sub_readable_mutual_arc(d)
 
 
 def test_cli_summary_prints_line_kinds(tmp_path):
@@ -92,8 +95,50 @@ def test_cli_summary_prints_line_kinds(tmp_path):
     expected = " / ".join(f"{k} {n}" for k, n in
                           sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
     assert f"line kinds {expected}" in r.stdout
-    assert counts.get("arc", 0) > 0
     assert "line style=" not in r.stdout
+    _assert_no_sub_readable_mutual_arc(d)
+
+
+def _assert_no_sub_readable_mutual_arc(outdir):
+    """The 2026-12-07 form ledger guard: every mutual pair delivers as
+    straight-rail / lens-double-arc / forced-arc, and any delivered arc of
+    a mutual pair reaches the readable floor (sag >= 6px, the same single
+    source the delivery ladder enforces)."""
+    import math
+    layout = json.loads(_read(os.path.join(outdir, "layout.json")))
+    cert = _cert(outdir)
+    rows = (cert["metrics"].get("mutual_pairs_exempt")
+            + cert["metrics"].get("mutual_pairs_open"))
+    closed = cert["metrics"].get("mutual_pairs_closed_count", 0)
+    saw_form = closed > 0 or rows
+    assert saw_form or not _has_mutual_pairs(layout), \
+        "mutual pairs present but the form ledger is empty"
+    for row in rows:
+        assert row.get("delivered_form") in ("straight-rail", "lens-double-arc",
+                                             "forced-arc",
+                                             "sub-readable-arc-kept"), row
+    for e in layout["edges"]:
+        key = tuple(sorted((e["a"], e["b"])))
+        others = [o for o in layout["edges"]
+                  if tuple(sorted((o["a"], o["b"]))) == key]
+        if len(others) < 2 or e["route"].get("kind") != "arc":
+            continue
+        pts = e["route"]["points"]
+        (x1, y1), (x2, y2) = pts[0], pts[-1]
+        chord = math.hypot(x2 - x1, y2 - y1)
+        dx, dy = (x2 - x1) / chord, (y2 - y1) / chord
+        sag = max(abs(-(y - y1) * dx + (x - x1) * dy)
+                  for (x, y) in pts[1:-1]) if len(pts) > 2 else 0.0
+        assert sag == 0.0 or sag >= 6.0 - 1e-6, \
+            "sub-readable mutual arc shipped: sag=%.2f" % sag
+
+
+def _has_mutual_pairs(layout):
+    seen = {}
+    for e in layout["edges"]:
+        key = tuple(sorted((e["a"], e["b"])))
+        seen[key] = seen.get(key, 0) + 1
+    return any(v >= 2 for v in seen.values())
 
 
 def test_no_loop_labels_flag_is_an_accepted_noop(legs):
