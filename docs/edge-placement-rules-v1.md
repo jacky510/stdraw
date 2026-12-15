@@ -742,3 +742,9 @@ shifting-the-burden 2/2、escalation 4/4、fixes-that-fail 2/2、tragedy-of-the-
 
 - WorkBuddy 四图（limits-to-growth / bullwhip / fixes-that-fail / shifting-the-burden）：退化弧 pass 后 8 条扁弧全部转直；I2 后置一致性在这四图上**无触发**（同框同面的边要么全弧、要么弦长差 >20%），即无副作用。
 - 金标准 8 图：见 §20.1 的基线重录（漂移仅 `growth-and-underinvestment` 3 条边）。
+
+### 21.11 2026-12-06 owner 规则（箭头中点 / 内部线全直线 / 环形间距均衡）
+
+1. **箭头一律放线段中点（缺省行为）**：方向感由箭头朝向承载；到达端箭尖不再投影到圆角框缘（旧口径下箭尖埋入框体 ~3px，拖拽时被框体遮挡）。单一判决源 `stdraw/annotations.edge_arrow_pose`（弧 = 二次贝塞尔 t=0.5 点 + 端点弦方向；折线 = 弧长中点 + 所在段切线），静态渲染 / 交互 viewer / 图例样例三处同源；交付记录 `edge.arrow` + `edge.arrow_angle`，证书报告项 `arrows_at_midpoint` 用同一函数对交付坐标复测。`@delay` 标记仍在弧长中点（`annotations` 口径不变）。
+2. **图形内部边缺省直线；弧仅保留外围 / 主环轮廓，或直线不可达时（压框 / 交叉），用弧在证书记录原因**——与 §21.4 行 3.0 / 3.1「直线是对的」同向，本条把范围从回路成员扩展到全部内部边；单一判决表即本节，勿留隐式开关。落地通道：§21.4 行 3.0 的环成员终检（straighten 终态 pass）从 arc 类扩展到 vg / poly / lane / detour 折线族——声明环成员以折线交付、且末态直弦过 `gates.STRAIGHTEN` 门（含锚位变体梯）者，终态直化为弦（`straightened_from = "loop-member-recheck"`，sag 0.0）；直弦不过门者原样保留折线（诚实降级，`loop_arc_audit` 量直弦缺陷）。非环成员的 vg 折线不在本通道内（其保留原因由证书自身块承载）。
+3. **环形模板节点间距均衡（引擎级）**：declared-loop 环的 greedy 残差交付全局 NN CV > 0.15（`RING_CV_BALANCE_TRIGGER`，manual 基线 0.070 / 语料验收带 ≤0.15）时，联合残差组合族（`_BALANCE_PER_RESIDUAL_CAP`×`_BALANCE_COMBO_CAP` 确定性上限）按（直代理交叉，全局 CV）严格更优采纳，交付记录 `meta.ring.balance`。已均衡布位字节零漂移；与 refine（`STDRAW_REFINE=1` opt-in）无关——均衡后的布位不依赖 refine 达标。

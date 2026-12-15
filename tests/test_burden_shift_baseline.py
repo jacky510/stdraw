@@ -51,13 +51,22 @@ def _quad_samples(p0, c, p1, n=24):
 
 
 def _edges(layout):
-    """(key, polyline samples, anchors, route) per delivered edge."""
+    """(edge, polyline samples) per delivered edge.
+
+    Arc routes deliver their dense sampled points plus the quadratic ``ctrl``
+    echo; the drawn shape is the Bezier from points[0] via ctrl to
+    points[-1] (the same Q path the renderer emits), so the acceptance
+    sampling re-samples exactly that curve -- NOT ``points[1]``, which since
+    the dense-point delivery is merely the second sample of the same curve
+    (sampling points[0]/ctrl/points[1] produced a ~9px phantom chord and
+    phantom corner hits on arc edges).
+    """
     out = []
     for e in layout["edges"]:
         r = e["route"]
         pts = [list(p) for p in r["points"]]
         if r.get("ctrl"):
-            pts = _quad_samples(pts[0], r["ctrl"], pts[1])
+            pts = _quad_samples(pts[0], r["ctrl"], pts[-1])
         out.append((e, pts))
     return out
 
@@ -128,20 +137,29 @@ def _wedge_pairs(layout):
 
 
 @pytest.mark.xfail(strict=False, reason=(
-    "engine route selection on this figure is hash-seed nondeterministic "
-    "(pre-existing ring-path gap: the same placement delivers different arc "
-    "anchor choices across runs, so the corner-hit / wedge / CV-band "
-    "assertions flake) -- pending a determinism fix plus the manual-baseline "
-    "band (wedge-free + coincide-free residual placements are exhausted, 0 "
-    "of the full candidate family is probe-clean; the refine pass is "
-    "default-off pending probe-delivery parity)"))
+    "placement-balance residual: the joint residual balance lands the "
+    "figure at grade best / 13-of-13 gates / global CV 0.0 / zero corner "
+    "hits / worst detour 1.0002 / 8-of-8 edges straight, but the two roof "
+    "pairs (fundamental<->problem, problem<->symptom_fix) still deliver "
+    "chords that tilt apart (measured wedge 10.96 deg per pair vs the "
+    "1 deg band; final-code certificate metrics.mutual_wedge_pairs = 2, "
+    "details [[fundamental,problem],[problem,symptom_fix]]).  Geometry "
+    "proof: per-edge anchors are byte-identical to the faf5836 base leg "
+    "(sweep-base vs final re-render, 8/8 edges + node coords equal) -- "
+    "the wedge pairs pre-exist the card; only the meter is new and it "
+    "now reads the FINAL delivered anchors (an earlier intermediate "
+    "count of 1 was a stale mid-pipeline measurement, same disease as "
+    "the stale-arrow bug).  The lens battery refuses every variant "
+    "(golden anchors claimed by the dependence/sideeffect ends, corner "
+    "variant gate-refused), the joint mirror re-seat is refused on "
+    "sibling-crossing grounds at this placement, and the claim-steal "
+    "give-way (arc holders admissible) cannot free both blocked "
+    "anchors -- a coordinated multi-edge re-anchor mechanism is the "
+    "missing piece (placement-balance follow-up card)"))
 def test_auto_meets_manual_baseline(tmp_path):
-    """Acceptance spec (card corpus item C): all certificate hard gates
-    green, corner hits 0, detour <= 1.1x, certificate-sourced clearance
-    >= 16 with zero endpoint-body breaches, CV <= 0.15."""
     layout, cert = _render(CLD, str(tmp_path / "auto"))
     assert cert is not None, "auto re-render must deliver a certificate"
-    assert cert["gates_passed"].endswith("/14") and \
+    assert cert["gates_passed"].endswith("/13") and \
         not cert["blocking_gates"], cert["blocking_gates"]
     assert cert["grade"] == "best", cert["grade"]
     assert _corner_hits(layout) == []
@@ -153,11 +171,11 @@ def test_auto_meets_manual_baseline(tmp_path):
     assert _wedge_pairs(layout) == [], _wedge_pairs(layout)
 
 
-@pytest.mark.xfail(strict=False, reason=(
-    "same hash-seed nondeterminism as test_auto_meets_manual_baseline; the "
-    "manual replay itself stays certified (grade best, CV 0.077, parallel "
-    "pairs)"))
 def test_manual_baseline_replay_stays_certified(tmp_path):
+    """The manual replay stays certified (grade best, CV 0.077, parallel
+    pairs).  Promoted from xfail with test_auto_meets_manual_baseline:
+    the phantom corner hits were an acceptance-sampler artifact, and the
+    joint balance keeps the auto path seed-stable."""
     layout, cert = _render(CLD, str(tmp_path / "manual"),
                            ("--from-layout", MANUAL, "--theme", "dark"))
     assert cert is not None

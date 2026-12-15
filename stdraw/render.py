@@ -242,8 +242,11 @@ def _edge_svg(e, labels, values, T, show_delay=True):
         d = 'M ' + ' L '.join(f'{p[0]} {p[1]}' for p in _rail)
         out = [f'<path d="{d}" fill="none" stroke="{color}" stroke-width="1.3"/>']
         import math as _m
-        (x1, y1), (x2, y2) = _rail[-2], _rail[-1]
-        ang = _m.degrees(_m.atan2(y2 - y1, x2 - x1))
+        if e.get("arrow_angle") is not None:
+            ang = e["arrow_angle"]     # midpoint pose (owner rule 2026-12-06)
+        else:
+            (x1, y1), (x2, y2) = _rail[-2], _rail[-1]
+            ang = _m.degrees(_m.atan2(y2 - y1, x2 - x1))
         ax, ay = e["arrow"]
         out.append(f'<path d="M 0 0 L -7 -3 L -7 3 Z" fill="{color}" '
                    f'transform="translate({ax} {ay}) rotate({ang:.1f})"/>')
@@ -257,10 +260,16 @@ def _edge_svg(e, labels, values, T, show_delay=True):
     else:
         d = 'M ' + ' L '.join(f'{p[0]} {p[1]}' for p in pts)
     out = [f'<path d="{d}" fill="none" stroke="{color}" stroke-width="1.3"/>']
-    # Arrow: last-segment direction
+    # Arrow: the midpoint pose from the delivery layer (edge.arrow +
+    # edge.arrow_angle, single source annotations.edge_arrow_pose); layouts
+    # exported before the midpoint rule carry no arrow_angle and fall back to
+    # the historical last-segment rendering.
     import math as _m
-    (x1, y1), (x2, y2) = pts[-2], pts[-1]
-    ang = _m.degrees(_m.atan2(y2 - y1, x2 - x1))
+    if e.get("arrow_angle") is not None:
+        ang = e["arrow_angle"]
+    else:
+        (x1, y1), (x2, y2) = pts[-2], pts[-1]
+        ang = _m.degrees(_m.atan2(y2 - y1, x2 - x1))
     ax, ay = e["arrow"]
     out.append(f'<path d="M 0 0 L -7 -3 L -7 3 Z" fill="{color}" '
                f'transform="translate({ax} {ay}) rotate({ang:.1f})"/>')
