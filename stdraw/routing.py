@@ -60,6 +60,11 @@ def adaptive_arc_k(dist):
     return max(ARC_K_MIN, min(ARC_K_MAX, k))
 
 
+def analytic_bulge_of(k, dist):
+    """Bulge (px) of an arc candidate whose ctrl offset is k * dist."""
+    return k * dist / 2.0
+
+
 def analytic_arc_ks(pa, pb, rects, cl=CLEARANCE, k_cap=2.6):
     """P3-1 (GLM-5.4 verdict 2026-12-16): minimal per-side arc curvature so
     the quad arc pa->pb clears every rect at >= cl px.  Bisection on k
@@ -433,6 +438,7 @@ class Router:
         # P3-1: analytic-bow arc candidates in the pool (manual path only;
         # the auto path keeps the fixed ladder byte-for-byte)
         self.analytic_arcs = bool(analytic_arcs)
+        self._lanes = None                 # lazy: P3-2 nested skip-arc lanes
         mutual = set()
         for a, b in edges:
             if (b, a) in set(edges) and a < b:
@@ -569,8 +575,20 @@ class Router:
                     chord_blocked = True
                     break
             if chord_blocked:
+                lanes = self._skip_lanes()
                 for pav, pbv in self._anchor_variants(a, b):
-                    for s, ka in analytic_arc_ks(pav, pbv, rects).items():
+                    offered = dict(analytic_arc_ks(pav, pbv, rects))
+                    # P3-2 port-first nesting: family members take ranked
+                    # lanes (longest sweep = outermost = largest bulge) on
+                    # their assigned side, replacing the per-edge minimal
+                    # side choice that made siblings cross (S3-wef v12).
+                    if idx in lanes:
+                        side, bulge = lanes[idx]
+                        k_lane = 2.0 * bulge / max(
+                            math.hypot(pbv[0] - pav[0], pbv[1] - pav[1]),
+                            1.0)
+                        offered = {side: k_lane}
+                    for s, ka in offered.items():
                         vx2, vy2 = pbv[0] - pav[0], pbv[1] - pav[1]
                         d2 = math.hypot(vx2, vy2) or 1.0
                         u2x, u2y = norm(-vy2, vx2)
@@ -2126,6 +2144,59 @@ class Router:
                         handled.add(j)
         return routes
 
+    LANE_STEP = 24.0              # px between nested skip-arc lanes
+
+    def _skip_lanes(self):
+        """P3-2 port-first prototype: nested skip-arc lanes per (departure
+        node, corridor axis) family of chord-blocked edges.  The LONGEST
+        sweep takes the outermost lane (largest bulge); each member's bulge
+        = family baseline (smallest member-feasible bulge on the family's
+        majority side) + rank * LANE_STEP.  Deterministic; computed once."""
+        if self._lanes is not None:
+            return self._lanes
+        fams = {}
+        for i, (a, b) in enumerate(self.edges):
+            rects = [n for v, n in self.N.items() if v not in (a, b)]
+            pa, pb = self._anchors(a, b, 0)
+            pts = sample_polyline([pa, pb])
+            if not any(min(dist_point_rect(px, py, cx, cy, hw, hh)
+                           for (px, py) in pts) < self.cl
+                       for (cx, cy, hw, hh) in rects):
+                continue
+            aks = analytic_arc_ks(pa, pb, rects)
+            if not aks:
+                continue
+            dist = math.hypot(pb[0] - pa[0], pb[1] - pa[1]) or 1.0
+            axis = "v" if abs(pb[0] - pa[0]) <= abs(pb[1] - pa[1]) else "h"
+            fams.setdefault((a, axis), []).append((i, dist, aks))
+        lanes = {}
+        for (node, axis), members in fams.items():
+            if len(members) < 2:
+                for i, _d, aks in members:
+                    s = sorted(aks)[0]
+                    lanes[i] = (s, analytic_bulge_of(aks[s], _d))
+                continue
+            members.sort(key=lambda t: -t[1])
+            majority = 1 if sum(1 for _i, _d, aks in members
+                                if 1 in aks) >= len(members) / 2.0 else -1
+            usable = [m for m in members if majority in m[2]]
+            if len(usable) < 2:
+                for i, _d, aks in members:
+                    s = sorted(aks)[0]
+                    lanes[i] = (s, analytic_bulge_of(aks[s], _d))
+                continue
+            b_base = min(analytic_bulge_of(m[2][majority], m[1])
+                         for m in usable)
+            for rank, (i, dist, aks) in enumerate(usable):
+                lanes[i] = (majority,
+                            b_base + rank * self.LANE_STEP)
+            for i, _d, aks in members:      # non-majority members: own side
+                if i not in lanes:
+                    s = sorted(aks)[0]
+                    lanes[i] = (s, analytic_bulge_of(aks[s], _d))
+        self._lanes = lanes
+        return lanes
+
     def fan_arc_nest(self, routes, frozen=(), budget=None,
                      uncross_pairs=False):
         """P3-2 (GLM-5.4 verdict 2026-12-16): sibling skip-arcs departing
@@ -2235,10 +2306,8 @@ class Router:
         for a in range(len(items)):
             for b in range(a + 1, len(items)):
                 i, j = items[a], items[b]
-                if i not in arc_set or j not in arc_set:
-                    continue
-                if not (set(self.edges[i]) & set(self.edges[j])):
-                    continue
+                if i not in arc_set and j not in arc_set:
+                    continue        # at least one flip-able arc per pair
                 if seg_hit([q(p) for p in routes[i]["points"]],
                            [q(p) for p in routes[j]["points"]]):
                     pairs.append((i, j))
@@ -2249,17 +2318,17 @@ class Router:
             return seg_hit([q(p) for p in routes[i]["points"]],
                            [q(p) for p in routes[j]["points"]])
 
+        pre_vis_total = {}
+
         for (i, j) in pairs:
             # candidate flips: {single i, single j, both} (both = nest the
             # siblings to the opposite side together).  uncross_pairs mode
             # requires the PAIR to stop crossing (a flip that merely moves
             # the crossing elsewhere is rejected -- measured: neutral flips
             # kept v at 12 on S3-wef while t improved).
-            plans = []
-            if not uncross_pairs:
-                plans = [{i}, {j}, {i, j}]
-            else:
-                plans = [{i}, {j}, {i, j}]
+            plans = [{i}, {j}, {i, j}]
+            for t_ in {x for f in plans for x in f}:
+                pre_vis_total.setdefault(t_, delivered_vis_pairs(t_))
             done = False
             for flip_set in plans:
                 saved = {}
@@ -2294,7 +2363,10 @@ class Router:
                     continue
                 ok = True
                 for t_ in flip_set:
-                    if not floor_ok(t_):
+                    # total delivered visual pairs of the flipped edge must
+                    # not increase (anti-whack-a-mole: dodging pair X must
+                    # not create crossings with anyone else)
+                    if not floor_ok(t_) or                             delivered_vis_pairs(t_) > pre_vis_total[t_]:
                         ok = False
                         break
                 if ok and uncross_pairs and pair_crossed(i, j):
