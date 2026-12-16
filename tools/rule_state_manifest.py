@@ -20,7 +20,7 @@ import sys
 
 WT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SWEEP = os.path.join(WT, "build", "sweep")
-MANIFEST = os.path.join(WT, "build", "sweep", "manifest.json")
+MANIFEST = os.path.join(WT, "tests", "data", "v4_rule_state_manifest.json")
 LEDGER = os.path.join(WT, "intentional_changes.md")
 
 FIGS = ([("wb:" + n) for n in ("tragedycloud-10", "bullwhip-10",
@@ -89,7 +89,7 @@ def main():
         base = row["base"].get("hash")
         if cur == base:
             rows.append((name, "unchanged-pass"))
-        elif name in reg:
+        elif name.split(":")[-1] in reg:
             rows.append((name, "intentional-registered-pass"))
         else:
             fails.append("%s: UNEXPECTED DRIFT (base %s -> cur %s)"
