@@ -229,12 +229,19 @@ def regularize(grid, widths, card_h, pitch=None, origin=None,
     py = pitch[1] if pitch else card_h + GAP_Y
     # check-8 budget clamp: content height + margins <= 800 (row-pitch
     # compression, the credit v13c lesson).  Never below card_h + 40.
+    # E10 (GLM-5.4 verdict R11, 2026-12-16): the clamp applies only to the
+    # DERIVED pitch.  An explicit "pitch" in a manual JSON is the author's
+    # own caliber -- a hand-drawn layout is not a mechanical grid
+    # (jacky manual-caliber rulings); compressing it silently distorts
+    # replay geometry vs the structure the author (or the rasterized
+    # track) actually specified (V5/e3: wef k11/k15 dropped certified_b
+    # at the clamped ~86px vs true 120).
     if rows_present is not None and len(rows_present) > 1:
         extent_rows = max(rows_present) - min(rows_present)
     else:
         extent_rows = max((r for (_c, r) in grid.values())) - \
             min((r for (_c, r) in grid.values()))
-    if extent_rows > 0:
+    if pitch is None and extent_rows > 0:
         budget = (VIEW_H_BUDGET - VIEW_H_MARGINS - card_h) / extent_rows
         py = max(card_h + PITCH_Y_MIN_GAP, min(py, budget))
     px = _even(px)
