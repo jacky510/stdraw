@@ -119,14 +119,9 @@ def detect_axial_web(graph, why=None):
         if why is not None:
             why["reason"] = "core too small (<4 nodes)"
         return None
-    if len(core) <= 10:
-        # INTERIM family gate (round-2): n>10 only -- same measured
-        # conflict as flow-grid (corpus random-n10 figures carry k=4..6
-        # cycles through their max-degree node just like the founder
-        # fixture); n=10 activation awaits the owner ruling.
-        if why is not None:
-            why["reason"] = "n<=10: below the interim axial-web family gate"
-        return None
+    # family gate note (v4 rule table, 2026-12-16): the interim n>10 gate is
+    # REMOVED -- activation is decided by stdraw.family_rules.match
+    # (rule row R1), not by a node-count switch.
     adj = _adj(edges)
     deg = {v: len(adj.get(v, ())) for v in core}
     # seed node: max degree, tie smallest id
@@ -261,6 +256,7 @@ def place_axial_web(plan, nodes, widths, card_h, cfg, edges):
         return into_c and (frm or not (nb_all - {c}))
 
     side_count = {u: {"L": 0, "R": 0}, v: {"L": 0, "R": 0}}
+    on_line_ids = []
     # band mirror-pair caliber (fixture): band members alternate sides as
     # mirror pairs; the starting side AVOIDS the arc side already occupying
     # that band (v band carries the last arcA node on the right -> v-band
@@ -294,6 +290,7 @@ def place_axial_web(plan, nodes, widths, card_h, cfg, edges):
                     on_line_target = _wing_nb[0]
                     _axis_c = _axis_nb[0]
             if on_line_target is not None:
+                on_line_ids.append(x_)
                 pos[x_] = (cx + pos[on_line_target]) / 2.0
                 y[x_] = (y[_axis_c] + y[on_line_target]) / 2.0
                 continue
@@ -336,7 +333,8 @@ def place_axial_web(plan, nodes, widths, card_h, cfg, edges):
             y[n_] = cfg.park_y
             strip_x += widths[n_] + cfg.min_gap
     meta = {"axial_web": {"axis": [u, v], "cycle": list(cycle),
-                          "arcA": list(arcA), "arcB": list(arcB)}}
+                          "arcA": list(arcA), "arcB": list(arcB),
+                          "on_line": list(on_line_ids)}}
     return pos, y, meta
 
 

@@ -210,6 +210,11 @@ def scene_from_auto(v4: dict) -> dict:
             "comb": v4["meta"].get("comb"),
             # lens-chain mode certificate caliber (pure 2-cycle figures)
             "lens": v4["meta"].get("lens"),
+            # family-rule mode certificate calibers (v4 rule table):
+            # flow-grid chain/branch + axial-web axis/mirror + the rule row
+            "flow_grid": v4["meta"].get("flow_grid"),
+            "axial_web": v4["meta"].get("axial_web"),
+            "family_rule": v4["meta"].get("family_rule"),
             # ref-scrubbed: deterministic mode-decision audit trail (which rule
             # hit, why, trial gate, legacy band exemption)
             "mode_decision_trace": v4["meta"].get("mode_decision_trace"),
@@ -1315,6 +1320,14 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
     # ring; gates = the layered regularity set + the lens contract
     lens_mode = scene.get("placement") == "lens-chain"
     lens = scene.get("lens") or {}
+    # family-rule modes (v4 rule table, 2026-12-16): flow-grid / axial-web
+    # certificate calibers (chain pitch CV + branch columns / axis
+    # adherence + line mirror); the mechanical-grid regularity family is
+    # demoted for both (owner v3-B4 ruling; ADR-0018/0019 analogy).
+    flow_grid_mode = scene.get("placement") == "flow-grid"
+    axial_web_mode = scene.get("placement") == "axial-web"
+    flow_grid = scene.get("flow_grid") or {}
+    axial_web = scene.get("axial_web") or {}
     # P1-2 (owner ruling; docs/adr/ADR-0008): manual coordinates (--from-layout) are
     # exempt from the two automatic-pipeline structural checks — same caliber
     # as check.py 6a/9 ("manual: N/A"). Layered-mode gate slots read "N/A";
@@ -1328,7 +1341,8 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
     dense_on = bool(dense.get("triggered"))
     dense_hub = dense.get("hub")
     layered_mode = not (ring_mode or column_mode or sym_mode or bowtie_mode
-                        or spine_mode or comb_mode or radial_mode or lens_mode)
+                        or spine_mode or comb_mode or radial_mode or lens_mode
+                        or flow_grid_mode or axial_web_mode)
     # planarization degrade ladder (docs/planarization-degrade-contract.md):
     # L1 = witness-marked planarized drawing (crossed-certified caliber);
     # L2 = generic path + honest planarization_deferred record.  L0 scenes
@@ -1517,7 +1531,9 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
         pitch_uniform=pitch_uniform, snap_rate=snap_rate,
         mutual_min_sep=mutual_min_sep,
         mutual_pairs_closed=mutual_pairs_closed,
-        pair_infos=pair_infos)
+        pair_infos=pair_infos,
+        flow_grid_mode=flow_grid_mode, axial_web_mode=axial_web_mode,
+        flow_grid=flow_grid, axial_web=axial_web)
     g = build_gates(_gctx)
     g_pass = sum(1 for v in g.values() if v is True)
     # n_gates counts REAL boolean gates only: audit annotation entries

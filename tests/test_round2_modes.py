@@ -75,17 +75,23 @@ loop xauto1 "tidaiyizhi" "B" [demand, extraction, stock, scarcity, efficiency, s
 
 
 class TestFlowGrid:
-    def test_detect_interim_family_gate(self):
-        # INTERIM (this card): the family gate is n>10 -- at n=10 the mode
-        # fires on corpus randoms too (their longest chains measure 9-10/10,
-        # indistinguishable from the target trio), breaking the n<=10
-        # byte-freeze bottom line; activation awaits the owner ruling.
+    def test_detect_family_gate_v4(self):
+        # v4 rule table (owner ruling 2026-12-16): the interim n>10 gate is
+        # REMOVED -- the detector keeps its STRUCTURAL condition only
+        # (0.5n chain), so it fires even on short-chain classics; the RULE
+        # TABLE (L_main >= 9 ∧ k_core >= 4) is what keeps them out of the
+        # family.  Both layers asserted here.
         g8 = _load_cld(os.path.join(ROOT, "benchmarks/corpus/classic/bullwhip.cld"))
-        assert detect_flow_grid(g8) is None
+        assert detect_flow_grid(g8) is not None   # structural condition fires
+        from stdraw import family_rules as _fr
+        m = _fr.match(g8, sorted(g8.node_ids()),
+                      {v: 140 for v in g8.node_ids()}, 44,
+                      type("_Cfg", (), {"min_gap": 16.0, "target_w": 900.0,
+                                        "top": 40.0, "pitch": 56.0,
+                                        "park_y": 40.0})())
+        assert m["rule"] not in ("R1", "R2")      # rule table keeps it out
         g = _tragedy_graph()
-        why = {}
-        assert detect_flow_grid(g, why=why) is None
-        assert "interim" in why.get("reason", "")
+        assert detect_flow_grid(g) is not None   # fires structurally at n=10
 
     def test_trial_gate_and_row_order(self):
         g = _tragedy_graph()
@@ -116,14 +122,13 @@ class TestAxialWeb:
                     "arcA": ["extraction", "stock"],
                     "arcB": ["price"]}
 
-    def test_detect_interim_family_gate(self):
-        # INTERIM (this card): n>10 only -- corpus random-n10 figures carry
-        # k=4..6 cycles through their max-degree node exactly like the
-        # founder fixture; n=10 activation awaits the owner ruling.
+    def test_detect_family_gate_v4(self):
+        # v4 rule table (owner ruling 2026-12-16): the interim n>10 gate is
+        # REMOVED; the detector keeps its structural conditions only (the
+        # founder's constraint cycle fires at n=10; rule-table match decides
+        # the family, the trial gate + adoption bar decide delivery).
         g = _tragedy_graph()
-        why = {}
-        assert detect_axial_web(g, why=why) is None
-        assert "interim" in why.get("reason", "")
+        assert detect_axial_web(g) is not None
 
     def test_fixture_plan_structure(self):
         # the founder-fixture reading the construction implements

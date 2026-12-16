@@ -38,15 +38,10 @@ def detect_flow_grid(graph, why=None):
         if why is not None:
             why["reason"] = "core too small (<4 nodes)"
         return None
-    if len(core) <= 10:
-        # INTERIM family gate (round-2): n>10 only.  Measured conflict
-        # (this card): at n=10 the mode fires on the corpus randoms too
-        # (their longest chains are 9-10/10, indistinguishable from the
-        # target trio), breaking the n<=10 byte-freeze regression bottom
-        # line -- activation at n=10 awaits the owner ruling on this card.
-        if why is not None:
-            why["reason"] = "n<=10: below the interim flow-grid family gate"
-        return None
+    # family gate note (v4 rule table, 2026-12-16): the interim n>10 gate is
+    # REMOVED -- activation is now decided by stdraw.family_rules.match
+    # (rule rows R1/R2), not by a node-count switch (owner global red line:
+    # no exception lists, no n gates in the rule table).
     thresh = max(2, -(-len(core) // 2))          # ceil(0.5n)
     adj = _adj(edges)
     best = None

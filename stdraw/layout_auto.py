@@ -2536,13 +2536,17 @@ def _place_lens(st):
 # inserted after _place_lens, before _place_layered; registry wiring in
 # mode_registry.py.  Anchor: the _place_layered def line (must be unique).
 
-def _constructed_trial(pos, y, nodes, widths, card_h, cfg, edges, why=None):
+def _constructed_trial(pos, y, nodes, widths, card_h, cfg, edges, why=None,
+                       stats=None):
     """Shared trial gate for the pre-layered constructed modes (flow-grid /
     axial-web).  SAME hard-gate caliber as _ring_trial's gate: pairwise card
     gap >= min_gap-2, router-theory crossings <= 2, box press = 0, edge-box
     clearance >= cfg.clearance, anchor smoothing >= ANCHOR_MIN_DEG,
-    mutual-pair separation >= 4px.  Returns routes on pass, None on fail
-    (with why['reason'] set) -- the fallback stays layered, byte-for-byte."""
+    mutual-pair separation >= 4px, DELIVERED visual crossings == 0 (fan-pair
+    caliber, after repair-chain parity).  Returns the repair-parity routes
+    on pass, None on fail (with why['reason'] set) -- the fallback stays
+    byte-for-byte.  stats (optional dict) records router_crossings /
+    visual_crossings for the family adoption bar (v4: R1/R2 质量门 0 交叉)."""
     from .routing import min_pair_dist, sample_polyline, ANCHOR_MIN_DEG
     vs = sorted(nodes)
     for i in range(len(vs)):
@@ -2557,33 +2561,41 @@ def _constructed_trial(pos, y, nodes, widths, card_h, cfg, edges, why=None):
     nodes_px = {v: (pos[v], y[v], widths[v], card_h) for v in nodes}
     router = Router(nodes_px, edges, cfg.clearance, cfg.pitch)
     routes = router.route_all()
-    if router.final_crossing_pairs(routes) > 2:
+    _xc = router.final_crossing_pairs(routes)
+    if stats is not None:
+        stats["router_crossings"] = _xc
+    if _xc > 2:
         if why is not None:
             why["reason"] = "trial gate: router-theory crossings > 2"
         return None
-        # delivered hard-gate caliber (round-2): the certificate counts
-        # pairwise segment intersections INCLUDING fan pairs -- the
-        # trial gate enforces the SAME bar (router-theory crossings
-        # cannot see fan Xs on a single-row construction)
-        from .metrics import _cert_visual_crossing_scan as _vcs
-        _trial_einfos = [{"a": a, "b": b} for a, b in edges]
-        _trial_polys = {i: [tuple(p) for p in info["points"]]
-                        for i, info in routes.items()}
-        # delivery-parity: the delivery repair chain (coincide / midband
-        # / fan_spread, no freeze on these engines) runs AFTER this
-        # trial -- replicate it here so the gate measures what will
-        # actually be delivered (measured: a single-row construction
-        # routes clean but fans out under repair)
-        routes = router.coincide_reroute(routes)
-        routes = router.midband_reanchor(routes)
-        routes = router.fan_spread(routes)
-        _trial_polys = {i: [tuple(p) for p in info["points"]]
-                        for i, info in routes.items()}
-        if len(_vcs(_trial_einfos, _trial_polys)) > 0:
-            if why is not None:
-                why["reason"] = ("trial gate: delivered visual "
-                                 "crossings > 0 (fan-pair caliber)")
-            return None
+    # delivered hard-gate caliber (round-2): the certificate counts pairwise
+    # segment intersections INCLUDING fan pairs -- the trial gate enforces
+    # the SAME bar (router-theory crossings cannot see fan Xs on a
+    # single-row construction).  v4 fix (T1 root cause): this scan ran DEAD
+    # under the ">2 -> return None" branch since round-2 -- measured: a
+    # single-row construction routes clean but fans out under repair, and
+    # the trial passed while the delivery carried fan Xs.  Un-nested and
+    # paired with repair-chain parity: the returned routes ARE the
+    # repair-chain output, so the gate measures what gets delivered.
+    from .metrics import _cert_visual_crossing_scan as _vcs
+    _trial_einfos = [{"a": a, "b": b} for a, b in edges]
+    # delivery-parity: the delivery repair chain (coincide / midband /
+    # fan_spread, no freeze on these engines) runs AFTER this trial --
+    # replicate it here so the gate measures (and returns) what will
+    # actually be delivered
+    routes = router.coincide_reroute(routes)
+    routes = router.midband_reanchor(routes)
+    routes = router.fan_spread(routes)
+    _trial_polys = {i: [tuple(p) for p in info["points"]]
+                    for i, info in routes.items()}
+    _vis = _vcs(_trial_einfos, _trial_polys)
+    if stats is not None:
+        stats["visual_crossings"] = len(_vis)
+    if len(_vis) > 0:
+        if why is not None:
+            why["reason"] = ("trial gate: delivered visual "
+                             "crossings > 0 (fan-pair caliber)")
+        return None
     for i, info in routes.items():
         if info.get("press", 0):
             if why is not None:
@@ -2634,12 +2646,14 @@ def _flowgrid_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
         if why is not None:                        # recorded, never silent
             why["reason"] = "trial: construction failed (%s)" % type(_exc).__name__
         return None
+    _stats = {}
     _routes = _constructed_trial(pos, y, nodes, widths, card_h, cfg,
-                                 edges, why=why)
+                                 edges, why=why, stats=_stats)
     if _routes is None:
         return None
     plan["placed"] = (pos, y, meta)
     plan["routes"] = _routes
+    plan["trial_stats"] = _stats
     return plan
 
 
@@ -2653,13 +2667,113 @@ def _axial_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
         if why is not None:
             why["reason"] = "trial: construction failed (%s)" % type(_exc).__name__
         return None
+    _stats = {}
     _routes = _constructed_trial(pos, y, nodes, widths, card_h, cfg,
-                                 edges, why=why)
+                                 edges, why=why, stats=_stats)
     if _routes is None:
         return None
     plan["placed"] = (pos, y, meta)
     plan["routes"] = _routes
+    plan["trial_stats"] = _stats
     return plan
+
+
+def _family_adoption_bar(st, key, rule_label):
+    """v4 R1/R2 质量门 adoption bar (v4 plan T5 invariant "0 交叉"): the
+    trial already enforces hard gates + delivered visual == 0; adoption
+    additionally requires 0 router-theory crossings -- a family delivery
+    must never grade worse than best on crossings (ci B2 pins the corpus
+    randoms to grade best; a 1-2-crossing family adoption would downgrade
+    them uncertified).  A refused adoption keeps the figure byte-for-byte
+    on the existing chain AND leaves no trace row (the rule row is
+    unchanged, so the rule-table state anchoring requires identical bytes;
+    refusals are auditable deterministically via
+    tools/rule_table_crosscheck.py)."""
+    plan = st.plans[key]
+    if plan is None:
+        return False
+    ts = plan.get("trial_stats") or {}
+    if ts.get("router_crossings", 0) != 0:
+        st.plans[key] = None
+        return False
+    return True
+
+
+def _family_rule_slot(st):
+    """Family rule table slot (v4 rule table, tier 0): ONE table decides
+    the layout family by computable criteria (stdraw.family_rules.match);
+    R1 -> axial-web, R2 -> flow-grid, both trial-gated (hard gates +
+    delivered visual == 0 + the 0-crossing adoption bar).  R3/R4/R5 keep
+    the existing structural chain.  Trace rows land ONLY on adoption: a
+    refused candidate keeps every delivered byte (rule row unchanged ->
+    rule-table state anchoring requires identical output); adoption is the
+    registered intentional change."""
+    from . import family_rules as _fr
+    m = _fr.match(st.graph, st.nodes, st.widths, st.card_h, st.cfg)
+    st.family_rule = m
+    _fwhy = {"reason": m["why"]}
+    if m["family"] == "axial-web":
+        st.plans["fam_axial"] = _axial_trial(dict(m["plan"]), st.nodes,
+                                             st.widths, st.card_h, st.cfg,
+                                             st.edges, why={})
+        if _family_adoption_bar(st, "fam_axial", "family-rule R1 axial-web"):
+            st.rule_hit("family-rule R1 axial-web", 0, True,
+                        st.plans["fam_axial"], _fwhy, {})
+    elif m["family"] == "flow-grid":
+        st.plans["fam_flow"] = _flowgrid_trial(dict(m["plan"]), st.nodes,
+                                               st.widths, st.card_h, st.cfg,
+                                               st.edges, why={})
+        if _family_adoption_bar(st, "fam_flow", "family-rule R2 flow-grid"):
+            st.rule_hit("family-rule R2 flow-grid", 0, True,
+                        st.plans["fam_flow"], _fwhy, {})
+
+
+def _fam_grid_snap(pos, y):
+    """2px even-grid snap (delivery contract: all coordinates integer, on
+    the 2px grid) -- the two constructed modes emit fractional band
+    positions (depth interpolation); snapping keeps axis/mirror properties
+    (equal coordinates stay equal under symmetric rounding)."""
+    pos = {v: int(2 * round(xx / 2.0)) for v, xx in pos.items()}
+    y = {v: int(2 * round(vv / 2.0)) for v, vv in y.items()}
+    return pos, y
+
+
+def _place_fam_axial(st):
+    """Place: family-rule R1 axial-web plan consumption (mirror of
+    _place_lens; family_rule record rides pos_meta -> scene/meta)."""
+    plan = st.plans["fam_axial"]
+    pos, y, meta = plan["placed"]
+    pos, y = _fam_grid_snap(pos, y)
+    deg0 = [v for v in st.nodes if not st.adj.get(v)]
+    rows = [[v for v in st.nodes if y[v] == yy]
+            for yy in sorted({y[v] for v in st.nodes})]
+    pos_meta = dict(meta)
+    pos_meta["family_rule"] = dict(st.family_rule["criteria"],
+                                   rule=st.family_rule["rule"],
+                                   family=st.family_rule["family"],
+                                   version=st.family_rule["version"],
+                                   why=st.family_rule["why"], adopted=True)
+    st.pos, st.y, st.deg0, st.rows = pos, y, deg0, rows
+    st.engine, st.pos_meta = "axialweb-construct", pos_meta
+
+
+def _place_fam_flow(st):
+    """Place: family-rule R2 flow-grid plan consumption (mirror of
+    _place_fam_axial)."""
+    plan = st.plans["fam_flow"]
+    pos, y, meta = plan["placed"]
+    pos, y = _fam_grid_snap(pos, y)
+    deg0 = [v for v in st.nodes if not st.adj.get(v)]
+    rows = [[v for v in st.nodes if y[v] == yy]
+            for yy in sorted({y[v] for v in st.nodes})]
+    pos_meta = dict(meta)
+    pos_meta["family_rule"] = dict(st.family_rule["criteria"],
+                                   rule=st.family_rule["rule"],
+                                   family=st.family_rule["family"],
+                                   version=st.family_rule["version"],
+                                   why=st.family_rule["why"], adopted=True)
+    st.pos, st.y, st.deg0, st.rows = pos, y, deg0, rows
+    st.engine, st.pos_meta = "flowgrid-construct", pos_meta
 
 
 def _place_layered(st):
@@ -5098,6 +5212,24 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
         return v4
     if (getattr(cfg, "hints_main", None) or getattr(cfg, "hints_main_nodes", None)
             or getattr(cfg, "hints_pairs", None)):
+        return v4
+    # family rule table (v4 plan section 2): when the R1/R2 slot adopted
+    # the delivery in-chain, the portfolio must not flip the family -- the
+    # rule-table state anchoring keys the regression on the delivered
+    # family.  Recorded honestly, no silent skip.
+    if ((v4.get("meta") or {}).get("family_rule") or {}).get("adopted"):
+        v4.setdefault("meta", {})["portfolio"] = {
+            "portfolio_winner": "family-rule",
+            "adopted": False,
+            "n_nodes": n,
+            "arm": "family-rule-skip",
+            "quick_trace": [],
+            "finalists": {},
+            "candidate_errors": {},
+            "reason": ("family rule table adopted the delivery in-chain; "
+                       "rule-table state anchoring keeps the family "
+                       "delivery (v4 plan section 2)"),
+        }
         return v4
     widths, card_h = cand["widths"], cand["card_h"]
     edges = list((e.a, e.b) for e in graph.edges)
