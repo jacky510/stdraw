@@ -2168,34 +2168,82 @@ class Router:
                 continue
             dist = math.hypot(pb[0] - pa[0], pb[1] - pa[1]) or 1.0
             axis = "v" if abs(pb[0] - pa[0]) <= abs(pb[1] - pa[1]) else "h"
-            fams.setdefault((a, axis), []).append((i, dist, aks))
+            fams.setdefault((a, axis), []).append((i, dist, aks, pa, pb))
         lanes = {}
         for (node, axis), members in fams.items():
             if len(members) < 2:
-                for i, _d, aks in members:
+                for i, _d, aks, _pa, _pb in members:
                     s = sorted(aks)[0]
                     lanes[i] = (s, analytic_bulge_of(aks[s], _d))
                 continue
             members.sort(key=lambda t: -t[1])
-            majority = 1 if sum(1 for _i, _d, aks in members
-                                if 1 in aks) >= len(members) / 2.0 else -1
+            # P3-2 port-first, exterior-lane rule (the human skip-arc
+            # insight): when the family sits in the OUTERMOST occupied
+            # column, the canvas-exterior side is conflict-free by
+            # construction (no crossing edge can ever enter it) -- prefer
+            # it over the interior corridor where couplers live.
+            pref = self._exterior_side(node, axis, members)
+            majority = pref if (pref is not None
+                                and sum(1 for _i, _d, aks, _pa, _pb in members
+                                        if pref in aks) >= len(members) / 2.0) \
+                else (1 if sum(1 for _i, _d, aks, _pa, _pb in members
+                               if 1 in aks) >= len(members) / 2.0 else -1)
             usable = [m for m in members if majority in m[2]]
             if len(usable) < 2:
-                for i, _d, aks in members:
+                for i, _d, aks, _pa, _pb in members:
                     s = sorted(aks)[0]
                     lanes[i] = (s, analytic_bulge_of(aks[s], _d))
                 continue
             b_base = min(analytic_bulge_of(m[2][majority], m[1])
                          for m in usable)
-            for rank, (i, dist, aks) in enumerate(usable):
+            for rank, (i, dist, aks, _pa, _pb) in enumerate(usable):
                 lanes[i] = (majority,
                             b_base + rank * self.LANE_STEP)
-            for i, _d, aks in members:      # non-majority members: own side
+            for i, _d, aks, _pa, _pb in members:   # others: own side
                 if i not in lanes:
                     s = sorted(aks)[0]
                     lanes[i] = (s, analytic_bulge_of(aks[s], _d))
         self._lanes = lanes
         return lanes
+
+    def _exterior_side(self, node, axis, members):
+        """(+1|-1|None): the canvas-exterior bow side for a family whose
+        departure node is `node`.  For a vertical corridor: no boxes WEST
+        of the node's column within the family's y-span => the west lane
+        is exterior (nothing can ever cross it); likewise east."""
+        if axis != "v":
+            return None
+        nx = self.N[node][0]
+        y_lo, y_hi = math.inf, -math.inf
+        for _i, _d, _aks, pa, pb in members:
+            y_lo = min(y_lo, pa[1], pb[1])
+            y_hi = max(y_hi, pa[1], pb[1])
+        west = east = 0
+        for (cx, cy, hw, hh) in self.N.values():
+            if abs(cx - nx) <= hw + 1e-9:
+                continue                      # the family's own column
+            if cy + hh < y_lo or cy - hh > y_hi:
+                continue                      # outside the family's y-span
+            if cx < nx:
+                west += 1
+            elif cx > nx:
+                east += 1
+        if west == 0 and east > 0:
+            x_dir = -1                        # exterior lane is WEST
+        elif east == 0 and west > 0:
+            x_dir = 1                         # exterior lane is EAST
+        else:
+            return None
+        # map x-direction to a bow side: side s offsets the ctrl along
+        # normal (ux, uy) = norm(-vy, vx); a vertical chord has ux = -sign(vy)
+        _i, _d, aks, pa, pb = members[0]
+        vy = pb[1] - pa[1]
+        ux = -1.0 if vy > 0 else 1.0
+        s = x_dir * ux
+        if s in (-1, 1) and any(s in m[2] for m in members):
+            return s
+        return None
+
 
     def fan_arc_nest(self, routes, frozen=(), budget=None,
                      uncross_pairs=False):

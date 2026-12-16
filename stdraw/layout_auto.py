@@ -4988,15 +4988,6 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
                 # candidate was chosen on is exact for crossings/press/
                 # clearance but only approximate for line hugging)
                 _rec["delivered"] = _info
-    # P3-0 (GLM-5.4 verdict 2026-12-16 §3.2, jacky GO): face-slot
-    # allocation + anchor-membership guarantee -- hint/manual path ONLY
-    # (the auto path never enters: zero-hint deliveries stay byte-
-    # identical by construction).  Fixed per-cluster budget, floor-tuple
-    # guarded acceptance, honest unresolved records.
-    if manual is not None and os.environ.get("STDRAW_P3_SLOT", "1") != "0":
-        routes, _p3 = _p3_face_slot_pass(nodes_px, widths, card_h, edges,
-                                         routes, router,
-                                         from_meta=from_meta)
     # M2-A quantize-then-measure accounting boundary: the router-theory
     # crossing count is taken on DELIVERED-precision coordinates, so the
     # stored router_cross_pairs and the certificate's delivered-geometry
@@ -5028,7 +5019,20 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
     # acceptance keeps already-optimal layered canvases byte-identical.
     _hotspot = (None, None)
     _rerouted = False
-    if manual is None and not str(engine).endswith("-construct"):
+    # P3-2 (2026-12-17): the hotspot reroute now also serves the HINT
+    # path.  On the manual path the frozen set grows by the USER-DESIGNED
+    # edges (style / anchors / waypoints -- those are contracts), but
+    # ENGINE fallback routes (wrap / line / vg chosen by the router) are
+    # the engine's own delivery and stay reroute-eligible: measured on
+    # S3-wef, a single water->desal wrap crossed 4-5 sibling edges while
+    # gate-clean vg separations existed in the pool.  Strict-improvement
+    # acceptance is unchanged.
+    if not str(engine).endswith("-construct"):
+        if manual is not None:
+            _cfrozen |= {i for i, (a, b) in enumerate(edges)
+                         if manual_styles.get((a, b))
+                         or manual_anchors.get((a, b))
+                         or manual_wps.get((a, b))}
         _hotspot = _visual_hotspot_reroute(router, routes, edges,
                                            cfg.clearance, skip=_cfrozen)
         if _hotspot[1] < _hotspot[0]:
@@ -5038,6 +5042,20 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
                     "before": _hotspot[0], "after": _hotspot[1]}
             print("[stdraw] visual hotspot reroute: %d -> %d crossing(s)"
                   % _hotspot)
+    # P3-0 (GLM-5.4 verdict 2026-12-16 §3.2, jacky GO): face-slot
+    # allocation + anchor-membership guarantee -- hint/manual path ONLY.
+    # Runs AFTER the hotspot reroute: the hotspot moves edges onto
+    # candidates whose endpoints may sit off the 16-anchor set (anchor_snap
+    # has already run inside the chain), so membership is re-guaranteed
+    # here, then the nest takes one more sweep at any fan pairs the
+    # reroute created.  Fixed per-cluster budget, floor-tuple guarded
+    # acceptance, honest unresolved records.
+    if manual is not None and os.environ.get("STDRAW_P3_SLOT", "1") != "0":
+        routes, _p3 = _p3_face_slot_pass(nodes_px, widths, card_h, edges,
+                                         routes, router,
+                                         from_meta=from_meta)
+        if _rerouted and router.fan_arc_nest(routes, frozen=_cfrozen):
+            _timing.mark("repair:fan_arc_nest_post")
 
     # routing-exit veto of the joint decision table (edgestyle §21): a
     # delivered shape that contradicts the table on an owner-ruled row is
