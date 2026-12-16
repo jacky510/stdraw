@@ -3250,7 +3250,7 @@ def _plan_routes(graph, nodes, edges, pos, y, widths, card_h, engine,
                                     getattr(graph, "loops", [])) \
             if len(nodes) > 10 else None
     router = Router(nodes_px, edges, cfg.clearance, cfg.pitch, presets=er_presets,
-                    arc_pref=_arc_pref)
+                    arc_pref=_arc_pref, analytic_arcs=manual is not None)
     routes = router.route_all()
     if er_presets is not None:
         # spec §5 step 7: bounded deterministic local re-enumeration for

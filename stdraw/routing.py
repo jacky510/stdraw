@@ -60,6 +60,58 @@ def adaptive_arc_k(dist):
     return max(ARC_K_MIN, min(ARC_K_MAX, k))
 
 
+def analytic_arc_ks(pa, pb, rects, cl=CLEARANCE, k_cap=2.6):
+    """P3-1 (GLM-5.4 verdict 2026-12-16): minimal per-side arc curvature so
+    the quad arc pa->pb clears every rect at >= cl px.  Bisection on k
+    (~11 iterations x one sampled clearance check, obstacle bbox prefilter)
+    replaces the fixed ladder's blind 0.75 cap: the human skip-arc family
+    rides bows up to k ~ 2.0 (replan V14: measured k 0.93-1.99) that no
+    ARC_KS tier reaches.  Returns {side: k} for the sides admitting a
+    solution within k_cap; empty when neither side clears."""
+    vx, vy = pb[0] - pa[0], pb[1] - pa[1]
+    dist = math.hypot(vx, vy) or 1.0
+    ux, uy = norm(-vy, vx)
+    mx, my = (pa[0] + pb[0]) / 2.0, (pa[1] + pb[1]) / 2.0
+    # obstacles that can ever bind: chord bbox expanded by cl + max bulge
+    reach = cl + k_cap * dist / 2.0
+    bx0, bx1 = min(pa[0], pb[0]) - reach, max(pa[0], pb[0]) + reach
+    by0, by1 = min(pa[1], pb[1]) - reach, max(pa[1], pb[1]) + reach
+    near = [(cx, cy, hw, hh) for (cx, cy, hw, hh) in rects
+            if cx + hw >= bx0 and cx - hw <= bx1
+            and cy + hh >= by0 and cy - hh <= by1]
+    if not near:
+        return {}
+    out = {}
+    for s in (1, -1):
+        def clear_at(k):
+            ctrl = [mx + ux * k * dist * s, my + uy * k * dist * s]
+            pts = sample_polyline(quad_points(pa, ctrl, pb))
+            worst = None
+            for (cx, cy, hw, hh) in near:
+                d = min(dist_point_rect(px, py, cx, cy, hw, hh)
+                        for (px, py) in pts)
+                worst = d if worst is None else min(worst, d)
+            return worst
+        # clearance is NON-monotonic in k (a small bow grazes the near
+        # obstacle, a big one swings into the far side -- measured on
+        # climate k23: the feasible window sits BETWEEN ladder tiers
+        # 0.14/0.24 and is only ~4px wide in bulge).  Scan in BULGE-PIXEL
+        # space at 2px resolution (any window >= 2px is found), take the
+        # smallest feasible bulge, convert back to k.
+        b_max = k_cap * dist / 2.0
+        b_step = 2.0
+        found_b = None
+        b = b_step
+        while b <= b_max:
+            if (clear_at(2.0 * b / dist) or 0.0) >= cl:
+                found_b = b
+                break
+            b += b_step
+        if found_b is not None:
+            out[s] = max(2.0 * found_b / dist, ARC_K_MIN)
+    return out
+
+
 SIDE_MARGIN = 18.5                        # clearance between side channels and occluding boxes (16 + 1px margin + construction allowance)
 VG_PAD = 1.5                              # WS3 visibility-graph build inflation allowance (fallback for the arc tangent-angle dip)
 
@@ -350,7 +402,8 @@ class Router:
     """Plan a route for each edge from the node box positions on the canvas. Deterministic: fixed candidate order + fixed scoring."""
 
     def __init__(self, nodes: dict, edges: list, clearance=CLEARANCE, pitch=80,
-                 quality=False, presets=None, arc_pref=None):
+                 quality=False, presets=None, arc_pref=None,
+                 analytic_arcs=False):
         """nodes: {id: (x,y,w,h)} center + size; edges: [(a,b)] directed.
 
             quality=False (default): the legacy candidate pool, output byte-for-byte identical to v0.4.x;
@@ -377,6 +430,9 @@ class Router:
         self.quality = quality
         self.presets = dict(presets) if presets else None
         self.arc_pref = dict(arc_pref) if arc_pref else None
+        # P3-1: analytic-bow arc candidates in the pool (manual path only;
+        # the auto path keeps the fixed ladder byte-for-byte)
+        self.analytic_arcs = bool(analytic_arcs)
         mutual = set()
         for a, b in edges:
             if (b, a) in set(edges) and a < b:
@@ -495,6 +551,33 @@ class Router:
         # inflation (+PAIR_VG_OFF) corridor separates from the sibling edge by ~= the offset, preserving a "separated and clearance-compliant" candidate
         base_a, base_b = self._anchors(a, b, 0)
         rects = [n for v, n in self.N.items() if v not in (a, b)]
+        if self.analytic_arcs and rects:
+            # P3-1: per-side minimal-curvature bows that clear every
+            # obstacle at the clearance caliber -- the skip-arc family the
+            # fixed ladder (cap 0.75) cannot serve.  Appended after the
+            # ladder so legacy candidates keep their evaluation order.
+            # Self-limiting: only edges whose STRAIGHT chord is actually
+            # blocked (a rect within clearance of the chord) gain analytic
+            # candidates -- clean edges keep the legacy pool byte-for-byte
+            # (protects the no-regression set).
+            base_a0, base_b0 = self._anchors(a, b, 0)
+            chord_blocked = False
+            chord_pts = sample_polyline([base_a0, base_b0])
+            for (cx, cy, hw, hh) in rects:
+                if min(dist_point_rect(px, py, cx, cy, hw, hh)
+                       for (px, py) in chord_pts) < self.cl:
+                    chord_blocked = True
+                    break
+            if chord_blocked:
+                for pav, pbv in self._anchor_variants(a, b):
+                    for s, ka in analytic_arc_ks(pav, pbv, rects).items():
+                        vx2, vy2 = pbv[0] - pav[0], pbv[1] - pav[1]
+                        d2 = math.hypot(vx2, vy2) or 1.0
+                        u2x, u2y = norm(-vy2, vx2)
+                        ctrl = [(pav[0] + pbv[0]) / 2 + u2x * ka * d2 * s,
+                                (pav[1] + pbv[1]) / 2 + u2y * ka * d2 * s]
+                        cands.append(("arc", quad_points(pav, ctrl, pbv),
+                                      pav, pbv, ctrl))
         if rects:
             c_vg = self.cl + VG_PAD
             anchor_sets = [(base_a, base_b)]
