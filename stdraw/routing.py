@@ -582,6 +582,11 @@ class Router:
                     # lanes (longest sweep = outermost = largest bulge) on
                     # their assigned side, replacing the per-edge minimal
                     # side choice that made siblings cross (S3-wef v12).
+                    # Mutual pairs are lens-constrained: side fixed (+1),
+                    # only the bulge varies.
+                    if (min(a, b), max(a, b)) in self.mutual:
+                        offered = {s_: k_ for s_, k_ in offered.items()
+                                   if s_ == 1}
                     if idx in lanes:
                         side, bulge = lanes[idx]
                         k_lane = 2.0 * bulge / max(
@@ -2170,6 +2175,21 @@ class Router:
             axis = "v" if abs(pb[0] - pa[0]) <= abs(pb[1] - pa[1]) else "h"
             fams.setdefault((a, axis), []).append((i, dist, aks, pa, pb))
         lanes = {}
+        for (node, axis), members in fams.items():
+            # mutual pairs are lens-constrained: the bow side is FIXED by
+            # the lens convention (+1) and only the bulge may vary -- the
+            # family nesting rule must not re-side them (measured:
+            # water->desal was given a side -1 248px sweep that crossed
+            # its whole water fan).
+            members = [m for m in members
+                       if (min(self.edges[m[0]]), max(self.edges[m[0]]))
+                       not in self.mutual]
+            for i, dist, aks, _pa, _pb in [m for m in members
+                                           if (min(self.edges[m[0]]),
+                                               max(self.edges[m[0]]))
+                                           in self.mutual]:
+                if 1 in aks:
+                    lanes[i] = (1, analytic_bulge_of(aks[1], dist))
         for (node, axis), members in fams.items():
             if len(members) < 2:
                 for i, _d, aks, _pa, _pb in members:

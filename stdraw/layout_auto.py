@@ -3409,7 +3409,11 @@ def _visual_hotspot_reroute(router, routes, edges, clearance, skip=(),
                 base[k] = (s, bb)
             cur_total = len(router.visual_crossing_pairs(routes))
             best = None
-            for cand in router._candidates(a, b, i):
+            # the reroute-channel pool is a SUPERSET of _candidates (adds
+            # the mutual vg separation variants) -- the S3-wef water->desal
+            # wrap had gate-clean separations there that the base pool
+            # lacked.
+            for cand in router._reroute_candidates(a, b, i):
                 sc, info = router._evaluate(cand, a, b, base, None)
                 if info is None or info.get("press", 1):
                     continue
