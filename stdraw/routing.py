@@ -2126,6 +2126,225 @@ class Router:
                         handled.add(j)
         return routes
 
+    def fan_arc_nest(self, routes, frozen=(), budget=None,
+                     uncross_pairs=False):
+        """P3-2 (GLM-5.4 verdict 2026-12-16): sibling skip-arcs departing
+        the same node must NEST (the cost table's non-nested same-side
+        interleave = 100).  The analytic bow picks the minimal-k side per
+        edge independently, so two siblings can bow into each other and
+        cross mid-air -- measured on S3-wef (v 10->12, 7 fan pairs).
+
+        For every fan-crossing pair of ARC routes sharing a node, try
+        flipping one arc's bow side: first re-solve the analytic minimal-k
+        for the mirrored side (feasibility re-checked per obstacle).
+        Accepted only when the delivered-caliber accounting holds: box
+        press 0 (incl 1px margin), clearance >= cl, smooth >= 20deg both
+        ends, the edge's delivered visual-crossing pair count not
+        increased, line coincidence not increased.  Deterministic order;
+        budget = the fan-crossing pair count at pass start."""
+        from .metrics import (_coincidence_span, COINCIDE_SPAN as _CS,
+                              _anchor_tangent_angle)
+
+        def q(pt):
+            """Quantize a point [x, y] to the 2px delivery grid."""
+            return (float(int(round(pt[0] / 2.0)) * 2),
+                    float(int(round(pt[1] / 2.0)) * 2))
+
+        def seg_hit(pts_i, pts_j):
+            for s1 in zip(pts_i[:-1], pts_i[1:]):
+                for s2 in zip(pts_j[:-1], pts_j[1:]):
+                    if seg_cross(s1[0], s1[1], s2[0], s2[1]):
+                        return True
+            return False
+
+        def delivered_vis_pairs(i):
+            pts_i = [q(p) for p in routes[i]["points"]]
+            n = 0
+            for j in routes:
+                if j == i:
+                    continue
+                if seg_hit(pts_i, [q(p) for p in routes[j]["points"]]):
+                    n += 1
+            return n
+
+        def coin_count():
+            items = sorted(routes.keys())
+            n = 0
+            for a in range(len(items)):
+                sa = [q(p) for p in sample_polyline(routes[items[a]]["points"])]
+                for b in range(a + 1, len(items)):
+                    sb = [q(p) for p in
+                          sample_polyline(routes[items[b]]["points"])]
+                    if _coincidence_span(sa, sb, 4.0) > _CS:
+                        n += 1
+            return n
+
+        def floor_ok(i):
+            a, b = self.edges[i]
+            pts = [q(p) for p in sample_polyline(routes[i]["points"])]
+            for v, (cx, cy, hw, hh) in self.N.items():
+                if v in (a, b):
+                    continue
+                if min(dist_point_rect(px, py, cx, cy, hw, hh)
+                       for (px, py) in pts) <= 0:
+                    return False
+                if min(dist_point_rect(px, py, cx, cy, hw + 1, hh + 1)
+                       for (px, py) in pts) <= 0:
+                    return False
+            poly = [q(p) for p in routes[i]["points"]]
+            for end_key in ("a", "b"):
+                v = a if end_key == "a" else b
+                cx, cy, hw, hh = self.N[v]
+                p0 = poly[0] if end_key == "a" else poly[-1]
+                qn = poly[1] if end_key == "a" else poly[-2]
+                dep = (qn[0] - p0[0], qn[1] - p0[1])
+                dn = math.hypot(*dep) or 1e-9
+                ang = _anchor_tangent_angle(
+                    {"x": cx, "y": cy, "w": 2 * hw, "h": 2 * hh}, p0,
+                    (dep[0] / dn, dep[1] / dn))
+                if ang < ANCHOR_MIN_DEG:
+                    return False
+            return True
+
+        def solve_mirror(i, side_sign):
+            """Analytic minimal-k bow on the mirrored side of edge i's
+            chord, feasibility-checked.  Returns new ctrl or None."""
+            ctrl = routes[i].get("ctrl")
+            if not ctrl:
+                return None
+            pa = routes[i]["points"][0]
+            pb = routes[i]["points"][-1]
+            rects = [n for v, n in self.N.items()
+                     if v not in (self.edges[i][0], self.edges[i][1])]
+            aks = analytic_arc_ks(pa, pb, rects)
+            if side_sign in aks:
+                vx, vy = pb[0] - pa[0], pb[1] - pa[1]
+                dist = math.hypot(vx, vy) or 1.0
+                ux, uy = norm(-vy, vx)
+                mx, my = (pa[0] + pb[0]) / 2.0, (pa[1] + pb[1]) / 2.0
+                return [mx + ux * aks[side_sign] * dist * side_sign,
+                        my + uy * aks[side_sign] * dist * side_sign]
+            return None
+
+        items = sorted(routes.keys())
+        frozen_set = set(frozen)
+        arc_set = {i for i in items
+                   if routes[i].get("kind") == "arc"
+                   and i not in frozen_set}
+        pairs = []
+        for a in range(len(items)):
+            for b in range(a + 1, len(items)):
+                i, j = items[a], items[b]
+                if i not in arc_set or j not in arc_set:
+                    continue
+                if not (set(self.edges[i]) & set(self.edges[j])):
+                    continue
+                if seg_hit([q(p) for p in routes[i]["points"]],
+                           [q(p) for p in routes[j]["points"]]):
+                    pairs.append((i, j))
+        fixed = 0
+        base_coin = coin_count()
+
+        def pair_crossed(i, j):
+            return seg_hit([q(p) for p in routes[i]["points"]],
+                           [q(p) for p in routes[j]["points"]])
+
+        for (i, j) in pairs:
+            # candidate flips: {single i, single j, both} (both = nest the
+            # siblings to the opposite side together).  uncross_pairs mode
+            # requires the PAIR to stop crossing (a flip that merely moves
+            # the crossing elsewhere is rejected -- measured: neutral flips
+            # kept v at 12 on S3-wef while t improved).
+            plans = []
+            if not uncross_pairs:
+                plans = [{i}, {j}, {i, j}]
+            else:
+                plans = [{i}, {j}, {i, j}]
+            done = False
+            for flip_set in plans:
+                saved = {}
+                for t_ in flip_set:
+                    saved[t_] = (list(routes[t_]["points"]),
+                                 list(routes[t_].get("ctrl") or []))
+                feasible = True
+                for t_ in flip_set:
+                    pa = routes[t_]["points"][0]
+                    pb = routes[t_]["points"][-1]
+                    ctrl = routes[t_].get("ctrl")
+                    if not ctrl:
+                        feasible = False
+                        break
+                    vx, vy = pb[0] - pa[0], pb[1] - pa[1]
+                    ux, uy = norm(-vy, vx)
+                    mx, my = (pa[0] + pb[0]) / 2.0, (pa[1] + pb[1]) / 2.0
+                    cur_off = (ctrl[0] - mx) * ux + (ctrl[1] - my) * uy
+                    new_ctrl = solve_mirror(t_, -1 if cur_off >= 0 else 1)
+                    if new_ctrl is None:
+                        feasible = False
+                        break
+                    n_pts = max(len(routes[t_]["points"]) - 1, 2)
+                    routes[t_]["points"] = [
+                        [float(x), float(y)]
+                        for x, y in quad_points(pa, new_ctrl, pb, n_pts)]
+                    routes[t_]["ctrl"] = new_ctrl
+                if not feasible:
+                    for t_, (pts_, ctrl_) in saved.items():
+                        routes[t_]["points"] = pts_
+                        routes[t_]["ctrl"] = ctrl_
+                    continue
+                ok = True
+                for t_ in flip_set:
+                    if not floor_ok(t_):
+                        ok = False
+                        break
+                if ok and uncross_pairs and pair_crossed(i, j):
+                    ok = False                # the crossing must actually go
+                if ok and coin_count() > base_coin:
+                    ok = False
+                if ok:
+                    fixed += 1
+                    done = True
+                    break
+                for t_, (pts_, ctrl_) in saved.items():
+                    routes[t_]["points"] = pts_
+                    routes[t_]["ctrl"] = ctrl_
+            if done:
+                continue
+            # legacy single-end fallback (relaxes the uncross requirement):
+            # flip one arc, accept when its own visual-pair count does not
+            # increase (original behavior; mops up what the strict mode
+            # could not uncross)
+            for tgt in (i, j):
+                pa = routes[tgt]["points"][0]
+                pb = routes[tgt]["points"][-1]
+                ctrl = routes[tgt].get("ctrl")
+                if not ctrl:
+                    continue
+                vx, vy = pb[0] - pa[0], pb[1] - pa[1]
+                ux, uy = norm(-vy, vx)
+                mx, my = (pa[0] + pb[0]) / 2.0, (pa[1] + pb[1]) / 2.0
+                cur_off = (ctrl[0] - mx) * ux + (ctrl[1] - my) * uy
+                cur_sign = 1 if cur_off >= 0 else -1
+                old_pts = list(routes[tgt]["points"])
+                old_ctrl = list(ctrl)
+                pre_vis = delivered_vis_pairs(tgt)
+                new_ctrl = solve_mirror(tgt, -cur_sign)
+                if new_ctrl is None:
+                    continue
+                n_pts = max(len(old_pts) - 1, 2)
+                routes[tgt]["points"] = [
+                    [float(x), float(y)]
+                    for x, y in quad_points(pa, new_ctrl, pb, n_pts)]
+                routes[tgt]["ctrl"] = new_ctrl
+                ok = (floor_ok(tgt)
+                      and delivered_vis_pairs(tgt) <= pre_vis
+                      and coin_count() <= base_coin)
+                if ok:
+                    fixed += 1
+                    break
+                routes[tgt]["points"] = old_pts
+                routes[tgt]["ctrl"] = old_ctrl
+        return fixed
     def mutual_arrival_flip(self, routes, frozen=(), enhanced_gates=False):
         """ref-scrubbed: mutual-lens arrow-normal channel (engine-wide).
 

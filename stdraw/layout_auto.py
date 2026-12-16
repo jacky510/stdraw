@@ -4939,6 +4939,20 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
         router, routes, er_presets, engine, cfg, nodes, edges,
         constructed, manual_wps, manual_styles, manual_anchors,
         extra_frozen=set(_promotions) if _promotions else ())
+    # P3-2: nest sibling skip-arcs -- the analytic bow picks sides
+    # independently, so two siblings from one node can cross mid-air
+    # (measured on S3-wef: v 10->12, 7 fan pairs).  Mirror-flip one arc
+    # per fan-crossing pair, delivered-caliber guarded.  User-designed
+    # routes are frozen contracts (never reshaped).  Hint path only.
+    if manual is not None and len(nodes) > 10             and os.environ.get("STDRAW_P3_SLOT", "1") != "0":
+        _nest_frozen = {i for i, (a, b) in enumerate(edges)
+                        if constructed.get((a, b)) is not None
+                        or manual_wps.get((a, b))
+                        or manual_styles.get((a, b))
+                        or manual_anchors.get((a, b))}
+        if router.fan_arc_nest(routes, frozen=_nest_frozen,
+                               uncross_pairs=True):
+            _timing.mark("repair:fan_arc_nest")
     # stdraw20: a repaired user arc must still be readable on the DELIVERED
     # canvas -- the chain may have moved other lines since the probe.  If
     # not, the engine's own route is served for that edge and the record
