@@ -54,3 +54,12 @@ classic-cld 的 crowding 自身即有同侧多锚），而 ground truth 不应�
 - 线镜像斜率差 0.4°~2.6°，线长比 ≤1.02；
 - 线上取位 offset 3.5px（regulation，校准点；读图目测约 2 倍偏高，判定前
   按 vision-acceptance 校准带 V/2 修正）。
+
+## 6. 口径正本迁移指针（v4 规则表，2026-12-16）
+
+布局家族判据、R1/R2 质量门与机械均匀度豁免的口径正本自 v4 起
+迁移至 `docs/family-rule-table-v4.md`（唯一表，无例外清单）；本文的
+报告项定义（anchor_alloc / arc_length_cv / role_alignment /
+axial_* 测量函数）继续有效，作为该表的测量层。R1/R2 家族的
+门语义（硬门 / N/A 槽）以 cert_gates.py 的 FLOWGRID_SET /
+AXIALWEB_SET 为实现正本。
