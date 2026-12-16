@@ -128,20 +128,33 @@ class ManeuverArmTests(unittest.TestCase):
                 self.assertGreaterEqual(gap, cfg.min_gap - 2.0)
 
     def test_portfolio_quick_trace_lists_maneuver(self):
-        # chain spine + stride-2 extras: outerplanar (planarity signature
-        # holds) and NOT ring-detected, so the portfolio's layered domain
-        # gate (engine in cp-sat/construct) admits it
+        # v4 (2026-12-16): the R1/R2 rule-table slot preempts the portfolio
+        # for long-chain graphs, so this test uses a SHORT-chain spine
+        # (L_main = 8 < 9: misses R1/R2, family slot stays silent) that
+        # still admits the portfolio domain (n=14) -- preserving the test's
+        # purpose: the maneuver candidates appear in the quick trace when
+        # the arm evaluates.  chain spine + stride-2 extras: outerplanar
+        # (planarity signature holds) and NOT ring-detected
         from stdraw.layout_auto import layout
         cfg = AutoConfig()
-        ids = ["n%02d" % i for i in range(14)]
+        ids = ["n%02d" % i for i in range(12)]
         edges = [Edge(a=ids[i], b=ids[i + 1], polarity="+")
-                 for i in range(13)]
+                 for i in range(7)]                    # chain of 8 nodes
         edges += [Edge(a=ids[i], b=ids[i + 2], polarity="+")
-                  for i in range(0, 12, 2)]
+                  for i in (0, 2, 4)]
+        # disconnected 4-cycle keeps n=12 without lengthening the longest
+        # path and without a pendant hub (a pendant fan would trip the
+        # radial structural mode, which is a portfolio no-op by design)
+        edges += [Edge(a=ids[8], b=ids[9], polarity="+"),
+                  Edge(a=ids[9], b=ids[10], polarity="+"),
+                  Edge(a=ids[10], b=ids[11], polarity="+"),
+                  Edge(a=ids[11], b=ids[8], polarity="+")]
         g = Graph(name="maneuver-layered-synth",
                   nodes=[Node(id=v, label=v) for v in ids], edges=edges)
         v4 = layout(g, cfg, "straight")
-        pf = (v4.get("meta") or {}).get("portfolio")
+        meta = v4.get("meta") or {}
+        self.assertIsNone(meta.get("family_rule"))    # rule table silent
+        pf = meta.get("portfolio")
         self.assertIsNotNone(pf)
         trace = pf.get("quick_trace") or []
         self.assertTrue(any(t.startswith("maneuver-") and "=(p" in t

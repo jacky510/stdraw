@@ -13,8 +13,9 @@
 - 交付变化：ring-cycle best → axial-web best（placement 变化；grade 不变）
 - 旧哈希：a6ed0db6cb9a0efda2105019b4b5ba6d7fa3359f98997c54699ba8ba812cf57f
   （best / ring-cycle，基线 7a4c692）
-- 新哈希：4203b7024bf7c724058106299403a44a529d7a96e0af1a979e9480ec9adb11a4
-  （best / axial-web，本分支）；manifest 资产 =
+- 新哈希：1e6dce43616f4233b3e7e91078d80f85d3980c55a4df781a0d6ada1cb789e80f
+  （best / axial-web / portfolio 臂 = family-rule-skip，本分支最终码）；
+  manifest 资产 =
   tests/data/v4_rule_state_manifest.json（23 图双腿 sweep，
   22 图 unchanged-pass + 本条 intentional-registered-pass，
   `tools/rule_state_manifest.py check` = PASS）

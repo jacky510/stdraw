@@ -2681,14 +2681,17 @@ def _axial_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
 def _family_adoption_bar(st, key, rule_label):
     """v4 R1/R2 质量门 adoption bar (v4 plan T5 invariant "0 交叉"): the
     trial already enforces hard gates + delivered visual == 0; adoption
-    additionally requires 0 router-theory crossings -- a family delivery
-    must never grade worse than best on crossings (ci B2 pins the corpus
-    randoms to grade best; a 1-2-crossing family adoption would downgrade
-    them uncertified).  A refused adoption keeps the figure byte-for-byte
-    on the existing chain AND leaves no trace row (the rule row is
-    unchanged, so the rule-table state anchoring requires identical bytes;
-    refusals are auditable deterministically via
-    tools/rule_table_crosscheck.py)."""
+    additionally requires
+      (a) 0 router-theory crossings -- a family delivery must never grade
+          worse than best on crossings, and
+      (b) the 1280x800 render scale of the family canvas >= 0.85 (the
+          same caliber as geometry check 8: a family adoption that
+          overflows the product canvas would fail the delivery gate;
+          measured: epidemic-feedback flow-grid 1536x944 -> s=0.720).
+    A refused adoption keeps the figure byte-for-byte on the existing
+    chain AND leaves no trace row (the rule row is unchanged, so the
+    rule-table state anchoring requires identical bytes; refusals are
+    auditable deterministically via tools/rule_table_crosscheck.py)."""
     plan = st.plans[key]
     if plan is None:
         return False
@@ -2696,7 +2699,22 @@ def _family_adoption_bar(st, key, rule_label):
     if ts.get("router_crossings", 0) != 0:
         st.plans[key] = None
         return False
+    pos, y, _meta = plan.get("placed") or (None, None, None)
+    if pos is not None:
+        from .candidate_pipeline import _bbox as _cp_bbox
+        vb = _cp_bbox({v: (pos[v], y[v]) for v in pos}, st.widths,
+                      st.card_h, st.cfg.margin)
+        s = min(1280.0 / max(vb[2], 1), 680.0 / max(vb[3], 1))
+        ts["render_scale"] = round(s, 3)
+        if s < 0.85:
+            st.plans[key] = None
+            return False
     return True
+
+
+# module flag: the delivery-stage canvas-tier refusal re-runs the pipeline
+# with the family slot disabled (see the check after _portfolio_delivery)
+_FAMILY_SLOT_DISABLED = False
 
 
 def _family_rule_slot(st):
@@ -2708,6 +2726,9 @@ def _family_rule_slot(st):
     refused candidate keeps every delivered byte (rule row unchanged ->
     rule-table state anchoring requires identical output); adoption is the
     registered intentional change."""
+    if _FAMILY_SLOT_DISABLED:
+        st.family_rule = None
+        return
     from . import family_rules as _fr
     m = _fr.match(st.graph, st.nodes, st.widths, st.card_h, st.cfg)
     st.family_rule = m
@@ -5204,24 +5225,18 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
     """
     if manual is not None:
         return v4
-    nodes = sorted(graph.node_ids())
-    n = len(nodes)
-    if not (PORTFOLIO_MIN_N < n <= PORTFOLIO_MAX_N):
-        return v4
-    if cand.get("engine") not in ("cp-sat", "construct"):
-        return v4
-    if (getattr(cfg, "hints_main", None) or getattr(cfg, "hints_main_nodes", None)
-            or getattr(cfg, "hints_pairs", None)):
-        return v4
     # family rule table (v4 plan section 2): when the R1/R2 slot adopted
     # the delivery in-chain, the portfolio must not flip the family -- the
     # rule-table state anchoring keys the regression on the delivered
-    # family.  Recorded honestly, no silent skip.
+    # family.  Recorded honestly, no silent skip.  NOTE: this check must
+    # precede the engine whitelist below -- a family-adopted delivery's
+    # engine is flowgrid-construct / axialweb-construct, which the
+    # whitelist alone would silently reject without any record.
     if ((v4.get("meta") or {}).get("family_rule") or {}).get("adopted"):
         v4.setdefault("meta", {})["portfolio"] = {
             "portfolio_winner": "family-rule",
             "adopted": False,
-            "n_nodes": n,
+            "n_nodes": len(list(graph.node_ids())),
             "arm": "family-rule-skip",
             "quick_trace": [],
             "finalists": {},
@@ -5231,6 +5246,16 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
                        "delivery (v4 plan section 2)"),
         }
         return v4
+    nodes = sorted(graph.node_ids())
+    n = len(nodes)
+    if not (PORTFOLIO_MIN_N < n <= PORTFOLIO_MAX_N):
+        return v4
+    if cand.get("engine") not in ("cp-sat", "construct"):
+        return v4
+    if (getattr(cfg, "hints_main", None) or getattr(cfg, "hints_main_nodes", None)
+            or getattr(cfg, "hints_pairs", None)):
+        return v4
+    nodes = sorted(graph.node_ids())
     widths, card_h = cand["widths"], cand["card_h"]
     edges = list((e.a, e.b) for e in graph.edges)
 
@@ -5704,6 +5729,27 @@ def _layout_pipeline(graph, cfg, linestyle, manual):
     # n<=10, template engines, hinted graphs, and above the n<=20
     # capability ceiling.
     v4 = _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand)
+    # family-rule delivery-stage canvas-tier refusal (v4): the adoption
+    # bar estimates the canvas from construction geometry, but the
+    # delivery assembly can expand it (measured: epidemic-feedback
+    # flow-grid constructed 1449x238 -> delivered 1536x944, scale
+    # 0.720 < 0.85 = geometry check 8 FAIL).  When an adopted family
+    # delivery overflows the product canvas, re-run the pipeline with the
+    # family slot disabled: the fallback delivery is byte-identical to
+    # the pre-v4 chain (no trace row, no family_rule meta -- the refusal
+    # is registered in the card evidence and auditable via
+    # tools/rule_table_crosscheck.py).
+    if ((v4.get("meta") or {}).get("family_rule") or {}).get("adopted"):
+        _vb = v4.get("viewBox") or [0, 0, 1, 1]
+        if min(1280.0 / max(_vb[2], 1), 680.0 / max(_vb[3], 1)) < 0.85:
+            global _FAMILY_SLOT_DISABLED
+            _prev = _FAMILY_SLOT_DISABLED
+            _FAMILY_SLOT_DISABLED = True
+            try:
+                _reset_route_caches()
+                v4 = _layout_pipeline(graph, cfg, linestyle, manual)
+            finally:
+                _FAMILY_SLOT_DISABLED = _prev
     # ---- ring-family detour feedback: delivery-faithful candidate
     # selection (fixes 3+4 adoption; fires only when the trial ranked
     # rotations, i.e. the rot-0 figure carries a detour above the
