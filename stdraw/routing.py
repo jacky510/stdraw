@@ -7194,41 +7194,35 @@ class Router:
                     old_route = dict(routes[i])
                     for c in (self.cl + VG_PAD,
                               self.cl + VG_PAD + PAIR_VG_OFF):
-                        route = _vis.plan_route(q_new, q_far, rects_vg2, c)
+                        # endpoint ORDER law: points[0] on box a, points[-1]
+                        # on box b (check.py gate 4) -- plan the route in
+                        # EDGE direction (never reverse the result: fillet
+                        # dicts carry orientation fields and a list reverse
+                        # breaks G1; measured: 144.9 deg discontinuity)
+                        p_first, p_last = (q_new, q_far) if idx == 0 else \
+                            (q_far, q_new)
+                        route = _vis.plan_route(p_first, p_last, rects_vg2, c)
                         if not route:
                             continue
                         pts_n = [list(pp) for pp in route["dense"]]
-                        # endpoint ORDER law: points[0] sits on box a,
-                        # points[-1] on box b (check.py gate 4).  The moved
-                        # slot is q_new; reverse the route when the moved
-                        # end is b (idx != 0).
-                        if idx != 0:
-                            pts_n.reverse()
-                        # fillet smoothing may shave the corner: the
-                        # delivered endpoints must sit EXACTLY on the
-                        # slot / far border points (anchors_standard
-                        # criterion tolerance 0.75px)
-                        exp_a, exp_b = (q_new, q_far) if idx == 0 else \
-                            (q_far, q_new)
-                        if math.hypot(pts_n[0][0] - exp_a[0],
-                                      pts_n[0][1] - exp_a[1]) > 0.5:
-                            pts_n[0] = [exp_a[0], exp_a[1]]
-                        if math.hypot(pts_n[-1][0] - exp_b[0],
-                                      pts_n[-1][1] - exp_b[1]) > 0.5:
-                            pts_n[-1] = [exp_b[0], exp_b[1]]
-                        corners_n = [list(pp) for pp in
-                                     route["corner_pts"]]
-                        fillets_n = [dict(f) for f in route["fillets"]]
-                        if idx != 0:
-                            corners_n.reverse()
-                            fillets_n.reverse()
+                        # fillet smoothing may shave the corners: the
+                        # delivered endpoints must sit exactly on the
+                        # slot / far border points (a clamp would break
+                        # G1 -- skip the candidate instead)
+                        if math.hypot(pts_n[0][0] - p_first[0],
+                                      pts_n[0][1] - p_first[1]) > 0.5 \
+                                or math.hypot(pts_n[-1][0] - p_last[0],
+                                              pts_n[-1][1] - p_last[1]) > 0.5:
+                            continue
                         routes[i] = {
                             "kind": "vg",
                             "points": pts_n,
                             "press": 0, "min_clear": None, "cross": 0,
                             "cross_edges": 0, "ang_a": 0.0, "ang_b": 0.0,
-                            "vg_corners": corners_n,
-                            "vg_fillets": fillets_n,
+                            "vg_corners": [list(pp) for pp in
+                                           route["corner_pts"]],
+                            "vg_fillets": [dict(f) for f in
+                                           route["fillets"]],
                             "anchor_alloc_replan": True}
                         after = self._edge_stats(i, routes)
                         ok = _gates.edge_gate_check(
