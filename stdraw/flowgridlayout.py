@@ -148,6 +148,15 @@ def place_flow_grid(plan, nodes, widths, card_h, cfg, edges):
             hop[w] = (hop[v][0] + 1, hop[v][1])
             q.append(w)
     deg0 = [v for v in nodes if v not in hop]
+    # chord-lane band (v4 T1 remainder): skip-chain chords detour through a
+    # dedicated band below the chain row; branch rows shift down by the band
+    # height so the lanes never press them.  T=0 -> shift 0 -> byte-for-byte
+    # the pre-lane construction (zero-drift scoping).
+    from . import chordlane as _cl
+    _act, _sides, _removed = _cl.plan_structure(chain, edges)
+    _tb = sum(1 for c in (_act or []) if (_sides or {}).get(c["i"]) == 0)
+    _ta = sum(1 for c in (_act or []) if (_sides or {}).get(c["i"]) == 1)
+    _shift = (_cl.TRACK_BASE + _tb * _cl.TRACK_STEP) if _tb else 0
     # group branches by (chain anchor, hop depth); rows below the chain row
     slots = {}
     for v in nodes:
@@ -159,7 +168,7 @@ def place_flow_grid(plan, nodes, widths, card_h, cfg, edges):
     occupied = {}
     for (anchor, d) in sorted(slots):
         for v in sorted(slots[(anchor, d)]):
-            y[v] = main_y + d * cfg.pitch
+            y[v] = main_y + d * cfg.pitch + _shift
             bx = pos[anchor]
             key = (round(bx), y[v])
             shift = occupied.get(key, 0)
@@ -174,7 +183,10 @@ def place_flow_grid(plan, nodes, widths, card_h, cfg, edges):
             strip_x += widths[v] + cfg.min_gap
     meta = {"flow_grid": {"chain": list(chain),
                           "col_pitch": round(col_pitch, 1),
-                          "main_y": round(main_y, 1)}}
+                          "main_y": round(main_y, 1)},
+            "chord_lane": {"chords": len(_act or []),
+                           "below_tracks": _tb, "above_tracks": _ta,
+                           "removed": sorted(_removed)}}
     return pos, y, meta
 
 

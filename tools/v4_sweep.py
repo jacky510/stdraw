@@ -12,10 +12,15 @@ import os
 import subprocess
 import sys
 
-PY = r"C:/Users/jacky/AppData/Local/Programs/Python/Python312/python.exe"
-WT = r"C:/Users/jacky/Projects/stdraw/.worktrees/t_5f436e34"
-BASE_TREE = WT + r"/v4base"
-WB = ("C:/Users/jacky/WorkBuddy/2026-12-03-19-46-25/outputs/stdraw-n10")
+PY = sys.executable
+# sweep tree overrides (dev tool; the committed defaults are repo-relative)
+WT = os.environ.get("STDRAW_SWEEP_WT",
+                    os.path.abspath(os.path.join(os.path.dirname(__file__),
+                                                 "..")))
+BASE_TREE = os.environ.get("STDRAW_SWEEP_BASE", WT + r"/v4base")
+WB = os.path.expanduser(os.path.join("~", "WorkBuddy",
+                                     "2026-12-03-19-46-25",
+                                     "outputs", "stdraw-n10"))
 CORPUS = WT + "/benchmarks/corpus/random"
 
 FIGS = [("wb:" + n, WB + "/" + n + ".cld")

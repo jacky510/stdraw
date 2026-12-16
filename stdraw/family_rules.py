@@ -1,5 +1,5 @@
 """Family rule table (v4, owner ruling 2026-12-16; plan of record
-C:/Users/jacky/Documents/hermes-reports/stdraw-plan-v4-glm54.md).
+stdraw-plan-v4-glm54.md, host-local hermes-reports directory).
 
 ONE table, no exception lists (owner global red line): the layout family is
 decided by computable topology criteria only.  Priority R1 > R2 > R3 > R4 >

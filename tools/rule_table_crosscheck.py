@@ -47,9 +47,10 @@ def main():
         ("classic", "benchmarks/corpus/classic/*.cld"),
         ("random-n10", "benchmarks/corpus/random/random-n10-*.cld"),
     ]
-    wb = os.environ.get("WB_DIR",
-                        "C:/Users/jacky/WorkBuddy/2026-12-03-19-46-25"
-                        "/outputs/stdraw-n10")
+    wb = os.environ.get(
+        "WB_DIR",
+        os.path.expanduser(os.path.join(
+            "~", "WorkBuddy", "2026-12-03-19-46-25", "outputs", "stdraw-n10")))
     rows = []
     r12 = []
     for tag, pat in roots:

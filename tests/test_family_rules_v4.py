@@ -18,7 +18,8 @@ from stdraw import metrics as _metrics                     # noqa: E402
 
 WB = os.environ.get(
     "STDRAW_WB_DIR",
-    "C:/Users/jacky/WorkBuddy/2026-12-03-19-46-25/outputs/stdraw-n10")
+    os.path.expanduser(os.path.join(
+        "~", "WorkBuddy", "2026-12-03-19-46-25", "outputs", "stdraw-n10")))
 CORPUS = os.path.abspath(os.path.join(os.path.dirname(__file__),
                                       "..", "benchmarks", "corpus", "random"))
 

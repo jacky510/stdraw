@@ -2537,7 +2537,7 @@ def _place_lens(st):
 # mode_registry.py.  Anchor: the _place_layered def line (must be unique).
 
 def _constructed_trial(pos, y, nodes, widths, card_h, cfg, edges, why=None,
-                       stats=None):
+                       stats=None, constructed=None):
     """Shared trial gate for the pre-layered constructed modes (flow-grid /
     axial-web).  SAME hard-gate caliber as _ring_trial's gate: pairwise card
     gap >= min_gap-2, router-theory crossings <= 2, box press = 0, edge-box
@@ -2561,6 +2561,42 @@ def _constructed_trial(pos, y, nodes, widths, card_h, cfg, edges, why=None,
     nodes_px = {v: (pos[v], y[v], widths[v], card_h) for v in nodes}
     router = Router(nodes_px, edges, cfg.clearance, cfg.pitch)
     routes = router.route_all()
+    # chord-lane injection (flow-grid only): the skip-chain chords deliver
+    # as constructed lane polylines; the router arcs for these edges are
+    # replaced BEFORE the repair chain, and the lanes join the frozen set so
+    # the trial measures (and returns) exactly what the delivery will
+    # re-inject (stage 2c) and freeze (stage 2d).
+    if constructed:
+        from .routing import sample_polyline, dist_point_rect
+        _eidx = {e: i for i, e in enumerate(edges)}
+        for key, cr in constructed.items():
+            i = _eidx.get(key)
+            if i is None:
+                continue        # mirrored direction key absent from the
+                                # declared edge list — nothing to replace
+            pts = [tuple(p) for p in cr["points"]]
+            dense = sample_polyline(pts, step=4.0)
+            _press = 0
+            _clear = None
+            ea, eb = edges[i]
+            for v, (cx, cy, w, h) in nodes_px.items():
+                if v in (ea, eb):
+                    continue
+                for px, py in dense:
+                    d = dist_point_rect(px, py, cx, cy, w / 2, h / 2)
+                    if d < 0:
+                        _press = 1
+                    if _clear is None or d < _clear:
+                        _clear = d
+            routes[i] = {"kind": cr["kind"],
+                         "points": [list(p) for p in cr["points"]],
+                         "press": _press, "min_clear": _clear,
+                         "cross": 0, "cross_edges": 0,
+                         "ang_a": 90.0, "ang_b": 90.0}
+        constructed_keys = tuple(_eidx[key] for key in constructed
+                                 if key in _eidx)
+    else:
+        constructed_keys = ()
     _xc = router.final_crossing_pairs(routes)
     if stats is not None:
         stats["router_crossings"] = _xc
@@ -2582,10 +2618,11 @@ def _constructed_trial(pos, y, nodes, widths, card_h, cfg, edges, why=None,
     # delivery-parity: the delivery repair chain (coincide / midband /
     # fan_spread, no freeze on these engines) runs AFTER this trial --
     # replicate it here so the gate measures (and returns) what will
-    # actually be delivered
-    routes = router.coincide_reroute(routes)
-    routes = router.midband_reanchor(routes)
-    routes = router.fan_spread(routes)
+    # actually be delivered.  Constructed lane routes join the frozen set
+    # exactly as the delivery's stage-2d freeze does.
+    routes = router.coincide_reroute(routes, frozen=constructed_keys)
+    routes = router.midband_reanchor(routes, frozen=constructed_keys)
+    routes = router.fan_spread(routes, frozen=constructed_keys)
     _trial_polys = {i: [tuple(p) for p in info["points"]]
                     for i, info in routes.items()}
     _vis = _vcs(_trial_einfos, _trial_polys)
@@ -2639,6 +2676,7 @@ def _flowgrid_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
     """flow-grid placement + trial: construct, gate, adopt or honestly
     fall back (plan["placed"] = (pos, y, meta) on success, None on fail)."""
     from . import flowgridlayout as _fg
+    from . import chordlane as _cl
     try:
         pos, y, meta = _fg.place_flow_grid(plan, nodes, widths, card_h,
                                            cfg, edges)
@@ -2647,12 +2685,39 @@ def _flowgrid_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
             why["reason"] = "trial: construction failed (%s)" % type(_exc).__name__
         return None
     _stats = {}
+    # snap BEFORE lane construction: the delivered placement is the 2px-grid
+    # snapped one (delivery re-snaps idempotently), so the lane legs must
+    # anchor on the snapped geometry to stay delivery-parity exact
+    pos, y = _fam_grid_snap(pos, y)
+    # chord-lane construction (v4 T1 remainder): route first (the lane band
+    # base must clear the router arcs that share its side), then build the
+    # lane polylines and hand them to the trial as constructed routes.
+    _lanes = None
+    _lane_info = None
+    try:
+        _probe = Router({v: (pos[v], y[v], widths[v], card_h) for v in nodes},
+                        edges, cfg.clearance, cfg.pitch)
+        _lanes, _lane_info = _cl.place_lanes(plan["chain"], edges,
+                                             _probe.route_all(), pos, y,
+                                             widths, card_h)
+    except Exception:
+        _lanes, _lane_info = None, None            # honest fallback: no lanes
+    if _lanes:
+        for _cr in _lanes.values():
+            _cr["points"] = [[int(2 * round(px / 2.0)),
+                              int(2 * round(py / 2.0))]
+                             for px, py in _cr["points"]]
+    if _lane_info is not None:
+        meta = dict(meta)
+        meta["chord_lane"] = dict(meta.get("chord_lane") or {}, **_lane_info)
     _routes = _constructed_trial(pos, y, nodes, widths, card_h, cfg,
-                                 edges, why=why, stats=_stats)
+                                 edges, why=why, stats=_stats,
+                                 constructed=_lanes)
     if _routes is None:
         return None
     plan["placed"] = (pos, y, meta)
     plan["routes"] = _routes
+    plan["constructed"] = _lanes or {}
     plan["trial_stats"] = _stats
     return plan
 
@@ -2795,6 +2860,10 @@ def _place_fam_flow(st):
                                    why=st.family_rule["why"], adopted=True)
     st.pos, st.y, st.deg0, st.rows = pos, y, deg0, rows
     st.engine, st.pos_meta = "flowgrid-construct", pos_meta
+    # chord-lane constructed routes ride the generic constructed-route
+    # injection channel (stage 2c re-injects the trial-reviewed geometry;
+    # stage 2d freezes it out of the repair chain)
+    st.constructed = plan.get("constructed") or {}
 
 
 def _place_layered(st):
@@ -3279,8 +3348,11 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
         manual_wps, manual_styles, manual_anchors)
     # registry-24 (constructed-route freeze): on the comb engine the
     # tier-1 fan edges are delivered with the constructed geometry the
-    # trial gate rechecked -- the snap must not re-seat their endpoints
-    _snap_skip = _frozen if engine == "comb-construct" else ()
+    # trial gate rechecked -- the snap must not re-seat their endpoints.
+    # flowgrid-construct: same caliber for the chord-lane polylines (their
+    # endpoints ARE standard anchors by construction).
+    _snap_skip = (_frozen if engine in ("comb-construct", "flowgrid-construct")
+                  else ())
     routes, _snap_report, _snap_deferred, _snap_reverted = \
         _route_stage_anchor_snap(router, routes, engine, er_presets,
                                  edges, nodes, skip_edges=_snap_skip)
