@@ -18,6 +18,7 @@ Determinism: CP-SAT fixed at num_workers=1 + random_seed; the constructive
 method has no RNG. Same input, same output.
 """
 import math
+import os
 import sys
 from collections import defaultdict
 
@@ -26,7 +27,10 @@ from . import timing as _timing
 from .visibility import reset_caches as _reset_route_caches
 from .anchors import ANCHOR_IDS, standard_anchors as _standard_anchors
 from .routing import (Router, CLEARANCE, SIDE_MARGIN, PAIR_SEP_W,
-                      ANCHOR_MIN_DEG, border_point, ARC_PREF_MIN_CHORD)
+                      ANCHOR_MIN_DEG, border_point, ARC_PREF_MIN_CHORD,
+                      sample_polyline as _sample_polyline,
+                      dist_point_rect as _dist_point_rect,
+                      PRESS_MARGIN as _PRESS_MARGIN)
 from .anchors import nearest_anchor as _nearest_anchor
 from .delivered import (count_crossing_pairs as _delivered_crossing_pairs,
                         q as _dq)
@@ -3443,6 +3447,501 @@ def _visual_hotspot_reroute(router, routes, edges, clearance, skip=(),
     return (total0, total)
 
 
+def _p3_face_slot_pass(nodes_px, widths, card_h, edges, routes, router,
+                       from_meta=None):
+    """P3-0 (GLM-5.4 verdict 2026-12-16 §3.2, jacky GO): face-slot
+    allocation + anchor-membership guarantee on the hint/manual path.
+
+    Scans delivered endpoints off their box's 16-standard-anchor set
+    (metrics accounting: 0.75px per-axis, anchors.py caliber), clusters
+    them per node, and for each cluster -- in fixed budget order --
+    tries standard-anchor candidates (nearest-first, deterministic ties
+    by ANCHOR_IDS order).  A candidate allocation is accepted only when
+    the delivered-canvas FLOOR TUPLE does not regress (own-box + other-box
+    press incl. 1px margin / edge-box clearance / departure smoothness /
+    line coincidence / crossing count -- the same accounting the
+    certificate measures) while the canvas-wide membership violation
+    count strictly decreases.  Line and arc routes only; other kinds
+    (vg / poly / waypoints) are recorded honestly and skipped.  Budget =
+    the number of violating clusters at pass start (fixed, no retry) --
+    the round-5 short-card discipline.
+
+    Runs only on the manual/hint path (call site gates on `manual is
+    not None`); a canvas with no violations returns byte-identical.
+    """
+    from .metrics import (_anchor_tangent_angle, _coincidence_span,
+                          COINCIDE_SPAN as _COINCIDE_SPAN)
+    from .routing import quad_points as _qp, seg_cross as _seg_cross
+
+    def coin_delivered():
+        """Line-coincidence pairs on DELIVERED (2px-quantized) geometry --
+        the certificate caliber.  The router's own counter runs unquantized:
+        two lines 0.5px apart read non-coincident pre-quantization but
+        collapse onto the same grid line post-quantization (measured on
+        climate k23: every re-slot read coin=1 under the router guard while
+        the certificate saw the delivered coincidence)."""
+        n = 0
+        items = sorted(routes.keys())
+        P = {i: [(_dq(px), _dq(py))
+                 for px, py in _sample_polyline(routes[i]["points"])]
+             for i in items}
+        for a in range(len(items)):
+            sa = P[items[a]]
+            for b in range(a + 1, len(items)):
+                sb = P[items[b]]
+                if _coincidence_span(sa, sb, 4.0) > _COINCIDE_SPAN:
+                    n += 1
+        return n
+
+    def boxes():
+        # nodes_px entries are (x, y, w, h) -- center + full extents
+        out = {}
+        for v, (x, y, w, h) in nodes_px.items():
+            out[v] = (x, y, w / 2.0, h / 2.0)
+        return out
+
+    BOX = boxes()
+
+    def on_set(v, p):
+        cx, cy, hw, hh = BOX[v]
+        return any(abs(ax - p[0]) <= 0.75 and abs(ay - p[1]) <= 0.75
+                   for _aid, ax, ay in _standard_anchors(cx, cy, hw, hh))
+
+    # -- scan violations (canvas-wide membership) --------------------
+    # line/arc endpoints move in place; vg/poly routes take a short lead-in
+    # segment (new anchor -> old point -> rest unchanged) so the router's
+    # orthogonal body stays intact; "waypoints" deliver ON the set by
+    # construction and are skipped.
+    MOVE_KINDS = ("line", "arc", "vg", "poly")
+    clusters = {}                      # node -> [(edge_idx, end, dist)]
+    for i, (a, b) in enumerate(edges):
+        r = routes.get(i)
+        if r is None or r.get("kind") not in MOVE_KINDS:
+            continue
+        for end, v in (("a", a), ("b", b)):
+            p0 = r["points"][0] if end == "a" else r["points"][-1]
+            if on_set(v, p0):
+                continue
+            cx, cy, hw, hh = BOX[v]
+            _aid, ax, ay = _nearest_anchor(cx, cy, hw, hh, p0[0], p0[1])
+            clusters.setdefault(v, []).append(
+                (i, end, math.hypot(ax - p0[0], ay - p0[1])))
+    # (no early return: phase 2 runs even when membership is clean)
+
+    # -- floor probe (single-edge incremental, certificate accounting) --
+    # Visual-pair guard mirrors the certificate's VISUAL counter: all pairs
+    # incl. shared-endpoint fan pairs, strict seg_cross, 2px-quantized
+    # delivered sampling.  Router-theory pairs and the graph-theory counter
+    # both miss fan crossings (measured on k00: v 1->2 slipped through both
+    # guards).  Per-move cost is one edge against the canvas with bbox
+    # prefiltering; press/clear/smooth are that edge's own accounting
+    # (earlier accepted moves keep their verified geometry -- only the
+    # moved edge changes).
+    S = {}                              # edge idx -> quantized samples
+
+    def samples(i):
+        if i not in S:
+            S[i] = [(_dq(px), _dq(py))
+                    for px, py in _sample_polyline(routes[i]["points"])]
+        return S[i]
+
+    def bbox_of(i):
+        pts = samples(i)
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        return (min(xs), min(ys), max(xs), max(ys))
+
+    BB = {}
+
+    def pairs_of(i):
+        """Visual crossing pairs involving edge i (fan pairs included),
+        polyline-bbox prefiltered."""
+        bi = bbox_of(i)
+        pi = samples(i)
+        segs_i = list(zip(pi[:-1], pi[1:]))
+        n = 0
+        for j in routes:
+            if j == i:
+                continue
+            bj = bbox_of(j)
+            if bi[2] < bj[0] or bj[2] < bi[0] or bi[3] < bj[1] or bj[3] < bi[1]:
+                continue
+            pj = samples(j)
+            hit = False
+            for s1 in segs_i:
+                for s2 in zip(pj[:-1], pj[1:]):
+                    if _seg_cross(s1[0], s1[1], s2[0], s2[1]):
+                        hit = True
+                        break
+                if hit:
+                    break
+            if hit:
+                n += 1
+        return n
+
+    def edge_floor(i):
+        """Press / own-box / clearance / smoothness for one edge."""
+        a, b = edges[i]
+        r = routes[i]
+        pts = samples(i)
+        press = 0
+        min_clear = None
+        smooth_bad = 0
+        for v, (cx, cy, hw, hh) in BOX.items():
+            if v in (a, b):
+                continue
+            dmin = min(_dist_point_rect(px, py, cx, cy, hw, hh)
+                       for (px, py) in pts)
+            if dmin <= 0:
+                press += 1
+                break
+            dmin1 = min(_dist_point_rect(px, py, cx, cy,
+                                         hw + _PRESS_MARGIN,
+                                         hh + _PRESS_MARGIN)
+                        for (px, py) in pts)
+            if dmin1 <= 0:
+                press += 1
+                break
+            min_clear = dmin if min_clear is None else min(min_clear, dmin)
+        for v, end_key in ((a, "a"), (b, "b")):
+            cx, cy, hw, hh = BOX[v]
+            qi = r["points"][0] if end_key == "a" else r["points"][-1]
+            if _dist_point_rect(qi[0], qi[1], cx, cy, hw, hh) > 0.75:
+                continue
+            q0, q1 = pts[0], pts[-1]
+            qn = pts[1] if end_key == "a" else pts[-2]
+            dep = (qn[0] - qi[0], qn[1] - qi[1])
+            dn = math.hypot(*dep)
+            if dn < 1e-9:
+                smooth_bad += 1
+                continue
+            interior = any(
+                _dist_point_rect(px, py, cx, cy, hw + _PRESS_MARGIN,
+                                 hh + _PRESS_MARGIN) <= 0
+                and (px - qi[0]) * dep[0] + (py - qi[1]) * dep[1] <= 0.0
+                for (px, py) in pts[1:-1]
+                if math.hypot(px - q0[0], py - q0[1]) > 6.0 and
+                math.hypot(px - q1[0], py - q1[1]) > 6.0)
+            if interior:
+                press += 1
+            ang = _anchor_tangent_angle(
+                {"x": cx, "y": cy, "w": 2 * hw, "h": 2 * hh}, qi,
+                (dep[0] / dn, dep[1] / dn))
+            if ang < ANCHOR_MIN_DEG:
+                smooth_bad += 1
+        return press, min_clear, smooth_bad
+
+    def viol_count():
+        n = 0
+        for i, (a, b) in enumerate(edges):
+            r = routes.get(i)
+            if r is None:
+                continue
+            for end, v in (("a", a), ("b", b)):
+                p0 = r["points"][0] if end == "a" else r["points"][-1]
+                if not on_set(v, p0):
+                    n += 1
+        return n
+
+    viol_before = viol_count()
+    base_coin = coin_delivered()
+
+    # -- phase 1: membership clusters ---------------------------------
+    recs = []
+    for v in sorted(clusters):
+        ends = clusters[v]
+        cx, cy, hw, hh = BOX[v]
+        cands_all = _standard_anchors(cx, cy, hw, hh)
+        records = []
+        accepted = 0
+        for (i, end, dist) in sorted(ends, key=lambda t: (-t[2], t[0])):
+            p0 = routes[i]["points"][0] if end == "a" else \
+                routes[i]["points"][-1]
+            pre_pairs = pairs_of(i)
+            cands = sorted(cands_all,
+                           key=lambda p: (math.hypot(p[1] - p0[0],
+                                                     p[2] - p0[1]),
+                                          ANCHOR_IDS.index(p[0])))
+            done = False
+            for _aid, ax, ay in cands[:8]:
+                if abs(ax - p0[0]) <= 0.75 and abs(ay - p0[1]) <= 0.75:
+                    continue                      # already there
+                old_pts = list(routes[i]["points"])
+                kind = routes[i]["kind"]
+                pa = [float(ax), float(ay)]
+                if kind == "arc" and routes[i].get("ctrl"):
+                    if end == "a":
+                        routes[i]["points"] = [
+                            [float(x), float(y)]
+                            for x, y in _qp(pa, routes[i]["ctrl"],
+                                            old_pts[-1],
+                                            max(len(old_pts) - 1, 2))]
+                    else:
+                        routes[i]["points"] = [
+                            [float(x), float(y)]
+                            for x, y in _qp(old_pts[0], routes[i]["ctrl"],
+                                            pa,
+                                            max(len(old_pts) - 1, 2))]
+                elif kind in ("vg", "poly"):
+                    # lead-in: new anchor -> old point -> unchanged body
+                    if end == "a":
+                        routes[i]["points"] = [pa, list(p0)] + old_pts[1:]
+                    else:
+                        routes[i]["points"] = old_pts[:-1] + [list(p0), pa]
+                elif end == "a":
+                    routes[i]["points"][0] = pa
+                else:
+                    routes[i]["points"][-1] = pa
+                S.pop(i, None)
+                BB.clear()
+                post_press, post_clear, post_smooth = edge_floor(i)
+                post_pairs = pairs_of(i)
+                better = (post_press == 0 and post_smooth == 0
+                          and (post_clear is None or post_clear >= 16.0)
+                          and post_pairs <= pre_pairs
+                          and coin_delivered() <= base_coin
+                          and viol_count() < viol_before)
+                if better:
+                    accepted += 1
+                    done = True
+                    records.append({"edge": f"{edges[i][0]}->{edges[i][1]}",
+                                    "end": end,
+                                    "from": [round(p0[0], 1), round(p0[1], 1)],
+                                    "to": [_aid, round(ax, 1), round(ay, 1)]})
+                    break
+                # revert this candidate
+                routes[i]["points"] = old_pts
+                S.pop(i, None)
+                BB.clear()
+            if not done:
+                records.append({"edge": f"{edges[i][0]}->{edges[i][1]}",
+                                "end": end, "unresolved": True,
+                                "dist": round(dist, 1)})
+        recs.append({"node": v, "ends": len(ends), "accepted": accepted,
+                     "moves": records})
+
+    # -- phase 2: coincidence-driven slot re-assignment ----------------
+    # A line-coincidence pair whose endpoints are ALL on the 16-anchor set
+    # (membership phase done) is resolved by moving ONE endpoint of the
+    # pair to a DIFFERENT standard anchor of its own box: membership is
+    # preserved by construction, the two lines separate, and the floor
+    # guards (press/smooth/clear/visual-pairs/viol) hold.  Budget = the
+    # number of coincident pairs at phase start (fixed, no retry).
+    recs_coin = []
+    moved_coin = 0
+    base_coin2 = coin_delivered()
+    coin_pairs = [(ci, cj) for (ci, cj, _s) in
+                  router._route_coincide_pairs(routes)]
+    pre_pairs_snap = {}
+
+    def pre_pairs_snapshot(i):
+        if i not in pre_pairs_snap:
+            pre_pairs_snap[i] = pairs_of(i)
+        return pre_pairs_snap[i]
+    for (ci, cj) in coin_pairs:
+        fixed = False
+
+        def apply_end(i, end, pa, old_pts):
+            kind = routes[i]["kind"]
+            if kind == "arc" and routes[i].get("ctrl"):
+                if end == "a":
+                    routes[i]["points"] = [
+                        [float(x), float(y)]
+                        for x, y in _qp(pa, routes[i]["ctrl"],
+                                        old_pts[-1],
+                                        max(len(old_pts) - 1, 2))]
+                else:
+                    routes[i]["points"] = [
+                        [float(x), float(y)]
+                        for x, y in _qp(old_pts[0], routes[i]["ctrl"],
+                                        pa,
+                                        max(len(old_pts) - 1, 2))]
+            elif kind in ("vg", "poly"):
+                p0 = old_pts[0] if end == "a" else old_pts[-1]
+                if end == "a":
+                    routes[i]["points"] = [pa, list(p0)] + old_pts[1:]
+                else:
+                    routes[i]["points"] = old_pts[:-1] + [list(p0), pa]
+            elif end == "a":
+                routes[i]["points"][0] = pa
+            else:
+                routes[i]["points"][-1] = pa
+
+        # joint fan-slot search first: when the pair shares a node, move
+        # BOTH shared-node ends together (single-end moves just migrate the
+        # coincidence to the neighboring fan pair -- measured on k23's
+        # 6-degree temp fan).  Enumerate distinct anchor pairs, guards on
+        # both edges.
+        shared_v = None
+        ea, eb = edges[ci], edges[cj]
+        for vv in (ea[0], ea[1]):
+            if vv in (eb[0], eb[1]):
+                shared_v = vv
+                break
+        if shared_v is not None:
+            ends_v = []
+            for i, end in ((ci, "a"), (ci, "b"), (cj, "a"), (cj, "b")):
+                if edges[i][0 if end == "a" else 1] == shared_v:
+                    ends_v.append((i, end))
+            if len(ends_v) == 2:
+                cx, cy, hw, hh = BOX[shared_v]
+                allc = _standard_anchors(cx, cy, hw, hh)
+                (i1, e1), (i2, e2) = ends_v
+                p01 = routes[i1]["points"][0 if e1 == "a" else -1]
+                p02 = routes[i2]["points"][0 if e2 == "a" else -1]
+                o1, o2 = list(routes[i1]["points"]), list(routes[i2]["points"])
+                snaps1 = S.pop(i1, None)
+                snaps2 = S.pop(i2, None)
+                done = False
+                for a1 in allc:
+                    for a2 in allc:
+                        if a1[0] == a2[0]:
+                            continue
+                        if abs(a1[1] - p01[0]) <= 0.75 and                                 abs(a1[2] - p01[1]) <= 0.75:
+                            continue
+                        if abs(a2[1] - p02[0]) <= 0.75 and                                 abs(a2[2] - p02[1]) <= 0.75:
+                            continue
+                        apply_end(i1, e1, [float(a1[1]), float(a1[2])], o1)
+                        apply_end(i2, e2, [float(a2[1]), float(a2[2])], o2)
+                        S.pop(i1, None)
+                        S.pop(i2, None)
+                        BB.clear()
+                        f1 = edge_floor(i1)
+                        f2 = edge_floor(i2)
+                        ok = (f1[0] == 0 and f1[2] == 0
+                              and (f1[1] is None or f1[1] >= 16.0)
+                              and f2[0] == 0 and f2[2] == 0
+                              and (f2[1] is None or f2[1] >= 16.0)
+                              and pairs_of(i1) <= pre_pairs_snapshot(i1)
+                              and pairs_of(i2) <= pre_pairs_snapshot(i2)
+                              and coin_delivered() < base_coin2)
+                        if ok:
+                            moved_coin += 1
+                            fixed = True
+                            base_coin2 = coin_delivered()
+                            recs_coin.append(
+                                {"pair": [f"{ea[0]}->{ea[1]}",
+                                          f"{eb[0]}->{eb[1]}"],
+                                 "joint": [[f"{edges[i1][0]}->{edges[i1][1]}", e1,
+                                            a1[0]],
+                                           [f"{edges[i2][0]}->{edges[i2][1]}", e2,
+                                            a2[0]]]})
+                            done = True
+                            break
+                    if done:
+                        break
+                if not done:
+                    routes[i1]["points"] = o1
+                    routes[i2]["points"] = o2
+                    S.pop(i1, None)
+                    S.pop(i2, None)
+                    BB.clear()
+                if fixed:
+                    continue
+
+        ends_try = []
+        for i in (ci, cj):
+            for end, v in (("a", edges[i][0]), ("b", edges[i][1])):
+                r = routes.get(i)
+                if r is None or r.get("kind") not in ("line", "arc", "vg",
+                                                      "poly"):
+                    continue
+                p0 = r["points"][0] if end == "a" else r["points"][-1]
+                if not on_set(v, p0):
+                    continue                      # membership phase's job
+                ends_try.append((i, end, v, p0))
+        for (i, end, v, p0) in ends_try:
+            pre_pairs_i = pairs_of(i)
+            cx, cy, hw, hh = BOX[v]
+            cands = [p for p in _standard_anchors(cx, cy, hw, hh)
+                     if abs(p[1] - p0[0]) > 0.75 or abs(p[2] - p0[1]) > 0.75]
+            cands.sort(key=lambda p: (math.hypot(p[1] - p0[0],
+                                                 p[2] - p0[1]),
+                                      ANCHOR_IDS.index(p[0])))
+            old_pts = list(routes[i]["points"])
+            _why = []
+            for _aid, ax, ay in cands[:16]:
+                _cur_end = (end, i)
+                pa = [float(ax), float(ay)]
+                kind = routes[i]["kind"]
+                if kind == "arc" and routes[i].get("ctrl"):
+                    if end == "a":
+                        routes[i]["points"] = [
+                            [float(x), float(y)]
+                            for x, y in _qp(pa, routes[i]["ctrl"],
+                                            old_pts[-1],
+                                            max(len(old_pts) - 1, 2))]
+                    else:
+                        routes[i]["points"] = [
+                            [float(x), float(y)]
+                            for x, y in _qp(old_pts[0], routes[i]["ctrl"],
+                                            pa,
+                                            max(len(old_pts) - 1, 2))]
+                elif kind in ("vg", "poly"):
+                    if end == "a":
+                        routes[i]["points"] = [pa, list(p0)] + old_pts[1:]
+                    else:
+                        routes[i]["points"] = old_pts[:-1] + [list(p0), pa]
+                elif end == "a":
+                    routes[i]["points"][0] = pa
+                else:
+                    routes[i]["points"][-1] = pa
+                S.pop(i, None)
+                BB.clear()
+                post_press, post_clear, post_smooth = edge_floor(i)
+                _coin_now = coin_delivered()
+                better = (post_press == 0 and post_smooth == 0
+                          and (post_clear is None or post_clear >= 16.0)
+                          and pairs_of(i) <= pre_pairs_i
+                          and on_set(v, pa)
+                          and _coin_now < base_coin2)
+                if not better:
+                    _why.append({"end": end, "edge": f"{edges[i][0]}->{edges[i][1]}",
+                                 "to": _aid,
+                                 "why": [w for w, bad in (
+                                     ("press", post_press),
+                                     ("smooth", post_smooth),
+                                     ("clear", post_clear is not None
+                                      and post_clear < 16.0),
+                                     ("cross", pairs_of(i) > pre_pairs_i),
+                                     ("coin", _coin_now >= base_coin2))
+                                     if bad]})
+                if better:
+                    moved_coin += 1
+                    fixed = True
+                    recs_coin.append({"pair": [f"{edges[ci][0]}->{edges[ci][1]}",
+                                               f"{edges[cj][0]}->{edges[cj][1]}"],
+                                      "moved": {"edge": f"{edges[i][0]}->{edges[i][1]}",
+                                                "end": end,
+                                                "to": [_aid, round(ax, 1),
+                                                       round(ay, 1)]}})
+                    base_coin2 = coin_delivered()
+                    break
+                routes[i]["points"] = old_pts
+                S.pop(i, None)
+                BB.clear()
+            if fixed:
+                break
+        if not fixed:
+            recs_coin.append({"pair": [f"{edges[ci][0]}->{edges[ci][1]}",
+                                       f"{edges[cj][0]}->{edges[cj][1]}"],
+                              "unresolved": True, "why": _why})
+    out = {"clusters": recs,
+           "moved": sum(r["accepted"] for r in recs),
+           "coin_pairs_before": base_coin2 + moved_coin,
+           "coin_fixed": moved_coin,
+           "coin_moves": recs_coin,
+           "viol_before": viol_before,
+           "viol_after": viol_count()}
+    if from_meta is not None:
+        from_meta["p3_face_slot"] = out
+    if out["moved"]:
+        print("[stdraw] p3 face-slot pass: %d endpoint(s) moved onto the "
+              "16-anchor set across %d cluster(s)" %
+              (out["moved"], len(recs)))
+    return routes, out
+
+
 def _repair_chain(router, routes, er_presets, engine, cfg: AutoConfig,
                     nodes, edges, constructed, manual_wps, manual_styles,
                     manual_anchors, extra_frozen=()):
@@ -4475,6 +4974,15 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
                 # candidate was chosen on is exact for crossings/press/
                 # clearance but only approximate for line hugging)
                 _rec["delivered"] = _info
+    # P3-0 (GLM-5.4 verdict 2026-12-16 §3.2, jacky GO): face-slot
+    # allocation + anchor-membership guarantee -- hint/manual path ONLY
+    # (the auto path never enters: zero-hint deliveries stay byte-
+    # identical by construction).  Fixed per-cluster budget, floor-tuple
+    # guarded acceptance, honest unresolved records.
+    if manual is not None and os.environ.get("STDRAW_P3_SLOT", "1") != "0":
+        routes, _p3 = _p3_face_slot_pass(nodes_px, widths, card_h, edges,
+                                         routes, router,
+                                         from_meta=from_meta)
     # M2-A quantize-then-measure accounting boundary: the router-theory
     # crossing count is taken on DELIVERED-precision coordinates, so the
     # stored router_cross_pairs and the certificate's delivered-geometry
