@@ -71,7 +71,7 @@ R0（前置通用锚位约束，全家族生效）：单侧锚点数上限、同
 |---|---|---|
 | T1 fan-X | **部分完成**：根因修复（trial 的交付 parity 视觉扫描自 round-2 起嵌在 `return None` 之后为死代码——实测 trial 0 交叉而交付 3 扇叉的直接原因，已修复并带 repair-chain parity）。**遗留**：bullwhip-10 的 3 处视觉叉实测为全链单行的跳链弦互穿（orders→backlog/production、inventory→orders、backlog→production），非草案预估的支节点扇形——弦通道（chord lane）属路由引擎新特性，需专门卡；采纳门下 bullwhip/growth-burden 回落既有链（字节与基线一致，零回归） |
 | T2 tragedycloud 认证 | **完成**：R1 接管，grade best、0 交叉、Ax=0.0、Sym=0.154、机械门三键 N/A（报告项保留实测值） |
-| T3 锚位构造期约束 | 未落地（anchor_alloc 报告项已在案；构造期约束需独立卡，且 growth-burden 现回落 ring 路径，其南侧锚收口问题留在既有环口径内） |
+| T3 锚位构造期约束 | **机制已落地（本卡，分支 anchor-alloc-construction-r0 @ 21a3075）**：R0 = 单侧 ≤4 / 同侧 ≥12px（单一真源 `routing.ANCHOR_SIDE_MAX` / `ANCHOR_SIDE_MIN_PX`，报告项阈值同步 2→4）；四层执行 = route_all 占用约束+锚侧分裂候选、anchor_snap R0 门+违反重准入、交付链末端 `anchor_alloc_reseat` 重坐通道（vg 整边重排兜底）、证书报告项。scope n≥10（金标准 8/8 逐字节全绿实测）。growth-burden-10 实测：crowding 南侧 7 锚/最窄 0px → 构造合规；交叉 1→0；placement ring→layered（ring trial 在 R0 约束下 router-crossings>2 触发回落，`topology_form_fallback` 如实标注）。**未收口**：mutual straight-rail 轨距（RAIL_SEP_MIN=6px / offset-pair sep 4~9px）与 dense 槽网格（DENSE_GRID_STEP=6px）低于 R0 12px——受保护口径（表 1.2 / ADR-0007），待 owner 裁决；growth-burden 交付尚余 4 侧违反（reseat 2 针被门拒），anchor_alloc 全 corpus 零违反未达成 |
 | T4 规则表硬化 + n 门移除 | **完成**：判据计算器 + 匹配器（family_rules.py）、tier-0 槽位、interim n>10 门已移除；证书 `family_rule` 行只在采纳时落（金标准/未采纳图字节零变化） |
 | T5 有意变更登记 | 工具就绪（`tools/rule_table_crosscheck.py` + `tools/rule_state_manifest.py` + `intentional_changes.md`）；登记范围以 sweep 实测变化集为准 |
 | T6 n=11-20 安全边际压测 | 未开始（语料生成 + 30 张标注 = 独立卡；引擎能力上限 n≤20 硬限不变） |

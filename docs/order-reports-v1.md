@@ -18,19 +18,40 @@
 | flow-grid 模式 | `stdraw/flowgridlayout.py`（detect/place/trial + `portfolio_candidate`） | **gt10 portfolio 候选源**（P2 严格更优裁决） | n>10 进 portfolio（与 maneuver 臂同门）；n=10 激活为本卡待拍板项（实测：corpus random-n10 链长 9-10/10 与目标图不可分，激活必破 n≤10 字节冻结） |
 | axial-web 模式 | `stdraw/axialweblayout.py`（detect/place/trial + `portfolio_candidate`） | **gt10 portfolio 候选源**（P2 严格更优裁决） | 同上；founder fixture 回渲 best/0 交叉为形态对照基线 |
 
-## 2. 锚位分配约束（v2 任务 6）——候选过滤，不是证书门
+## 2. 锚位分配约束（v2 任务 6 → v4 计划 T3 升级）——构造期约束 + 违反时报告
 
-**裁定：候选过滤 + 违反时报告**。理由：把「每侧 ≤2 锚 / 同侧间距 ≥12px /
-近卡平行线净距 ≥12px」升为全引擎硬门会翻转既有 best 图（owner 手拉
-classic-cld 的 crowding 自身即有同侧多锚），而 ground truth 不应被门拦下
-（与「角度≥8° 门连 ground truth 都拦」同一教训）。执行面：
+**裁定（v4 计划 T3，owner 2026-12-16 拍板）：构造期约束**（round-3 论证：
+候选过滤会破坏已达标指标产生连锁修复；无解时允许锚侧分裂，仍禁止超限
+输出）。约束集（R0，全家族生效，n≥10 scope）：**单侧锚点 ≤4、同侧相邻
+间距 ≥12px**，单一真源 = `routing.ANCHOR_SIDE_MAX` / 
+`routing.ANCHOR_SIDE_MIN_PX`（报告项阈值与构造约束同源，原「每侧 ≤2」
+口径由本表废止）。执行面（四层）：
 
-- **构造层（候选过滤）**：flow-grid / axial-web 两模式按构造保证锚位分散
-  （一行/带状分布天然每侧 ≤2）；maneuver 臂（n>10 portfolio）的秩序罚分层
-  继续按其卡面口径执行。
+- **构造层 1（route_all 占用约束）**：逐边占用记账（{(box,side): 切向
+  坐标}），合规最优候选与 legacy 赢家同用 first-minimum 口径——legacy
+  赢家已合规时两者必为同一候选（逐字节零漂移）；自然候选全不合规时生成
+  **锚侧分裂候选**（其它朝向侧的合规槽位 + line/arc/wrap 通道，槽位阶梯
+  确定性 ±12px）；仍无解 = `r0_degrade` 如实记录。
+- **构造层 2（anchor_snap R0 门）**：tier-1 候选验收加 R0 检查；已在
+  标准锚/dense 槽网格上但 R0 违反的端点重进 sweep 重选。
+- **交付层（anchor_alloc_reseat，新通道）**：交付链最末（mutual form
+  normalize 之后）的违反触发式重坐——同侧 2px 确定性扫描槽位优先、
+  朝向侧分裂槽位兜底，线/弧平移 + vg 整边重排双通道，全量 G-SNAP 门
+  纪律，被门拒绝 = 如实失败记录（不硬拧）。
 - **证书层（违反时报告）**：`anchor_alloc` 报告项只在出现违反时发射，逐条
-  给出 `节点 侧: N anchors (max 2)` / `节点 侧: 间距 Xpx (min 12)`。
-- **不做全局硬门**（待 owner 裁定是否升门；数据经 `anchor_alloc` 积累）。
+  给出 `节点 侧: N anchors (max 4)` / `节点 侧: 间距 Xpx (min 12)`——
+  构造期约束同数 enforcement 下，出现报告行即意味着 degrade/reseat 拒绝
+  路径真实发生（诚实边界）。
+- **scope**：n≥10（与报告项发射域一致；金标准 8 图字节冻结基线不动，
+  golden gate 8/8 为回归证据）。
+- **不做全局硬门**（数据经 `anchor_alloc` + `meta.anchor_alloc_construction`
+  积累后由 owner 裁定是否升门）。
+
+已知口径冲突（T3 落地实测，待 owner 裁决，未自行改动受保护参数）：
+mutual 对 straight-rail 轨距（`edgestyle.RAIL_SEP_MIN = 6px` / offset-pair
+sep 4~9px）与 dense 槽网格（`DENSE_GRID_STEP = 6px`，gate 表 #4 口径）
+均低于 R0 的 12px 同侧间距——这两处是规则表/ADR 保护面（表 1.2、
+ADR-0007），调整须 owner 拍板。
 
 ## 3. 已证伪、禁止回潮的口径（v2 评论 4714/4715 同步）
 
