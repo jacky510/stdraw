@@ -11,6 +11,18 @@ docs/order-reports-v1.md (one table, no implicit switches).
 import math
 
 
+def _rt_anchor_max():
+    """Single-source threshold resolver (lazy import: routing imports this
+    module's siblings, keep the report layer import-light)."""
+    from .routing import ANCHOR_SIDE_MAX
+    return ANCHOR_SIDE_MAX
+
+
+def _rt_anchor_min():
+    from .routing import ANCHOR_SIDE_MIN_PX
+    return ANCHOR_SIDE_MIN_PX
+
+
 def _side_of(point, rect):
     """Which border of rect={'x','y','w','h'} the point lies on."""
     x, y, w, h = rect["x"], rect["y"], rect["w"], rect["h"]
@@ -29,11 +41,14 @@ def anchor_alloc_report(scene, nodes, edges, polys):
       per_side: {node: {side: count}} for sides with >= 1 anchor
       violations: [str...]  (per-side count > ANCHOR_PER_SIDE_MAX,
                              same-side adjacent spacing < ANCHOR_SIDE_MIN_PX)
-    Thresholds (owner caliber v2-6): <= 2 anchors per card side, >= 12px
-    same-side spacing, >= 12px near-card parallel-line clearance (reported
-    as 'parallel' violations via the sampled-line check)."""
-    ANCHOR_PER_SIDE_MAX = 2
-    ANCHOR_SIDE_MIN_PX = 12.0
+    Thresholds (R0 construction-constraint caliber, v4 plan T3 owner
+    ruling 2026-12-16; single source = routing.ANCHOR_SIDE_MAX /
+    routing.ANCHOR_SIDE_MIN_PX): <= 4 anchors per card side, >= 12px
+    same-side spacing.  The construction constraint (routing.route_all)
+    enforces the same numbers, so a violation here means the honest
+    degrade path fired (no compliant candidate existed)."""
+    ANCHOR_PER_SIDE_MAX = _rt_anchor_max()
+    ANCHOR_SIDE_MIN_PX = _rt_anchor_min()
     PARALLEL_MIN_PX = 12.0
     if len(nodes) < 10:
         # golden-safe emission scope: the golden small-ring baselines carry

@@ -1619,6 +1619,10 @@ def _delivery_chain_probe(nodes_px, edges, cfg, engine="ring-construct"):
     _rail_rec = router.apply_axis_rail(routes, lens_pairs=(),
                                        frozen=set(), mode="on_failure")
     router.rail_report = _rail_rec
+    # R0 final reseat parity (v4 T3): the probe must score the geometry
+    # the delivery would render (the main chain reseats after
+    # mutual_form_normalize; probe chain has no lens channel, tail = rail)
+    router.reseat_report = router.anchor_alloc_reseat(routes, frozen=set())
     return router, routes, snap
 
 
@@ -3413,6 +3417,17 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
                                               r.get("delivered_form"))
                               for r in _form_rec["pairs"]),
                   file=sys.stderr)
+        # R0 anchor-allocation final reseat (v4 plan T3): violation-
+        # triggered last-stage enforcement; a compliant delivery is
+        # untouched (byte identical).
+        _reseat = router.anchor_alloc_reseat(routes, frozen=_user_frozen)
+        router.reseat_report = _reseat
+        _timing.mark("repair:anchor_alloc_reseat")
+        if _reseat["reseated"] or _reseat["failures"]:
+            print("[stdraw] anchor alloc reseat: %d endpoint(s) reseated%s"
+                  % (_reseat["reseated"],
+                     ("; %d gate-refused" % len(_reseat["failures"]))
+                     if _reseat["failures"] else ""), file=sys.stderr)
     return (routes, router, router_pairs, er_report, _snap_deferred,
             _dsl_recs)
 
@@ -4722,6 +4737,28 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
                     **({"degrade": router.dense_degrade}
                        if router.dense_degrade else {})}}
               if _dense_hub is not None else {}),
+            # R0 anchor-allocation construction records (v4 plan T3, owner
+            # ruling 2026-12-16): meta pass-through only (same transport
+            # as dense_mode).  Absent when the constraint never overrode
+            # a legacy choice and never degraded (untouched figures stay
+            # byte-identical).
+            **({"anchor_alloc_construction": {
+                "rewritten": len(router.r0_records),
+                "degraded": len(router.r0_degrade),
+                **({"records": router.r0_records}
+                   if router.r0_records else {}),
+                **({"degrade": router.r0_degrade}
+                   if router.r0_degrade else {}),
+                **({"reseat": router.reseat_report}
+                   if getattr(router, "reseat_report", None)
+                   and (router.reseat_report.get("reseated")
+                        or router.reseat_report.get("failures")) else {})}}
+              if (getattr(router, "r0_records", None)
+                  or getattr(router, "r0_degrade", None)
+                  or (getattr(router, "reseat_report", None)
+                      and (router.reseat_report.get("reseated")
+                           or router.reseat_report.get("failures"))))
+              else {}),
             # reverse-form gate (owner ruling; docs/adr/ADR-0009): a detected-
             # but-abandoned structural reading degrades the certificate
             # (metrics.py: grade uncertified + topology_form_fallback
