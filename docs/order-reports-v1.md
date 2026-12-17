@@ -42,6 +42,18 @@ straight-rail / offset-pair 是**单边双线样式**——一对的同侧两端
   normalize 之后）的违反触发式重坐——同侧 2px 确定性扫描槽位优先、
   朝向侧分裂槽位兜底，线/弧平移 + vg 整边重排双通道，全量 G-SNAP 门
   纪律，被门拒绝 = 如实失败记录（不硬拧）。
+- **质量回收层（anchor_alloc_joint_recovery，owner 2026-12-17 裁决③）**：
+  整侧联合重排轮——对被约束改写的边（r0_records）与「交付仍带交叉或
+  净距不足」的质量触发边，按当前占用重评完整候选池；合规且严格更优的
+  候选经全边 G-SNAP 门换入；只有无约束干净赢家更优时，**联合重排同侧
+  冲突邻锚**（最小位移阶梯、逐移动过门、失败逐字节回滚）腾出槽位后再
+  评再换。确定性：记录序 + 固定阶梯，无 RNG。
+- **交付末端 R0 重坐（final_delivery_repair family 3）**：corridor
+  nudge / corner-hit re-anchor（在 reseat 之后运行）可能把端点挪进
+  R0 违反位（实测 growth-burden-10 word W 9.5px）；family 3 = v4 级
+  违反触发重坐（2px 阶梯 + 逐移动试检 + 族证书验收回滚），family 2
+  选锚时同步做 R0 兼容过滤（不制造 family 3 要修的违反）。
+  family 3 与 family 2 过滤均带 n≥10 金标准护栏。
 - **证书层（违反时报告）**：`anchor_alloc` 报告项只在出现违反时发射，逐条
   给出 `节点 侧: N anchors (max 4)` / `节点 侧: 间距 Xpx (min 12)`——
   构造期约束同数 enforcement 下，出现报告行即意味着 degrade/reseat 拒绝

@@ -97,6 +97,7 @@ def anchor_alloc_report(scene, nodes, edges, polys):
     violations = []
     min_spacing = None
     for v in sorted(per_side):
+        rect = nodes[v]
         for side in sorted(per_side[v]):
             pts = sorted(per_side[v][side],
                          key=lambda pi: (pi[0][0] + pi[0][1]))
@@ -111,8 +112,20 @@ def anchor_alloc_report(scene, nodes, edges, polys):
             if n > ANCHOR_PER_SIDE_MAX:
                 violations.append("%s side %s: %d anchors (max %d)"
                                   % (v, side, n, ANCHOR_PER_SIDE_MAX))
+
+            def _tangent(p, _rect=rect, _side=side):
+                # same-side spacing caliber = the routing single source
+                # (routing._endpoint_side): pure tangent offset along the
+                # border.  |dx+dy| cancels when dx/dy have opposite signs
+                # (endpoints sitting slightly inside the border, e.g.
+                # golden-point anchors) and reported phantom spacings
+                # (measured 10.5 reported vs 13.5 true, 2026-12-17).
+                if _side in ("N", "S"):
+                    return p[0] - _rect["x"]
+                return p[1] - _rect["y"]
+
             for (p, i), (q, j) in zip(pts, pts[1:]):
-                d = abs((q[0] - p[0]) + (q[1] - p[1]))
+                d = abs(_tangent(q) - _tangent(p))
                 if min_spacing is None or d < min_spacing:
                     min_spacing = d
                 if mutual.get(i) is not None and \
