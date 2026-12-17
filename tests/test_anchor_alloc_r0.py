@@ -157,3 +157,127 @@ class TestR0Report:
         rep = anchor_alloc_report({}, nodes, edges, polys)
         assert rep is not None
         assert any("5 anchors" in v for v in rep["violations"])
+
+
+class TestR0Ruling20261217:
+    """Owner ruling 2026-12-17: mutual-pair unit merge + dense exemption.
+
+    Discriminative legs: the same geometry is legal (no violation) when
+    the close endpoints belong to ONE mutual pair (per-edge dual-line
+    style) and illegal when they belong to DIFFERENT edges; dense
+    figures are exempt at every layer.
+    """
+
+    def _report_fixture(self, edges):
+        nodes = {v: {"x": 100 + 200 * i, "y": 100, "w": 96, "h": 44}
+                 for i, v in enumerate("abcd")}
+        nodes.update({v: {"x": 500 + 200 * j, "y": 400, "w": 96, "h": 44}
+                      for j, v in enumerate("efghijklmn")})
+        # every a-end lands on box a's N border; pair legs 6px apart
+        polys = {}
+        for i, e in enumerate(edges):
+            pa = (100.0, 78.0)
+            if i == 1:
+                pa = (106.0, 78.0)  # 6px from edge 0's anchor
+            polys[i] = [pa, (500.0 + 40.0 * i, 422.0)]
+        return nodes, edges, polys
+
+    def test_mutual_pair_unit_merge_no_violation(self):
+        # edges 0/1 form a mutual pair (a<->b): their 6px N-border gap on
+        # box b is the rail track gap -- ONE unit, exempt (definition
+        # ruling); the same gap between DIFFERENT edges violates (control)
+        nodes = {v: {"x": 100 + 200 * i, "y": 100, "w": 96, "h": 44}
+                 for i, v in enumerate("abcd")}
+        nodes.update({v: {"x": 500 + 200 * j, "y": 400, "w": 96, "h": 44}
+                      for j, v in enumerate("efghijklmn")})
+        # box b center x=300: N-border tangent offsets are x - 300
+        edges = [{"a": "a", "b": "b"}, {"a": "b", "b": "a"},
+                 {"a": "a", "b": "c"}]
+        polys = {0: [(100.0, 78.0), (300.0, 78.0)],   # b-end on b N t=0
+                 1: [(306.0, 78.0), (100.0, 122.0)],  # b-end (poly[0]) t=6
+                 2: [(140.0, 78.0), (500.0, 422.0)]}  # a N t=40 (elsewhere)
+        rep = anchor_alloc_report({}, nodes, edges, polys)
+        assert rep is None, rep
+        # control: same 6px gap on box b, but NOT a mutual pair
+        edges[1] = {"a": "c", "b": "b"}
+        polys[1] = [(500.0, 422.0), (306.0, 78.0)]
+        rep = anchor_alloc_report({}, nodes, edges, polys)
+        assert rep is not None
+        assert any("spacing 6.0px" in v for v in rep["violations"]), rep
+
+    def test_mutual_pair_counts_one_unit_for_cap(self):
+        # realistic pair (a->b + b->a) + 3 solos on box b's N border:
+        # 4 units, no violation; a 5th unit fires the cap
+        nodes = {v: {"x": 100 + 200 * i, "y": 100, "w": 96, "h": 44}
+                 for i, v in enumerate("abcd")}
+        nodes.update({v: {"x": 500 + 200 * j, "y": 400, "w": 96, "h": 44}
+                      for j, v in enumerate("efghijklmn")})
+        edges = [{"a": "a", "b": "b"}, {"a": "c", "b": "b"},
+                 {"a": "d", "b": "b"}, {"a": "b", "b": "a"},
+                 {"a": "e", "b": "b"}]
+        # box b N-border tangent = x - 300 (border x span 252..348)
+        polys = {0: [(100.0, 78.0), (300.0, 78.0)],   # b N t=0  (pair)
+                 1: [(500.0, 422.0), (280.0, 78.0)],  # b N t=-20
+                 2: [(500.0, 422.0), (256.0, 78.0)],  # b N t=-44
+                 3: [(316.0, 78.0), (100.0, 122.0)],  # b N t=16 (pair)
+                 4: [(500.0, 422.0), (336.0, 78.0)]}  # b N t=36
+        rep = anchor_alloc_report({}, nodes, edges, polys)
+        # units: pair(e0,e3) + solo(e1) + solo(e2) + solo(e4) = 4 at cap;
+        # all cross-unit gaps >= 12px -- no violation
+        assert rep is None, rep
+        # 5th unit at t=22 (6px from the pair leg): cap + spacing fire
+        edges.append({"a": "f", "b": "b"})
+        polys[5] = [(500.0, 422.0), (322.0, 78.0)]
+        rep = anchor_alloc_report({}, nodes, edges, polys)
+        assert rep is not None
+        assert any("5 anchors" in v for v in rep["violations"]), rep
+
+    def test_dense_family_exempt_from_report(self):
+        # hub 'a' with degree 10 => dense family (DENSE_MIN_DEG): 6px
+        # same-side packing must NOT be reported (calibration ruling)
+        nodes = {v: {"x": 100 + 200 * i, "y": 100, "w": 96, "h": 44}
+                 for i, v in enumerate("abcd")}
+        nodes.update({v: {"x": 500 + 200 * j, "y": 400, "w": 96, "h": 44}
+                      for j, v in enumerate("efghijklmn")})
+        edges = [{"a": "a", "b": v} for v in "efghijklmn"]  # deg(a) == 10
+        polys = {i: [(100.0 + 6.0 * i, 78.0), (500.0 + 40.0 * i, 422.0)]
+                 for i in range(len(edges))}
+        assert anchor_alloc_report({}, nodes, edges, polys) is None
+
+    def test_dense_reseat_noop(self):
+        # dense hub router: reseat must not touch dense placements
+        nodes, edges = _hub_graph(k=10)
+        r = Router(nodes, edges, 16.0, 80, dense_hub="hub")
+        assert r.dense
+        routes = r.route_all()
+        before = {i: list(routes[i]["points"]) for i in routes}
+        rep = r.anchor_alloc_reseat(routes, frozen=set())
+        assert rep["reseated"] == 0 and not rep["failures"]
+        for i in routes:
+            assert routes[i]["points"] == before[i]
+
+    def test_r0_side_free_pair_semantics(self):
+        # unit-cap + cross-unit spacing at the occupancy level
+        nodes = {"a": (0.0, 0.0, 96.0, 44.0), "b": (300.0, 0.0, 96.0, 44.0)}
+        for i in range(8):
+            nodes["f%02d" % i] = (-200.0 + 40.0 * i, -220.0, 96.0, 44.0)
+        edges = [("a", "b"), ("b", "a"), ("a", "f00"), ("a", "f01"),
+                 ("a", "f02"), ("a", "f03")]
+        r = Router(nodes, edges, 16.0, 80)
+        pk = r._r0_pair_key(0)
+        assert pk == ("a", "b") and r._r0_pair_key(1) == pk
+        assert r._r0_pair_key(2) is None
+        # occ: pair leg at t=0 and t=6 (6px apart, ONE unit), solo at 40
+        occ = {("a", "N"): [(0.0, 0), (6.0, 1), (40.0, 2)]}
+        # a third pair leg 4px from its own pair: legal (intra-pair)
+        assert r._r0_side_free(occ, "a", "N", 10.0, pk)
+        # a solo endpoint 4px from the solo anchor: illegal (cross-unit)
+        assert not r._r0_side_free(occ, "a", "N", 44.0, None)
+        # a solo endpoint 4px from a pair leg: illegal (different unit)
+        assert not r._r0_side_free(occ, "a", "N", 4.0, None)
+        # pair + 3 solos = 4 units: own pair adds no unit, cap OK
+        occ4 = {("a", "N"): [(0.0, 0), (6.0, 1), (40.0, 2), (80.0, 3),
+                             (120.0, 4)]}
+        assert r._r0_side_free(occ4, "a", "N", 10.0, pk)
+        # a 5th distinct unit: over cap
+        assert not r._r0_side_free(occ4, "a", "N", 200.0, None)

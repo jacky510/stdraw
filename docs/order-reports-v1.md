@@ -25,7 +25,11 @@
 输出）。约束集（R0，全家族生效，n≥10 scope）：**单侧锚点 ≤4、同侧相邻
 间距 ≥12px**，单一真源 = `routing.ANCHOR_SIDE_MAX` / 
 `routing.ANCHOR_SIDE_MIN_PX`（报告项阈值与构造约束同源，原「每侧 ≤2」
-口径由本表废止）。执行面（四层）：
+口径由本表废止）。**豁免口径（owner 2026-12-17 裁决）**：① mutual 对
+straight-rail / offset-pair 是**单边双线样式**——一对的同侧两端点计为
+**1 个 R0 锚位单元**，对内轨距（`RAIL_SEP_MIN` 6px / offset-pair sep
+4~9px）不计违反，R0 的 12px 只约束**不同边**的同侧锚点间距；② dense
+家族整体豁免 R0（见下）。执行面（四层）：
 
 - **构造层 1（route_all 占用约束）**：逐边占用记账（{(box,side): 切向
   坐标}），合规最优候选与 legacy 赢家同用 first-minimum 口径——legacy
@@ -47,11 +51,12 @@
 - **不做全局硬门**（数据经 `anchor_alloc` + `meta.anchor_alloc_construction`
   积累后由 owner 裁定是否升门）。
 
-已知口径冲突（T3 落地实测，待 owner 裁决，未自行改动受保护参数）：
-mutual 对 straight-rail 轨距（`edgestyle.RAIL_SEP_MIN = 6px` / offset-pair
-sep 4~9px）与 dense 槽网格（`DENSE_GRID_STEP = 6px`，gate 表 #4 口径）
-均低于 R0 的 12px 同侧间距——这两处是规则表/ADR 保护面（表 1.2、
-ADR-0007），调整须 owner 拍板。
+原 T3 落地时登记的两处受保护口径冲突已由 owner 2026-12-17 裁决收口：
+mutual 对 straight-rail 轨距按**定义澄清**豁免（单边双线样式，不入 R0
+锚点计数，见上「豁免口径」①）；dense 槽网格按 **fixture 优先校准**保留
+6px（`DENSE_GRID_STEP`，fan-d17 正本实测打包下限），R0 scope 收窄为
+**非 dense 家族**（构造层 / anchor_snap 门 / reseat / 报告项四层同步；
+edge-placement-rules-v1 §1.2 与 ADR-0007 定义段已同步）。
 
 ## 3. 已证伪、禁止回潮的口径（v2 评论 4714/4715 同步）
 

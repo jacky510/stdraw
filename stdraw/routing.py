@@ -1047,10 +1047,24 @@ class Router:
             return ("E" if p[0] >= cx else "W"), p[1] - cy
         return ("S" if p[1] >= cy else "N"), p[0] - cx
 
+    def _r0_pair_key(self, i):
+        """Mutual-pair unit key of edge i (None when i is not a mutual
+        pair member).  Owner ruling 2026-12-17 (definition): the mutual
+        straight-rail / offset-pair (edgestyle.RAIL_SEP_MIN, offset-pair
+        sep 4~9px) is a per-edge dual-line style -- a pair's same-side
+        endpoints are ONE R0 anchor unit and the intra-pair track gap is
+        exempt from ANCHOR_SIDE_MIN_PX (R0 governs anchors of DIFFERENT
+        edges only)."""
+        a, b = self.edges[i]
+        key = (min(a, b), max(a, b))
+        return key if key in self.mutual else None
+
     def _r0_occ_from_routed(self, routed, skip=()):
-        """{(box, side): [tangent offsets]} over already-routed endpoints
-        (edge indexes in ``skip`` excluded).  ``routed`` maps edge idx ->
-        delivered points list (route_all incremental caliber)."""
+        """{(box, side): [(tangent offset, edge idx)]} over already-routed
+        endpoints (edge indexes in ``skip`` excluded).  ``routed`` maps
+        edge idx -> delivered points list (route_all incremental caliber).
+        Edge identity is kept for the mutual-pair unit merge (owner
+        ruling 2026-12-17: _r0_pair_key)."""
         occ = {}
         for j, pts in routed.items():
             if j in skip or not pts:
@@ -1058,23 +1072,36 @@ class Router:
             a, b = self.edges[j]
             for v, p in ((a, pts[0]), (b, pts[-1])):
                 side, t = self._endpoint_side(v, p)
-                occ.setdefault((v, side), []).append(t)
+                occ.setdefault((v, side), []).append((t, j))
         return occ
 
-    def _r0_side_free(self, occ, v, side, t):
+    def _r0_side_free(self, occ, v, side, t, pair_key=None):
         """Would one more endpoint at tangent offset ``t`` on (v, side)
-        keep the R0 constraint?  (cap <= ANCHOR_SIDE_MAX, spacing >= 
-        ANCHOR_SIDE_MIN_PX against every occupied offset)."""
+        keep the R0 constraint?  (cap <= ANCHOR_SIDE_MAX counting mutual
+        pairs as ONE unit, spacing >= ANCHOR_SIDE_MIN_PX against every
+        endpoint of a DIFFERENT unit -- the mutual-pair rail track gap is
+        exempt, owner ruling 2026-12-17)."""
         lst = occ.get((v, side), ())
-        if len(lst) >= ANCHOR_SIDE_MAX:
+        units = set(self._r0_pair_key(j) or ("solo", j) for o, j in lst)
+        if pair_key is not None and pair_key in units:
+            # own pair already present: the rail endpoint adds no unit
+            return len(units) <= ANCHOR_SIDE_MAX
+        if len(units) >= ANCHOR_SIDE_MAX:
             return False
-        return all(abs(t - o) >= ANCHOR_SIDE_MIN_PX - 1e-9 for o in lst)
+        for o, j in lst:
+            if pair_key is not None and self._r0_pair_key(j) == pair_key:
+                continue  # intra-pair rail track gap: exempt
+            if abs(t - o) < ANCHOR_SIDE_MIN_PX - 1e-9:
+                return False
+        return True
 
-    def _r0_ok(self, occ, a, pa, b, pb):
-        """R0 compliance of a candidate's two endpoints under occupancy."""
+    def _r0_ok(self, occ, a, pa, b, pb, i=None):
+        """R0 compliance of a candidate's two endpoints under occupancy
+        (``i`` = edge index, for the mutual-pair unit key)."""
+        pk = self._r0_pair_key(i) if i is not None else None
         for v, p in ((a, pa), (b, pb)):
             side, t = self._endpoint_side(v, p)
-            if not self._r0_side_free(occ, v, side, t):
+            if not self._r0_side_free(occ, v, side, t, pk):
                 return False
         return True
 
@@ -1082,8 +1109,14 @@ class Router:
         """R0 check for ONE candidate endpoint against the CURRENT routes
         (anchor_snap caliber): every OTHER edge's current endpoints on the
         same box side must keep cap + spacing.  Read-only, deterministic."""
+        if self.dense:
+            # owner ruling 2026-12-17 (calibration): the dense family's
+            # 6px slot-grid packing is the fixture-calibrated floor
+            # (ADR-0007, fan-d17); R0 governs non-dense families only
+            return True
         side, t = self._endpoint_side(v, (x, y))
-        n = 0
+        pk = self._r0_pair_key(i_self)
+        units = set()
         for j, r in routes.items():
             if j == i_self:
                 continue
@@ -1091,16 +1124,22 @@ class Router:
             if not pts:
                 continue
             a, b = self.edges[j]
+            jk = self._r0_pair_key(j)
             for w, q in ((a, pts[0]), (b, pts[-1])):
                 if w != v:
                     continue
                 s2, t2 = self._endpoint_side(v, q)
                 if s2 != side:
                     continue
-                n += 1
+                units.add(jk or ("solo", j))
+                if pk is not None and jk == pk:
+                    continue  # intra-pair rail track gap: exempt
                 if abs(t2 - t) < ANCHOR_SIDE_MIN_PX - 1e-9:
                     return False
-        return n < ANCHOR_SIDE_MAX
+        if pk is not None and pk in units:
+            # own pair already present: the rail endpoint adds no unit
+            return len(units) <= ANCHOR_SIDE_MAX
+        return len(units) < ANCHOR_SIDE_MAX
 
     def _r0_split_sides(self, v, w):
         """Deterministic side order for side-splitting: the side facing w
@@ -1116,7 +1155,7 @@ class Router:
             -(dirs[s][0] * dx + dirs[s][1] * dy), s))
         return scored
 
-    def _r0_split_slots(self, v, w, occ):
+    def _r0_split_slots(self, v, w, occ, pair_key=None):
         """Compliant (side, anchor) slots on box v for side-splitting:
         deterministic side order (_r0_split_sides), and per side a
         deterministic tangent-offset ladder (base = mid-band clamp of the
@@ -1138,7 +1177,7 @@ class Router:
                                (12.0, 24.0, 36.0, 48.0) for sgn in (1, -1)]:
                 if abs(t) > lim:
                     continue
-                if not self._r0_side_free(occ, v, s, t):
+                if not self._r0_side_free(occ, v, s, t, pair_key):
                     continue
                 if s in ("N", "S"):
                     p = [cx + t, (cy - hh) if s == "N" else (cy + hh)]
@@ -1150,7 +1189,7 @@ class Router:
                 break
         return slots
 
-    def _r0_split_candidates(self, a, b, occ):
+    def _r0_split_candidates(self, a, b, occ, pair_key=None):
         """Side-split candidate variants (v4 T3): line/arc/wrap candidates
         whose anchors sit on R0-compliant OTHER sides of a/b, generated
         only when no natural candidate complies (violation-triggered --
@@ -1158,8 +1197,8 @@ class Router:
         drift).  Slots come from _r0_split_slots (distinct positions,
         deterministic ladder)."""
         out = []
-        ends = [self._r0_split_slots(a, b, occ),
-                self._r0_split_slots(b, a, occ)]
+        ends = [self._r0_split_slots(a, b, occ, pair_key),
+                self._r0_split_slots(b, a, occ, pair_key)]
         for _, pa in ends[0]:
             for _, pb in ends[1]:
                 vx, vy = pb[0] - pa[0], pb[1] - pa[1]
@@ -6999,7 +7038,11 @@ class Router:
             # golden-8 small-ring baselines are byte-frozen and untouched
             return report
         if self.dense:
-            report["dense_reseated"] = 0
+            # owner ruling 2026-12-17 (calibration): the dense family's
+            # 6px slot-grid packing is the fixture-calibrated floor
+            # (ADR-0007, fan-d17); R0 governs non-dense families only --
+            # dense deliveries keep their placement verbatim
+            return report
 
         def _scan():
             occ = {}
@@ -7018,13 +7061,29 @@ class Router:
             seen = set()
             for (v, side) in sorted(occ):
                 lst = sorted(occ[(v, side)])
-                if len(lst) > ANCHOR_SIDE_MAX:
-                    for t, i, end in lst[ANCHOR_SIDE_MAX:]:
-                        if (i, end) not in seen:
-                            seen.add((i, end))
-                            ends.append((i, end, v))
+                # unit merge (owner ruling 2026-12-17, definition): a
+                # mutual pair's same-side endpoints are ONE R0 unit (the
+                # rail track gap is a per-edge dual-line style, not an
+                # R0 violation); eviction order follows the sorted
+                # tangent list (dict insertion order, deterministic)
+                units = {}
+                for t, i, end in lst:
+                    pk = self._r0_pair_key(i) or ("solo", i)
+                    units.setdefault(pk, []).append((t, i, end))
+                if len(units) > ANCHOR_SIDE_MAX:
+                    for pk in list(units)[ANCHOR_SIDE_MAX:]:
+                        for t, i, end in units[pk]:
+                            if (i, end) not in seen:
+                                seen.add((i, end))
+                                ends.append((i, end, v))
                 for (t1, i1, e1), (t2, i2, e2) in zip(lst, lst[1:]):
                     if abs(t2 - t1) < ANCHOR_SIDE_MIN_PX - 1e-9:
+                        if i1 != i2 and \
+                                self._r0_pair_key(i1) is not None and \
+                                self._r0_pair_key(i1) == \
+                                self._r0_pair_key(i2):
+                            # intra-pair rail track gap: exempt
+                            continue
                         give = (i2, e2) if (i2, e2) > (i1, e1) else (i1, e1)
                         if give not in seen:
                             seen.add(give)
@@ -7057,8 +7116,7 @@ class Router:
                 # Nearest-first, then (rank, offset) -- deterministic.
                 s_order = {s: r for r, s in enumerate(
                     self._r0_split_sides(v, v))}
-                occ_f = {k: [t for t, _i, _e in lst]
-                         for k, lst in occ.items()}
+                occ_f = {k: list(lst) for k, lst in occ.items()}
                 # candidates carry their OWN side: (rank, side, tangent) --
                 # same-side slots (rank 0) and facing-side split slots
                 # (rank >= 1).  q_new is built in the SLOT's frame.
@@ -7066,7 +7124,7 @@ class Router:
                          for t in range(-int(lim), int(lim) + 1, 2)]
                 for s, q in self._r0_split_slots(
                         v, self.edges[i][1] if end == 0 else self.edges[i][0],
-                        occ_f):
+                        occ_f, self._r0_pair_key(i)):
                     if s == side:
                         continue
                     if s in ("N", "S"):
@@ -7107,9 +7165,19 @@ class Router:
                     lst2 = [(t, jj, ee) for (t, jj, ee)
                             in occ2.get((v, c_side), [])
                             if not (jj == i and ee == end)]
-                    if len(lst2) >= ANCHOR_SIDE_MAX or \
-                            any(abs(tnew - t) < ANCHOR_SIDE_MIN_PX - 1e-9
-                                for t, _j, _e in lst2):
+                    pk_i = self._r0_pair_key(i)
+                    units2 = set(self._r0_pair_key(jj) or ("solo", jj)
+                                 for _t, jj, _e in lst2)
+                    if pk_i is not None and pk_i in units2:
+                        # own pair already on this side: adds no unit
+                        if len(units2) > ANCHOR_SIDE_MAX:
+                            continue
+                    elif len(units2) >= ANCHOR_SIDE_MAX:
+                        continue
+                    if any(abs(tnew - t) < ANCHOR_SIDE_MIN_PX - 1e-9
+                           for t, jj, _e in lst2
+                           if pk_i is None or
+                           self._r0_pair_key(jj) != pk_i):
                         continue
                     dxa, dya = q_new[0] - p[0], q_new[1] - p[1]
                     if before_ctrl is not None:
@@ -7313,8 +7381,11 @@ class Router:
                 # figures).  Scope n >= 10 (the same golden-safe emission
                 # scope as the anchor_alloc report item, docs/
                 # order-reports-v1.md section 1): the golden-8 small-ring
-                # baselines are byte-frozen and stay untouched.
-                r0_active = len(self.N) >= 10
+                # baselines are byte-frozen and stay untouched.  Dense
+                # families are exempt (owner ruling 2026-12-17: the 6px
+                # slot-grid packing is the fixture-calibrated floor,
+                # ADR-0007; R0 governs non-dense families only).
+                r0_active = len(self.N) >= 10 and not self.dense
                 r0_occ = (self._r0_occ_from_routed(routed, skip={i})
                           if r0_active else {})
                 best_r0 = None
@@ -7352,7 +7423,7 @@ class Router:
                         best = (sc, cand, info)
                     if r0_active and info is not None and \
                             (best_r0 is None or sc < best_r0[0] - EPS) and \
-                            self._r0_ok(r0_occ, a, cand[2], b, cand[3]):
+                            self._r0_ok(r0_occ, a, cand[2], b, cand[3], i):
                         best_r0 = (sc, cand, info)
                 if r0_active and best_r0 is None and \
                         not (self.presets and i in self.presets):
@@ -7360,12 +7431,13 @@ class Router:
                     # (v4 T3 -- anchors on the other facing sides of the
                     # same box; preset edges are exempt, their anchors are
                     # user-authority assignments).
-                    for cand in self._r0_split_candidates(a, b, r0_occ):
+                    for cand in self._r0_split_candidates(
+                            a, b, r0_occ, self._r0_pair_key(i)):
                         sc, info = self._evaluate(cand, a, b, routed_segs,
                                                   sib)
                         if info is not None and (best_r0 is None or
                                                  sc < best_r0[0] - EPS) and \
-                                self._r0_ok(r0_occ, a, cand[2], b, cand[3]):
+                                self._r0_ok(r0_occ, a, cand[2], b, cand[3], i):
                             best_r0 = (sc, cand, info)
                 if best_r0 is not None and (best is None or
                                             best_r0[1] is not best[1]):

@@ -16,6 +16,15 @@ appropriately." The mutual-pair separation floor relaxes 4.0 -> 3.0 in dense
 slots. Every dense constant is read ONLY when the router's dense hub is
 set.
 
+Dense exemption from R0 (owner ruling 2026-12-17, calibration): the
+dense family's 6px slot-grid packing (`DENSE_GRID_STEP`, the
+fixture-calibrated floor measured on the fan-d17 corpus original) is the
+authorized dense caliber; the R0 anchor-allocation constraint
+(docs/order-reports-v1.md section 2) governs NON-dense families only --
+all four R0 layers (route_all construction, anchor_snap gate,
+anchor_alloc_reseat, the anchor_alloc certificate report) skip dense
+figures.
+
 ## Original code annotations (verbatim, pre-migration)
 
 Source: `stdraw/routing.py:382`
