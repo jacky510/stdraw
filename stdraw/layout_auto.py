@@ -2841,86 +2841,99 @@ def _place_layered(st):
     # ③b local polish (small graphs <=10 nodes): hill-climbing horizontal shifts on routing ground-truth total cost, explicitly
     # feeding routing feasibility (press/clearance/crossings) back into the placement layer
     if len(core) <= 10:
-        # exact-memo cache shared by both polish passes and the
-        # gated-block routers (fresh per layout call; with it the
-        # delivered bytes are identical, construction-guaranteed)
-        _ec = EvalCache()
-        pos, _sc, _rt = _polish(core, edges, rows, pos, y,
-                                widths, card_h, cfg, eval_cache=_ec)
-        # -- WS3 routing-quality rework (random dense graphs: check1 crossings>2 / check3 clearance<16): when a routing hard gate fails, the
-        #    layout bottleneck is not the router (the graph is planar but the placement pushes topological interleaving pairs to 3+, and greedy
-        #    routing can only dodge some of them) but the "row assignment + in-row order". Trigger a deterministic (row, order) reorder -> 24px
-        #    repack -> hard-gate polish, and pick the better of it and the original placement under the same evaluation caliber (never worse
-        #    than the baseline). Gated trigger: layouts whose hard gates already pass (the entire classic domain, existing passing cases) get
-        #    zero perturbation, output byte-for-byte unchanged.
-        _r0 = Router({v: (pos[v], y[v], widths[v], card_h) for v in nodes},
-                     edges, cfg.clearance, cfg.pitch, eval_cache=_ec)
-        _routes0 = _r0.route_all()
-        _pairs0 = _r0.final_crossing_pairs(_routes0)
-        _clrbad0 = sum(1 for _i in _routes0.values()
-                       if _i.get("min_clear") is not None
-                       and _i["min_clear"] < cfg.clearance - 1e-6)
-        _angbad0 = sum(1 for _i in _routes0.values()
-                       if min(_i.get("ang_a", ANCHOR_MIN_DEG),
-                              _i.get("ang_b", ANCHOR_MIN_DEG)) < ANCHOR_MIN_DEG - 1e-9)
-        _pressbad0 = sum(1 for _i in _routes0.values() if _i.get("press", 0))
-        if _pairs0 > 2 or _clrbad0 or _angbad0 or _pressbad0:
-            # The router layer's second move: joint rerouting of crossing pairs (breaks the mutual-local-optimum deadlock). quality=True is what
-            # expands the stair candidate pool - gated path only; the normal path (including polish's _route_total) keeps the historical
-            # candidate pool, zero perturbation for passing cases.
-            _rq = Router({v: (pos[v], y[v], widths[v], card_h) for v in nodes},
-                         edges, cfg.clearance, cfg.pitch, quality=True,
-                         eval_cache=_ec)
-            _routesA = _rq.joint_reroute(dict(_routes0))
-            _pairsA = _rq.final_crossing_pairs(_routesA)
-            _clrbadA = sum(1 for _i in _routesA.values()
+        # placement-feedback caliber (T3 rework round 3): the polish
+        # routing-cost hill-climb and the gated-reorder trigger /
+        # candidate gate tuples measure the LEGACY routing hard
+        # gates; the R0 construction filter is suspended here (it
+        # poisoned the placement objective: i04 polish walk-away
+        # + repack, crossings 2->4 with ZERO override records) and
+        # stays enforced at the delivery chain exit (fresh route_all,
+        # anchor_snap R0 gates, anchor_alloc_reseat, joint recovery).
+        _routing.ROUTING_LEGACY_CALIBER = True
+        try:
+            # exact-memo cache shared by both polish passes and the
+            # gated-block routers (fresh per layout call; with it the
+            # delivered bytes are identical, construction-guaranteed)
+            _ec = EvalCache()
+            pos, _sc, _rt = _polish(core, edges, rows, pos, y,
+                                    widths, card_h, cfg, eval_cache=_ec)
+            # -- WS3 routing-quality rework (random dense graphs: check1 crossings>2 / check3 clearance<16): when a routing hard gate fails, the
+            #    layout bottleneck is not the router (the graph is planar but the placement pushes topological interleaving pairs to 3+, and greedy
+            #    routing can only dodge some of them) but the "row assignment + in-row order". Trigger a deterministic (row, order) reorder -> 24px
+            #    repack -> hard-gate polish, and pick the better of it and the original placement under the same evaluation caliber (never worse
+            #    than the baseline). Gated trigger: layouts whose hard gates already pass (the entire classic domain, existing passing cases) get
+            #    zero perturbation, output byte-for-byte unchanged.
+            _r0 = Router({v: (pos[v], y[v], widths[v], card_h) for v in nodes},
+                         edges, cfg.clearance, cfg.pitch, eval_cache=_ec)
+            _routes0 = _r0.route_all()
+            _pairs0 = _r0.final_crossing_pairs(_routes0)
+            _clrbad0 = sum(1 for _i in _routes0.values()
                            if _i.get("min_clear") is not None
                            and _i["min_clear"] < cfg.clearance - 1e-6)
-            _angbadA = sum(1 for _i in _routesA.values()
+            _angbad0 = sum(1 for _i in _routes0.values()
                            if min(_i.get("ang_a", ANCHOR_MIN_DEG),
                                   _i.get("ang_b", ANCHOR_MIN_DEG)) < ANCHOR_MIN_DEG - 1e-9)
-            _pressbadA = sum(1 for _i in _routesA.values() if _i.get("press", 0))
-            _gate0 = (_pairs0, _clrbad0, _angbad0, _pressbad0)
-            _best = (_gate0, None, None, None, _routes0)
-            if (_pairsA, _clrbadA, _angbadA, _pressbadA) < _best[0]:
-                _best = ((_pairsA, _clrbadA, _angbadA, _pressbadA), pos, y, rows, _routesA)
-            # The layout layer's second move: deterministic (row, order) reorder -> 24px repack -> hard-gate polish
-            # -> routing -> joint reroute
-            _order2 = _reorder_rows(edges, rows)
-            _pos2 = _repack_x(_order2, widths, cfg)
-            _y2 = dict(y)
-            for _r, _vs in enumerate(_order2):
-                for _v in _vs:
-                    _y2[_v] = cfg.top + _r * cfg.pitch
-            _pos2, _sc2, _rt2 = _polish(core, edges, _order2, _pos2,
-                                        _y2, widths, card_h, cfg,
-                                        hard_gates=True, eval_cache=_ec)
-            # ref-scrubbed: isolated nodes are not in rows (delivered on the top parking strip); the gated reorder reorders only core -
-            # parking-strip coordinates are carried back as-is, so the Router's all-node keys stay complete (legacy gap: on graphs
-            # with isolated nodes the gated path raised KeyError on first trigger)
-            for _v in deg0:
-                _pos2.setdefault(_v, pos[_v])
-            _r2 = Router({v: (_pos2[v], _y2[v], widths[v], card_h)
-                          for v in nodes}, edges, cfg.clearance, cfg.pitch,
-                         quality=True, eval_cache=_ec)
-            _rt2 = _r2.route_all()
-            _rt2 = _r2.joint_reroute(dict(_rt2))
-            _pairs2 = _r2.final_crossing_pairs(_rt2)
-            _clrbad2 = sum(1 for _i in _rt2.values()
-                           if _i.get("min_clear") is not None
-                           and _i["min_clear"] < cfg.clearance - 1e-6)
-            _angbad2 = sum(1 for _i in _rt2.values()
-                           if min(_i.get("ang_a", ANCHOR_MIN_DEG),
-                                  _i.get("ang_b", ANCHOR_MIN_DEG)) < ANCHOR_MIN_DEG - 1e-9)
-            _pressbad2 = sum(1 for _i in _rt2.values() if _i.get("press", 0))
-            if (_pairs2, _clrbad2, _angbad2, _pressbad2) < _best[0]:
-                _best = ((_pairs2, _clrbad2, _angbad2, _pressbad2),
-                         _pos2, _y2, _order2, _rt2)
-            if _best[1] is None:
-                _routes_final = _best[4]      # placement unchanged but the routes were swapped for better ones
-            elif _best[0] < _gate0:
-                pos, y, rows = _best[1], _best[2], _best[3]
-                _routes_final = _best[4]
+            _pressbad0 = sum(1 for _i in _routes0.values() if _i.get("press", 0))
+            if _pairs0 > 2 or _clrbad0 or _angbad0 or _pressbad0:
+                # The router layer's second move: joint rerouting of crossing pairs (breaks the mutual-local-optimum deadlock). quality=True is what
+                # expands the stair candidate pool - gated path only; the normal path (including polish's _route_total) keeps the historical
+                # candidate pool, zero perturbation for passing cases.
+                _rq = Router({v: (pos[v], y[v], widths[v], card_h) for v in nodes},
+                             edges, cfg.clearance, cfg.pitch, quality=True,
+                             eval_cache=_ec)
+                _routesA = _rq.joint_reroute(dict(_routes0))
+                _pairsA = _rq.final_crossing_pairs(_routesA)
+                _clrbadA = sum(1 for _i in _routesA.values()
+                               if _i.get("min_clear") is not None
+                               and _i["min_clear"] < cfg.clearance - 1e-6)
+                _angbadA = sum(1 for _i in _routesA.values()
+                               if min(_i.get("ang_a", ANCHOR_MIN_DEG),
+                                      _i.get("ang_b", ANCHOR_MIN_DEG)) < ANCHOR_MIN_DEG - 1e-9)
+                _pressbadA = sum(1 for _i in _routesA.values() if _i.get("press", 0))
+                _gate0 = (_pairs0, _clrbad0, _angbad0, _pressbad0)
+                _best = (_gate0, None, None, None, _routes0)
+                if (_pairsA, _clrbadA, _angbadA, _pressbadA) < _best[0]:
+                    _best = ((_pairsA, _clrbadA, _angbadA, _pressbadA), pos, y, rows, _routesA)
+                # The layout layer's second move: deterministic (row, order) reorder -> 24px repack -> hard-gate polish
+                # -> routing -> joint reroute
+                _order2 = _reorder_rows(edges, rows)
+                _pos2 = _repack_x(_order2, widths, cfg)
+                _y2 = dict(y)
+                for _r, _vs in enumerate(_order2):
+                    for _v in _vs:
+                        _y2[_v] = cfg.top + _r * cfg.pitch
+                _pos2, _sc2, _rt2 = _polish(core, edges, _order2, _pos2,
+                                            _y2, widths, card_h, cfg,
+                                            hard_gates=True, eval_cache=_ec)
+                # ref-scrubbed: isolated nodes are not in rows (delivered on the top parking strip); the gated reorder reorders only core -
+                # parking-strip coordinates are carried back as-is, so the Router's all-node keys stay complete (legacy gap: on graphs
+                # with isolated nodes the gated path raised KeyError on first trigger)
+                for _v in deg0:
+                    _pos2.setdefault(_v, pos[_v])
+                _r2 = Router({v: (_pos2[v], _y2[v], widths[v], card_h)
+                              for v in nodes}, edges, cfg.clearance, cfg.pitch,
+                             quality=True, eval_cache=_ec)
+                _rt2 = _r2.route_all()
+                _rt2 = _r2.joint_reroute(dict(_rt2))
+                _pairs2 = _r2.final_crossing_pairs(_rt2)
+                _clrbad2 = sum(1 for _i in _rt2.values()
+                               if _i.get("min_clear") is not None
+                               and _i["min_clear"] < cfg.clearance - 1e-6)
+                _angbad2 = sum(1 for _i in _rt2.values()
+                               if min(_i.get("ang_a", ANCHOR_MIN_DEG),
+                                      _i.get("ang_b", ANCHOR_MIN_DEG)) < ANCHOR_MIN_DEG - 1e-9)
+                _pressbad2 = sum(1 for _i in _rt2.values() if _i.get("press", 0))
+                if (_pairs2, _clrbad2, _angbad2, _pressbad2) < _best[0]:
+                    _best = ((_pairs2, _clrbad2, _angbad2, _pressbad2),
+                             _pos2, _y2, _order2, _rt2)
+                if _best[1] is None:
+                    _routes_final = _best[4]      # placement unchanged but the routes were swapped for better ones
+                elif _best[0] < _gate0:
+                    pos, y, rows = _best[1], _best[2], _best[3]
+                    _routes_final = _best[4]
+        finally:
+            _routing.ROUTING_LEGACY_CALIBER = False
+
     _timing.mark("polish_gated_reorder")
     st.pos, st.y, st.rows = pos, y, rows
     st.engine, st.pos_meta = engine, pos_meta
@@ -3432,6 +3445,12 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
                                                     frozen=_user_frozen)
         router.joint_report = _joint
         _timing.mark("repair:anchor_alloc_joint_recovery")
+        # vg geometry identity guard (rework round 3): a repair pass
+        # that updates a vg route's points without its corners/fillets
+        # breaks the path_d/verify identity (measured i11 20.4px) --
+        # re-plan inconsistent vg routes from their border-exact
+        # endpoints under the whole-edge gate
+        router.repair_vg_consistency(routes, frozen=_user_frozen)
         if _joint["recovered"] or _joint["moved"] or _joint["failures"]:
             print("[stdraw] anchor alloc joint: %d edge(s) recovered, "
                   "%d neighbour move(s)%s"

@@ -70,6 +70,40 @@ mutual 对 straight-rail 轨距按**定义澄清**豁免（单边双线样式，
 **非 dense 家族**（构造层 / anchor_snap 门 / reseat / 报告项四层同步；
 edge-placement-rules-v1 §1.2 与 ADR-0007 定义段已同步）。
 
+### 2.1 返修轮 3 口径（2026-12-18，评审打回轮落地）
+
+第一轮实测暴露：R0 约束**不该参与布位目标**，且合规最优是惩罚最小化而
+非门洁净——三处补充口径（均为违反触发 / 非违反逐字节零漂移）：
+
+- **布位反馈口径（`routing.ROUTING_LEGACY_CALIBER` 挂起上下文）**：
+  layered 管线的 polish 路由成本爬山与 gated-reorder 触发/候选门组，
+  量的是**路由硬门**（用于布位），喂入 R0 过滤路由会同时扭曲爬山成本
+  面貌与触发判据（实测 i04：布位漂移 + 24px repack、交叉 2→4，而
+  r0_records 为**空**——约束从未改写候选，只污染了布位目标）。该块内
+  构造过滤挂起，R0 退出合规仍由交付链（交付期 fresh route_all /
+  anchor_snap R0 门 / reseat / joint recovery）承担。实测：i04 布位
+  逐字节回到 base、交叉 2（与 base 持平）。
+- **构造层 1b（route_all 联合腾位，records `mode: "joint"`）**：约束
+  即将改写 legacy 赢家且合规候选显著更差时，先尝试**构造期联合腾位**
+  ——沿同侧最小位移阶梯挪让冲突邻锚（逐移动过全量 G-SNAP 门 + R0 点
+  检查，任一失败逐字节回滚），腾位成功且重评后的 legacy 赢家合规、
+  分数不劣于合规候选、且被移动邻锚的**证书口径净距全局不劣**（低于 max(原值, clearance) 即整体回滚——被移动边自己的门看不见第三框，实测 i02 20.1→6.8 由本检查拦下）时采纳之。实测：growth-burden-10 交叉 0（优于
+  base 的 1）、`adopters->word` 走 joint 路径。
+- **交付层 phase 2（reseat 质量触发端点阶梯）**：合规最优允许「贴框」
+  （净距是分数惩罚不是硬过滤），被 R0 改写过的边可能交付净距不足
+  （实测 i07 N00->N02 8.9px 贴 N03，其合规子集内无「净距+锚角双洁」
+  候选）。reseat 增设第二阶段：对净距 < clearance 的边走同款 2px 槽
+  位阶梯，仅接受**严格改善净距**且过全量 G-SNAP 门 + R0 点检查的
+  移动（字节快照回滚）。实测：i07 净距 16.9、geo fail 0（base 为
+  净距达标 / gf0）。
+- **epidemic ring-rescue × R0（owner 评审裁定 C，2026-12-18）**：R0
+  为出口硬约束——reposition-rescue 候选按**交付 parity**（探针链跑
+  完整交付链含 R0 reseat / joint recovery）搜索，仅当候选保持零交叉
+  且全部硬门（含 R0）洁净才可采纳；全部不合格则 rescue 如实失败
+  （grade 保持 uncertified，stderr 留 "no fully-qualified
+  zero-crossing candidate"，trace 无 post_layout_reposition）。
+  `test_epidemic_rescued_to_best` 已按新口径改写并留注。
+
 ## 3. 已证伪、禁止回潮的口径（v2 评论 4714/4715 同步）
 
 - ~~canvas_aspect / content_fill 统一门~~（fan-d12/fan-d17/classic-cld 全不达）；

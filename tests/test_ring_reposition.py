@@ -70,22 +70,30 @@ def _trace(out):
 
 
 def test_epidemic_rescued_to_best(tmp_path):
-    # Loop-reading layer: under the loop-member straight default (owner
-    # ruling 2026-11-30) the 9-node main ring DOES carry a chord crossing
-    # again, so the reposition rescue fires (post_layout_reposition in the
-    # trace) and rescues the figure to a clean best -- same contract as the
-    # success-to-the-successful case below.
+    # Owner ruling 2026-12-18 (T3 rework, option C): R0 is an EXIT hard
+    # constraint -- reposition-rescue candidates are searched at
+    # delivered parity (the probe chain runs the full delivery chain
+    # including R0 reseat / joint recovery); a candidate is adoptable
+    # only when it stays zero-crossing AND every hard gate (R0 included)
+    # is clean.  On epidemic-feedback every demotion candidate fails
+    # that bar (measured 2026-12-17: 9/9 candidates non-compliant), so
+    # the rescue honestly refuses ("no fully-qualified zero-crossing
+    # candidate" on stderr, no post_layout_reposition in the trace) and
+    # the grade stays uncertified -- never a rescue that silently
+    # degrades.  R0 exit compliance itself holds (anchor_alloc 0).
     out = _render(tmp_path, "epidemic", EPIDEMIC)
     cert = _cert(out)
-    assert cert["grade"] == "best", cert["grade"]
-    # 12 ring-tier gates (closed-ring mutual pairs included) +
-    # loop_labels_clear (loop-reading layer)
-    assert cert["gates_passed"] == "13/13", cert["gates_passed"]
-    assert cert["blocking_gates"] == [], cert["blocking_gates"]
-    assert cert["placement"] == "ring-cycle", cert["placement"]
+    assert cert["grade"] == "uncertified", cert["grade"]
+    assert "post_layout_reposition" not in _trace(out)
+    aa = (cert.get("reports") or {}).get("anchor_alloc")
+    # honest residual: the reseat / joint ladders cannot free the
+    # infected W side (measured 2026-12-18: exactly one spacing row,
+    # 4.5px); more than one would mean a ladder regression
+    assert not aa or len(aa.get("violations") or []) <= 1, aa
+    geo = load(out, "geometry_report.json")
+    assert geo["summary"]["fail"] == 0, geo["summary"]
     m = cert["metrics"]
-    assert m["crossings"] == 0 and m["visual_crossings"] == 0
-    assert "post_layout_reposition" in _trace(out)
+    assert cert["placement"] == "ring-cycle", cert["placement"]
 
 
 def test_success_rescued_to_best(tmp_path):

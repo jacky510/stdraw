@@ -16,7 +16,7 @@ from stdraw.layout_auto import _fam_grid_snap              # noqa: E402
 from stdraw import cert_gates as cg                        # noqa: E402
 from stdraw import metrics as _metrics                     # noqa: E402
 
-WB = os.environ.get("STDRAW_WB_DIR", "")  # 本机 WorkBuddy 语料目录，经环境变量注入（路径不入库）
+WB = os.environ.get("STDRAW_WB_DIR", "")  # local WorkBuddy corpus dir, env-injected (path never enters the repo)
 WB_MISSING = not os.path.isdir(WB)
 CORPUS = os.path.abspath(os.path.join(os.path.dirname(__file__),
                                       "..", "benchmarks", "corpus", "random"))

@@ -18,7 +18,7 @@
    "placement": "layered"
   },
   "new": {
-   "hash": "54ce2756c6cf66473551a59c280e090cdab6616ed4ef83e8546b7460ccf7a989",
+   "hash": "95009c854541ca80f372c14dcf99a02ae7283b858bd67c0695d5a73cadaa473d",
    "grade": "uncertified",
    "placement": "layered"
   }
@@ -30,7 +30,7 @@
    "placement": "ring-cycle"
   },
   "new": {
-   "hash": "8267f33cdb2a7a3d203392f6a04a9d28eab9d024e68008f0354774b18bc03ae1",
+   "hash": "b5a87039b05cab5488e13077c8b7f5f892df8493c3a19c7d28db5f33902724f4",
    "grade": "uncertified",
    "placement": "layered"
   }
@@ -54,7 +54,7 @@
    "placement": "layered"
   },
   "new": {
-   "hash": "af1ea5f99c3df4e62503a910924b7f71126118ae0c52348050ee4679049fabb0",
+   "hash": "3e4236c1b133a59145dfef3f11ccd9354e95a5c0a6baaf1ae5029cc88f6e1a1e",
    "grade": "uncertified",
    "placement": "layered"
   }
@@ -90,7 +90,7 @@
    "placement": "layered"
   },
   "new": {
-   "hash": "b2cfe36e292dc23a979fcadd7ae823c292c45239e0f3683596c4f89efcdcf176",
+   "hash": "f228be9c1e30d36ff14cfc3f6719183e261340b4aebe3892d5c5ac29102717f7",
    "grade": "uncertified",
    "placement": "layered"
   }
@@ -102,7 +102,7 @@
    "placement": "ring-cycle"
   },
   "new": {
-   "hash": "7acfaefc6e1b485fc2bb8830ef986b5ca0826718923cd261af6e1ec2a01524c9",
+   "hash": "588d0447e26d521d66500e2309ddb1498d91357cf60a255a54e3cd9d77e1b269",
    "grade": "uncertified",
    "placement": "layered"
   }
@@ -114,7 +114,7 @@
    "placement": "layered"
   },
   "new": {
-   "hash": "d19ba00eb82bd5c5596d9fb16eb9abe600134deb629db110e312dcb2515d70fe",
+   "hash": "6f88ef51f530dec59a79907b2badf9c374ded5f6f6e660461700aaaab98db476",
    "grade": "uncertified",
    "placement": "layered"
   }
@@ -126,7 +126,7 @@
    "placement": "layered"
   },
   "new": {
-   "hash": "561867dc09c38a41e67a309a79523f31468e9a2b045f2bb2c38a116b293afce2",
+   "hash": "66ddf4aea3caa50e56681ae9f2f1417741b726d09add0febd0f02a725e5366d6",
    "grade": "uncertified",
    "placement": "layered"
   }
@@ -174,7 +174,7 @@
    "placement": "ring-cycle"
   },
   "new": {
-   "hash": "3fd985ed25cb0a2e3a759deb3f732f457406383013c9a074aa764924308e9bc0",
+   "hash": "0b10f68fc5454b3081312cfe4c732e872186ff5febee3bce3496974a2adb451f",
    "grade": "uncertified",
    "placement": "layered"
   }
@@ -198,7 +198,7 @@
    "placement": "ring-cycle"
   },
   "new": {
-   "hash": "330ad0fc933f2ac916f971816b3ec6891e2f9e931f37dfcb72c5f4db5128727c",
+   "hash": "af12796bf16ba7f96a52c3dc43d1b7e4ce7da34c6db8a4aa7a51946e1c40e223",
    "grade": "uncertified",
    "placement": "ring-cycle"
   }
@@ -210,7 +210,7 @@
    "placement": "layered"
   },
   "new": {
-   "hash": "00750a386c893726265106f93f074bb511dfe987120c04c8856478a5dc58cbea",
+   "hash": "92b14d6ed155c44b4b400bd8d44ba6020e726fc05893a2fdd0fe4295513cfe76",
    "grade": "uncertified",
    "placement": "layered"
   }
@@ -246,7 +246,7 @@
    "placement": "ring-cycle"
   },
   "new": {
-   "hash": "5b0bc016037c0ca68122dd9236c10e90bcf84207bfd70d859edac7fbeebf64be",
+   "hash": "ee1382a749295bf23d85399095df0eb88c5727b89148d7dfb426af2bbc1c36c7",
    "grade": "uncertified",
    "placement": "ring-cycle"
   }
