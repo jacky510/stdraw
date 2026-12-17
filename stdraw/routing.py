@@ -2265,6 +2265,143 @@ class Router:
         return None
 
 
+    def edge_local_reroute(self, routes, edges, frozen=(), sweeps=2):
+        """P3-2 (2026-12-17): edge-local crossing-driven reroute -- the
+        complement of coincide_reroute (which triggers on parallel
+        adherence only).  For every edge holding >= 2 delivered visual
+        crossing pairs (fan pairs included, the certificate caliber), try
+        the reroute-channel candidates and accept the one with strictly
+        fewer OWN visual pairs when its own delivered coincidence pairs do
+        not increase.  Mutating a single edge changes only its own
+        in/out-pairs, so the per-edge delta IS the canvas-total guard (no
+        full-canvas recomputation needed).  Hard gates per candidate:
+        press 0 / clearance >= cl / smooth >= 20deg.  User-frozen edges
+        skipped; bounded by `sweeps` (2).  Returns the number of rerouted
+        edges."""
+        from .metrics import (_coincidence_span as _coin_span,
+                              COINCIDE_SPAN as _COIN_SPAN)
+
+        frozen_set = set(frozen)
+        S = {}
+
+        def qs(i):
+            if i not in S:
+                S[i] = [(float(int(round(px / 2.0)) * 2),
+                         float(int(round(py / 2.0)) * 2))
+                        for px, py in routes[i]["points"]]
+            return S[i]
+
+        def own_vis(i):
+            pts_i = qs(i)
+            bx0 = min(p[0] for p in pts_i)
+            bx1 = max(p[0] for p in pts_i)
+            by0 = min(p[1] for p in pts_i)
+            by1 = max(p[1] for p in pts_i)
+            n = 0
+            for j in routes:
+                if j == i:
+                    continue
+                pts_j = qs(j)
+                if max(p[0] for p in pts_j) < bx0 \
+                        or min(p[0] for p in pts_j) > bx1 \
+                        or max(p[1] for p in pts_j) < by0 \
+                        or min(p[1] for p in pts_j) > by1:
+                    continue
+                hit = False
+                for s1 in zip(pts_i[:-1], pts_i[1:]):
+                    for s2 in zip(pts_j[:-1], pts_j[1:]):
+                        if seg_cross(s1[0], s1[1], s2[0], s2[1]):
+                            hit = True
+                            break
+                    if hit:
+                        break
+                if hit:
+                    n += 1
+            return n
+
+        def coin_pairs_of(i):
+            pts_i = qs(i)
+            n = 0
+            for j in routes:
+                if j == i:
+                    continue
+                pts_j = qs(j)
+                if _coin_span(pts_i, pts_j, 4.0) > _COIN_SPAN:
+                    n += 1
+            return n
+
+        fixed = 0
+        for _sweep in range(sweeps):
+            own = {}
+            for i in routes:
+                own[i] = own_vis(i)
+            improved = False
+            for i, n_own in sorted(own.items(), key=lambda t: (-t[1], t[0])):
+                if n_own < 2 or i in frozen_set:
+                    continue
+                a, b = self.edges[i]
+                pre_coin = coin_pairs_of(i)
+                pre_pts = list(routes[i]["points"])
+                best = None
+                for cand in self._reroute_candidates(a, b, i):
+                    sc, info = self._evaluate(cand, a, b, {}, None)
+                    if info is None or info.get("press", 0):
+                        continue
+                    mc = info.get("min_clear")
+                    if mc is not None and mc < self.cl - 1e-6:
+                        continue
+                    if min(info.get("ang_a", 0.0),
+                           info.get("ang_b", 0.0)) < ANCHOR_MIN_DEG - 1e-9:
+                        continue
+                    info["points"][0] = list(info["points"][0])
+                    info["points"][-1] = list(info["points"][-1])
+                    # P3-2: snap the candidate's endpoints to the nearest
+                    # standard anchors of their boxes -- reroute-channel
+                    # vg/line paths drift ~1px from the anchor variant
+                    # (plan_route endpoint rounding) and the 0.75px
+                    # membership tolerance rejects them (measured:
+                    # water->desal [1129,890] vs n-g1 [1128,890])
+                    for _v, _end in ((a, "a"), (b, "b")):
+                        cx, cy, hw, hh = self.N[_v]
+                        p_end = info["points"][0] if _end == "a"                             else info["points"][-1]
+                        cands16 = _std_anchors(cx, cy, hw, hh)
+                        _aid, ax, ay = min(
+                            cands16,
+                            key=lambda p: math.hypot(p[1] - p_end[0],
+                                                     p[2] - p_end[1]))[0], 0, 0
+                        _aid, ax, ay = min(
+                            ((p[0], p[1], p[2]) for p in cands16),
+                            key=lambda p: math.hypot(p[1] - p_end[0],
+                                                     p[2] - p_end[1]))
+                        if _end == "a":
+                            info["points"][0] = [float(ax), float(ay)]
+                        else:
+                            info["points"][-1] = [float(ax), float(ay)]
+                    S.pop(i, None)
+                    own_n = own_vis(i)
+                    coin_n = coin_pairs_of(i)
+                    if own_n < n_own and coin_n <= pre_coin:
+                        key = (own_n, sc)
+                        if best is None or key < best[0]:
+                            best = (key, info)
+                    routes[i] = {"kind": routes[i]["kind"],
+                                 "points": pre_pts}
+                    S.pop(i, None)
+                if best is not None:
+                    info = best[1]
+                    if info.get("kind") == "vg"                             and "vg_corners" not in info:
+                        # reroute-channel vg variants carry no corner
+                        # stash; deliver as a polyline ("line" kind) --
+                        # the assembly requires vg_corners for kind vg
+                        info = dict(info)
+                        info["kind"] = "line"
+                    routes[i] = info
+                    S.pop(i, None)
+                    fixed += 1
+                    improved = True
+            if not improved:
+                break
+        return fixed
     def fan_arc_nest(self, routes, frozen=(), budget=None,
                      uncross_pairs=False):
         """P3-2 (GLM-5.4 verdict 2026-12-16): sibling skip-arcs departing

@@ -4240,8 +4240,14 @@ def _assemble_v4(graph, nodes, edges, routes, pos, y, widths, card_h,
             e["route"]["ctrl"] = [_dq(c) for c in info.get("ctrl", info["points"][len(info["points"]) // 2])]
         if info["kind"] == "vg":
             # stash raw corner/arc parameters; the SVG path is generated after the dx shift (see finalize below)
-            e["_vg"] = ([list(p) for p in info["vg_corners"]],
-                        [dict(f) for f in info["vg_fillets"]])
+            if "vg_corners" not in info:
+                # reroute-channel vg variants carry no corner stash --
+                # deliver their polyline as a plain "line" kind instead
+                # (the delivered geometry is the point sequence either way)
+                info["kind"] = "line"
+            else:
+                e["_vg"] = ([list(p) for p in info["vg_corners"]],
+                            [dict(f) for f in info["vg_fillets"]])
         if info["kind"] == "waypoints":
             # ref-scrubbed: user-anchored bends (the via is generated on delivered coordinates after the dx/dy shift, see finalize below
             # - isomorphic to vg's _vg handling)
@@ -5060,6 +5066,18 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
                                          from_meta=from_meta)
         if _rerouted and router.fan_arc_nest(routes, frozen=_cfrozen):
             _timing.mark("repair:fan_arc_nest_post")
+        # P3-2: edge-local crossing-driven reroute -- the complement of
+        # coincide_reroute.  Runs LAST (after the P3-0 membership pass and
+        # the nest sweep): reroutes any edge still holding >= 2 delivered
+        # visual crossing pairs (the water->desal wrap case) onto
+        # gate-clean candidates, per-edge delta guarded.  Hint path only.
+        if os.environ.get("STDRAW_P3_SLOT", "1") != "0":
+            _cfrozen |= {i for i, (a, b) in enumerate(edges)
+                         if manual_styles.get((a, b))
+                         or manual_anchors.get((a, b))
+                         or manual_wps.get((a, b))}
+            if router.edge_local_reroute(routes, edges, frozen=_cfrozen):
+                _timing.mark("repair:edge_local_reroute")
 
     # routing-exit veto of the joint decision table (edgestyle §21): a
     # delivered shape that contradicts the table on an owner-ruled row is
