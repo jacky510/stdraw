@@ -496,6 +496,47 @@ class Router:
             out.append(q2)
         return out
 
+    def _exterior_face_pair(self, a, b):
+        """P3-2 port-first (2026-12-17): the exterior-face anchor pair for
+        a mutual/skip edge -- both endpoints on the faces pointing to the
+        canvas exterior side of the pair's columns, when that side is
+        conflict-free (no boxes beyond the outermost occupied column
+        within the pair's y-span).  The human 'chain on the edge, lane on
+        the edge' route shape: the arc sweeps the exterior lane, crossing
+        nothing.  Returns (pa, pb) or None."""
+        na, nb = self.N[a], self.N[b]
+        ax, ay, ahw, ahh = na
+        bx, by, bhw, bhh = nb
+        y_lo = min(ay - ahh, by - bhh)
+        y_hi = max(ay + ahh, by + bhh)
+        # east exterior: no boxes EAST of the outermost of the two columns
+        # within the pair's y-span (the nodes' own boxes excluded)
+        x_outer = max(ax, bx)
+        east_free = all(not (cx - hw > x_outer + 1e-9
+                             and cy + hh >= y_lo and cy - hh <= y_hi)
+                        for (cx, cy, hw, hh) in self.N.values()
+                        if (cx, cy) not in ((ax, ay), (bx, by)))
+        west_free = all(not (cx + hw < min(ax, bx) - 1e-9
+                             and cy + hh >= y_lo and cy - hh <= y_hi)
+                        for (cx, cy, hw, hh) in self.N.values()
+                        if (cx, cy) not in ((ax, ay), (bx, by)))
+        if not (east_free or west_free):
+            return None
+        s_x = 1 if east_free else -1
+        # each node's exterior-face standard anchor: the face pointing to
+        # s_x (east face when s_x > 0)
+        def face_anchor(nx, ny, hw, hh):
+            pts = _std_anchors(nx, ny, hw, hh)
+            east = [p for p in pts if p[0] == "e" or p[0].startswith("e-")]
+            west = [p for p in pts if p[0] == "w" or p[0].startswith("w-")]
+            pool = east if s_x > 0 else west
+            return pool[0] if pool else None
+        pa = face_anchor(ax, ay, ahw, ahh)
+        pb = face_anchor(bx, by, bhw, bhh)
+        if pa is None or pb is None:
+            return None
+        return ([pa[1], pa[2]], [pb[1], pb[2]])
+
     def _anchor_variants(self, a, b):
         """Anchor variants: midline anchors + +/-10/+/-20/+/-30 along the border (mutual pairs add opposite +/-12 separation)."""
         base = self._anchors(a, b, 0)
@@ -557,6 +598,51 @@ class Router:
         # inflation (+PAIR_VG_OFF) corridor separates from the sibling edge by ~= the offset, preserving a "separated and clearance-compliant" candidate
         base_a, base_b = self._anchors(a, b, 0)
         rects = [n for v, n in self.N.items() if v not in (a, b)]
+        if self.analytic_arcs and rects                 and (min(a, b), max(a, b)) in self.mutual:
+            # P3-2 port-first: the exterior-face anchor pair -- both
+            # endpoints on the faces pointing to the conflict-free
+            # canvas-exterior lane (the human 'lane on the edge' shape for
+            # mutual pairs whose facing-face corridors are saturated).
+            ext_pair = self._exterior_face_pair(a, b)
+            if ext_pair is not None:
+                pav, pbv = ext_pair
+                for s, ka in analytic_arc_ks(pav, pbv, rects).items():
+                    vx2, vy2 = pbv[0] - pav[0], pbv[1] - pav[1]
+                    d2 = math.hypot(vx2, vy2) or 1.0
+                    u2x, u2y = norm(-vy2, vx2)
+                    ctrl = [(pav[0] + pbv[0]) / 2 + u2x * ka * d2 * s,
+                            (pav[1] + pbv[1]) / 2 + u2y * ka * d2 * s]
+                    cands.append(("arc", quad_points(pav, ctrl, pbv),
+                                  pav, pbv, ctrl))
+                # the exterior LANE route: a visibility-graph path through
+                # the lane (east lane up, cut west through the clear band)
+                # -- a single quad arc cannot thread the re-entry gap
+                # (measured: the water->desal east arcs pressed the column
+                # band at the re-entry).  PORT EXIT STUBS: depart each face
+                # ALONG ITS NORMAL (90deg to the tangent -- the raw vg path
+                # runs along the face at 13deg and fails smoothness) into
+                # the lane, then the lane path between the stub ends.  The
+                # two mutual directions get nested stub depths (30/40px)
+                # so their lane paths run parallel >=10px apart.
+                c_vg = self.cl + VG_PAD
+                for stub in (30.0, 40.0):
+                    ex_a = [pav[0] + (1 if pav[0] >= self.N[a][0] else -1)
+                            * stub, pav[1]]
+                    ex_b = [pbv[0] + (1 if pbv[0] >= self.N[b][0] else -1)
+                            * stub, pbv[1]]
+                    rt = _vis.plan_route(ex_a, ex_b, rects, c_vg)
+                    if rt:
+                        dense = ([list(pav)] + [list(p) for p in rt["dense"]]
+                                 + [list(pbv)])
+                        corners = [list(p) for p in rt.get("corner_pts", [])]
+                        info = {"kind": "vg", "points": dense,
+                                "vg_corners": corners,
+                                "corner_pts": corners,
+                                "vg_fillets": rt.get("fillets", []),
+                                "fillets": rt.get("fillets", []),
+                                "pa": pav, "pb": pbv}
+                        cands.append(("vg", dense, pav, pbv, info))
+                cands.append(("line", [pav, pbv], pav, pbv))
         if self.analytic_arcs and rects:
             # P3-1: per-side minimal-curvature bows that clear every
             # obstacle at the clearance caliber -- the skip-arc family the
