@@ -433,7 +433,8 @@ def _agr_05_cards_non_overlapping(nodes, CW, CARD_H, chk):
     chk("5. cards pairwise non-overlapping (per-node width)", not bad5, str(bad5[:5]))
 
 def _agr_06_grid_row_pitch(nodes, meta, manual_mode, ring_mode, radial_mode,
-                             comb_mode, column_mode, sym_mode, planarized_mode, chk):
+                             comb_mode, column_mode, sym_mode, planarized_mode,
+                             flow_grid_mode=False, axial_web_mode=False, chk=None):
     """Check 6: uniform row pitch + 2px grid. Pure move; returns pitch_ok."""
     # 6. Grid / row pitch
     deg0 = set(meta.get("deg0", []))
@@ -449,7 +450,14 @@ def _agr_06_grid_row_pitch(nodes, meta, manual_mode, ring_mode, radial_mode,
               " (radial: spokes)" if radial_mode else
               " (comb: column rows)" if comb_mode else
               " (column: main-chain rows)" if column_mode else
-              " (sym: all rows)" if sym_mode else "")
+              " (sym: all rows)" if sym_mode else
+              " (flow-grid: chain row)" if flow_grid_mode else
+              " (axial-web: band structure)" if axial_web_mode else "")
+    if flow_grid_mode:
+        chain = (meta.get("flow_grid") or {}).get("chain") or []
+        cys = [nodes[v]["y"] for v in chain if v in nodes]
+        pitch_ok = (len(cys) > 1
+                    and len(set(cys)) == 1) if len(cys) > 1 else True
     if column_mode:
         spine = (meta.get("column") or {}).get("spine") or []
         sys_ = [nodes[v]["y"] for v in spine if v in nodes]
@@ -459,7 +467,8 @@ def _agr_06_grid_row_pitch(nodes, meta, manual_mode, ring_mode, radial_mode,
         cys = [nodes[v]["y"] for v in col if v in nodes]
         pitch_ok = len({b - a for a, b in zip(cys, cys[1:])}) <= 1 if len(cys) > 1 else True
     chk("6a. uniform row pitch (parking-lane nodes excluded)" + _6a_na,
-        True if (manual_mode or ring_mode or radial_mode or planarized_mode) else pitch_ok, f"pitch={meta['pitch']}")
+        True if (manual_mode or ring_mode or radial_mode or planarized_mode
+                 or axial_web_mode) else pitch_ok, f"pitch={meta['pitch']}")
     chk("6b. all coordinates on the 2px grid (even)", not odd, str(odd))
     return pitch_ok
 
@@ -694,10 +703,50 @@ def _agr9_layered(nodes, manual_mode, planarized_mode, simple, snap, pitch_ok, c
         + ("; inapplicable to planarized straight-line drawings"
            if planarized_mode else ""))
 
+def _agr9_flowgrid(meta, nodes, chk):
+    """Check 9 branch: flow-grid family regularity (certificate-caliber
+    mirror; math single-sourced in family_rules/cert_gates calibers)."""
+    fg = meta.get("flow_grid") or {}
+    chain = fg.get("chain") or []
+    cys = [nodes[v]["y"] for v in chain if v in nodes]
+    xs = [nodes[v]["x"] for v in chain if v in nodes]
+    gaps = [b - a for a, b in zip(xs, xs[1:])]
+    mean = sum(gaps) / float(len(gaps)) if gaps else 0.0
+    cv = ((sum((g - mean) ** 2 for g in gaps) / len(gaps)) ** 0.5 / mean
+          if gaps and mean > 0 else 0.0)
+    chain_xs = [nodes[v]["x"] for v in chain if v in nodes]
+    ok = (len(cys) > 1 and len(set(cys)) == 1 and cv <= 0.10)
+    chk("9. flow-grid placement regularity (single chain row + pitch CV <= 0.10)",
+        ok, "chain=%d row_y=%s pitch_cv=%.4f" % (len(chain),
+        sorted(set(cys)), cv))
+
+
+def _agr9_axialweb(meta, nodes, chk):
+    """Check 9 branch: axial-web family regularity (axis adherence +
+    line-mirror account; single source stdraw.family_rules)."""
+    from . import family_rules as _fr
+    aw = meta.get("axial_web") or {}
+    axis = aw.get("axis") or []
+    ok = False
+    detail = "meta.axial_web.axis missing"
+    if len(axis) == 2 and all(v in nodes for v in axis):
+        pos = {v: p["x"] for v, p in nodes.items()}
+        y = {v: p["y"] for v, p in nodes.items()}
+        ax_norm, raw = _fr.axis_adherence_px(pos, y, tuple(axis), None)
+        sym, un, tot = _fr.line_mirror_sym(
+            pos, y, [], tuple(axis), on_line=aw.get("on_line") or ())
+        ok = ax_norm <= 4.0
+        detail = ("axis adherence %.1fpx (norm1024) <= 4; mirror account "
+                  "needs the edge list (certificate gate carries it: "
+                  "unmatched %d/%d)" % (ax_norm, un, tot))
+    chk("9. axial-web placement regularity (axis adherence <= 4px)", ok, detail)
+
+
 def _agr_09_placement_regularities(nodes, meta, edges, pitch_ok, manual_mode,
                                    ring_mode, column_mode, comb_mode, sym_mode,
                                    bowtie_mode, spine_wing_mode, radial_mode,
-                                   lens_mode, planarized_mode, chk):
+                                   lens_mode, planarized_mode, chk,
+                                   flow_grid_mode=False, axial_web_mode=False):
     """Check 9 dispatcher: the mode elif-chain, order and predicates unchanged."""
     # 9. Simple-graph regularity (<=10 nodes: uniform pitch + 24px column snap >= 60%)
     # manual layout: regularity is an automatic-pipeline structural check -> N/A
@@ -722,6 +771,10 @@ def _agr_09_placement_regularities(nodes, meta, edges, pitch_ok, manual_mode,
         _agr9_radial(meta, nodes, edges, chk)
     elif lens_mode:
         _agr9_lens(meta, edges, pitch_ok, snap, chk)
+    elif flow_grid_mode:
+        _agr9_flowgrid(meta, nodes, chk)
+    elif axial_web_mode:
+        _agr9_axialweb(meta, nodes, chk)
     else:
         _agr9_layered(nodes, manual_mode, planarized_mode, simple, snap, pitch_ok, chk)
 
@@ -738,6 +791,8 @@ def _agr_10_metadata_complete(meta, chk):
                                              "spine-construct",
                                              "radial-construct",
                                              "lens-construct",
+                                             "flowgrid-construct",
+                                             "axialweb-construct",
                                              "planarized")))
     chk("10. auto-v2 metadata complete", ok10,
         f"recipe={meta.get('recipe')} line_style={meta.get('line_style')} "
@@ -887,6 +942,9 @@ def auto_geometry_report(layout: dict) -> dict:
     bowtie_mode = meta.get("placement") == "bowtie-vertex"
     # spine-wing: spine x on-axis + wings hugging the midline + mirror-pair error
     spine_wing_mode = meta.get("placement") == "spine-wing"
+    # family-rule modes (v4 rule table): flow-grid / axial-web calibers
+    flow_grid_mode = meta.get("placement") == "flow-grid"
+    axial_web_mode = meta.get("placement") == "axial-web"
     # planarized L1 (docs/planarization-degrade-contract.md): witness-marked
     # straight-line drawing caliber
     planarized_mode = (meta.get("planarization") or {}).get("mode") == "L1"
@@ -911,13 +969,15 @@ def auto_geometry_report(layout: dict) -> dict:
     _agr_05_cards_non_overlapping(nodes, CW, CARD_H, chk)
     pitch_ok = _agr_06_grid_row_pitch(nodes, meta, manual_mode, ring_mode,
                                       radial_mode, comb_mode, column_mode,
-                                      sym_mode, planarized_mode, chk)
+                                      sym_mode, planarized_mode,
+                                      flow_grid_mode, axial_web_mode, chk)
     _agr_07_viewbox_containment(P, nodes, CW, CARD_H, W, H, chk)
     s = _agr_08_render_scale(W, H, meta, planarized_mode, chk)
     _agr_09_placement_regularities(nodes, meta, edges, pitch_ok, manual_mode,
                                    ring_mode, column_mode, comb_mode, sym_mode,
                                    bowtie_mode, spine_wing_mode, radial_mode,
-                                   lens_mode, planarized_mode, chk)
+                                   lens_mode, planarized_mode, chk,
+                                   flow_grid_mode, axial_web_mode)
     _agr_10_metadata_complete(meta, chk)
     _agr_11_dual_crossing_accounting(meta, bad, chk)
     _agr_12_mutual_pair_min_dist(P, chk)

@@ -28,7 +28,7 @@ EXTENSION POINTS (declared per card T17, design-only -- NOT implemented):
 """
 from .anchors import standard_anchors as _std_anchors  # noqa: F401 (vocab pointer)
 
-M6 = ("sym", "bw", "sw", "comb", "column", "ring")
+M6 = ("fam_axial", "fam_flow", "sym", "bw", "sw", "comb", "column", "ring")
 M7 = M6 + ("radial",)
 M8 = M7 + ("lens",)
 
@@ -57,7 +57,7 @@ class ChainState:
         self.family = None          # extension point 1 (reserved)
         self.plans = {"sym": None, "bw": None, "sw": None, "comb": None,
                       "column": None, "ring": None, "radial": None,
-                      "lens": None}
+                      "lens": None, "fam_axial": None, "fam_flow": None}
         self.pos = None
         self.y = None
         self.rows = None
@@ -65,6 +65,7 @@ class ChainState:
         self.pos_meta = None
         self.constructed = {}
         self.routes_final = None
+        self.family_rule = None     # v4 rule-table match record (tier 0)
 
 
 def _resolve(dotted):
@@ -200,24 +201,34 @@ def _run_trio(st):
 
 
 MODE_CHAIN = [
+    {"rule": "family rule table (v4)", "tier": 0,
+     "run": lambda st: _resolve("stdraw.layout_auto._family_rule_slot")(st),
+     "guard": lambda st: True},
     {"rule": "symmetric (shared-edge bowtie)", "tier": 1, "plan_key": "sym",
      "detect": "stdraw.symlayout.detect_bowtie",
      "trial": "stdraw.layout_auto._sym_trial",
      "hit_policy": "always",
-     "guard": lambda st: st.cap},
+     "guard": lambda st: st.plans["fam_axial"] is None
+                         and st.plans["fam_flow"] is None and st.cap},
     {"rule": "bowtie-vertex", "tier": 1, "plan_key": "bw",
      "detect": "stdraw.bowtielayout.detect_bowtie_vertex",
      "trial": "stdraw.layout_auto._bowtie_trial",
      "hit_policy": "always",
-     "guard": lambda st: st.plans["sym"] is None and st.cap},
+     "guard": lambda st: st.plans["fam_axial"] is None
+                         and st.plans["fam_flow"] is None
+                         and st.plans["sym"] is None and st.cap},
     {"rule": "spine-wing", "tier": 2, "plan_key": "sw",
      "detect": "stdraw.spinewinglayout.detect_spine_wing",
      "trial": "stdraw.layout_auto._spine_trial",
      "hit_policy": "always",
-     "guard": lambda st: st.plans["bw"] is None
+     "guard": lambda st: st.plans["fam_axial"] is None
+                         and st.plans["fam_flow"] is None
+                         and st.plans["bw"] is None
                          and st.plans["sym"] is None and st.cap},
     {"rule": "column/comb/ring (coupled tier)", "run": _run_trio,
-     "guard": lambda st: st.plans["bw"] is None
+     "guard": lambda st: st.plans["fam_axial"] is None
+                         and st.plans["fam_flow"] is None
+                         and st.plans["bw"] is None
                          and st.plans["sym"] is None
                          and st.plans["sw"] is None and st.cap},
     {"rule": "radial", "tier": 5, "plan_key": "radial",
@@ -259,6 +270,8 @@ def run_mode_chain(st):
 
 # place dispatch: historical elif order over plans; layered = fallback
 PLACE_CHAIN = [
+    {"plan_key": "fam_axial", "place": "stdraw.layout_auto._place_fam_axial"},
+    {"plan_key": "fam_flow", "place": "stdraw.layout_auto._place_fam_flow"},
     {"plan_key": "sym", "place": "stdraw.layout_auto._place_sym"},
     {"plan_key": "bw", "place": "stdraw.layout_auto._place_bw"},
     {"plan_key": "sw", "place": "stdraw.layout_auto._place_sw"},

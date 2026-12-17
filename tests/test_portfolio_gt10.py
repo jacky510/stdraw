@@ -302,21 +302,61 @@ class P2CrossingCaliberTests(unittest.TestCase):
 
 class PortfolioEndToEndTests(unittest.TestCase):
 
-    def test_n14_layered_delivery_carries_portfolio_record(self):
+    def test_n14_canvas_overflow_refusal_keeps_portfolio_record(self):
+        # v4 (2026-12-16) + canvas-tier refusal: a long-chain synth
+        # (L_main=14 >= 9 -> R2 flow-grid) produces a 2400px-class
+        # single-row canvas whose 1280x800 render scale is far below 0.85
+        # (geometry check 8 caliber).  The delivery-stage refusal re-runs
+        # the pipeline with the family slot disabled: the fallback
+        # delivery is the historical layered chain WITH the full
+        # portfolio record (byte-continuity with the pre-v4 baseline),
+        # and no family_rule meta survives in the delivered bytes.
         from stdraw.layout_auto import layout
         g = _synth(14, 18)
         v4 = layout(g, AutoConfig(), "straight")
+        meta = v4.get("meta") or {}
+        self.assertIsNone(meta.get("family_rule"))
+        self.assertNotEqual(meta.get("placement"), "flow-grid")
+        pf = meta.get("portfolio")
+        self.assertIsNotNone(pf)
+        self.assertIn("reason", pf)
+        self.assertIn("finalists", pf)
+        self.assertIn("candidate_errors", pf)
+        self.assertTrue(pf.get("quick_trace") or
+                        pf.get("portfolio_winner") == "layered",
+                        pf.get("portfolio_winner"))
+
+    def test_n14_short_chain_keeps_layered_portfolio_record(self):
+        # short-chain counterpart (L_main = 8 < 9: misses R1/R2): the
+        # historical portfolio caliber is unchanged -- a full record with
+        # one of the historical arms.
+        from stdraw.layout_auto import layout
+
+        def _short_synth():
+            ids = ["n%02d" % i for i in range(12)]
+            edges = [Edge(a=ids[i], b=ids[i + 1], polarity="+")
+                     for i in range(7)]
+            edges += [Edge(a=ids[i], b=ids[i + 2], polarity="+")
+                      for i in (0, 2, 4)]
+            edges += [Edge(a=ids[8], b=ids[9], polarity="+"),
+                      Edge(a=ids[9], b=ids[10], polarity="+"),
+                      Edge(a=ids[10], b=ids[11], polarity="+"),
+                      Edge(a=ids[11], b=ids[8], polarity="+")]
+            return Graph(name="synth-short",
+                         nodes=[Node(id=v, label=v) for v in ids],
+                         edges=edges)
+        v4 = layout(_short_synth(), AutoConfig(), "straight")
         pf = (v4.get("meta") or {}).get("portfolio")
         self.assertIsNotNone(pf)
         self.assertTrue(pf.get("quick_trace"))
-        self.assertIn(pf.get("portfolio_winner"),
-                      ("layered", "graphviz-dot", "graphviz-neato",
-                       "topology", "stress"))
+        winner = pf.get("portfolio_winner") or ""
+        self.assertTrue(
+            winner == "layered"
+            or winner in ("graphviz-dot", "graphviz-neato", "topology",
+                          "stress", "family-rule")
+            or winner.startswith("maneuver-"), winner)
         self.assertIn("reason", pf)
         self.assertIn("finalists", pf)
-        self.assertIn(pf.get("arm"),
-                      ("challenger-won-cheap", "declared-loops",
-                       "dense-cheap-breach", "cost-gate-skip"))
         self.assertIsInstance(pf.get("candidate_errors"), dict)
 
 

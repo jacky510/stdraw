@@ -73,6 +73,10 @@ NA_KEYS = {
 # mode registry order = the historical elif order (first match wins)
 MODE_ORDER = ["ring-cycle", "radial", "column-chain", "comb-bilateral",
               "symmetric|bowtie-vertex", "spine-wing", "lens-chain",
+              # v4 rule table (owner ruling 2026-12-16): the two family-rule
+              # gate sets slot in BEFORE the layered catch-all; the
+              # historical prefix order above is unchanged
+              "flow-grid", "axial-web",
               "planarized-L1", "layered"]
 
 

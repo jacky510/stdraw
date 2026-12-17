@@ -210,6 +210,11 @@ def scene_from_auto(v4: dict) -> dict:
             "comb": v4["meta"].get("comb"),
             # lens-chain mode certificate caliber (pure 2-cycle figures)
             "lens": v4["meta"].get("lens"),
+            # family-rule mode certificate calibers (v4 rule table):
+            # flow-grid chain/branch + axial-web axis/mirror + the rule row
+            "flow_grid": v4["meta"].get("flow_grid"),
+            "axial_web": v4["meta"].get("axial_web"),
+            "family_rule": v4["meta"].get("family_rule"),
             # ref-scrubbed: deterministic mode-decision audit trail (which rule
             # hit, why, trial gate, legacy band exemption)
             "mode_decision_trace": v4["meta"].get("mode_decision_trace"),
@@ -1315,6 +1320,14 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
     # ring; gates = the layered regularity set + the lens contract
     lens_mode = scene.get("placement") == "lens-chain"
     lens = scene.get("lens") or {}
+    # family-rule modes (v4 rule table, 2026-12-16): flow-grid / axial-web
+    # certificate calibers (chain pitch CV + branch columns / axis
+    # adherence + line mirror); the mechanical-grid regularity family is
+    # demoted for both (owner v3-B4 ruling; ADR-0018/0019 analogy).
+    flow_grid_mode = scene.get("placement") == "flow-grid"
+    axial_web_mode = scene.get("placement") == "axial-web"
+    flow_grid = scene.get("flow_grid") or {}
+    axial_web = scene.get("axial_web") or {}
     # P1-2 (owner ruling; docs/adr/ADR-0008): manual coordinates (--from-layout) are
     # exempt from the two automatic-pipeline structural checks — same caliber
     # as check.py 6a/9 ("manual: N/A"). Layered-mode gate slots read "N/A";
@@ -1328,7 +1341,8 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
     dense_on = bool(dense.get("triggered"))
     dense_hub = dense.get("hub")
     layered_mode = not (ring_mode or column_mode or sym_mode or bowtie_mode
-                        or spine_mode or comb_mode or radial_mode or lens_mode)
+                        or spine_mode or comb_mode or radial_mode or lens_mode
+                        or flow_grid_mode or axial_web_mode)
     # planarization degrade ladder (docs/planarization-degrade-contract.md):
     # L1 = witness-marked planarized drawing (crossed-certified caliber);
     # L2 = generic path + honest planarization_deferred record.  L0 scenes
@@ -1517,7 +1531,9 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
         pitch_uniform=pitch_uniform, snap_rate=snap_rate,
         mutual_min_sep=mutual_min_sep,
         mutual_pairs_closed=mutual_pairs_closed,
-        pair_infos=pair_infos)
+        pair_infos=pair_infos,
+        flow_grid_mode=flow_grid_mode, axial_web_mode=axial_web_mode,
+        flow_grid=flow_grid, axial_web=axial_web)
     g = build_gates(_gctx)
     g_pass = sum(1 for v in g.values() if v is True)
     # n_gates counts REAL boolean gates only: audit annotation entries
@@ -1575,6 +1591,29 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
             notes.append("n>10 caliber: mechanical-grid regularity gates "
                          "(cv_le_035 / pitch_uniform / column_snap24_ge_060) "
                          "demoted to report items per owner ruling 2026-11-26")
+    # order-layer report items (round-2 spec v2 tasks 1/2/4/6 + v3 task B;
+    # measurement ONLY, conditional emission -- golden-8 certificate bytes
+    # untouched by construction)
+    try:
+        from . import order_reports as _ordr
+        _aa = _ordr.anchor_alloc_report(scene, nodes, edges, polys)
+        if _aa:
+            reports["anchor_alloc"] = _aa
+        reports.update(_ordr.arc_length_cv_report(
+            ring_mode, ring_nodes, radial_mode, radial, nodes,
+            metrics.get("ring_spacing_cv")))
+        _ra = _ordr.role_alignment_report(scene, spine_wing, comb, nodes,
+                                          spine_mode, comb_mode)
+        if _ra:
+            reports["role_alignment"] = _ra
+        _ax = _ordr.axial_line_reports(nodes, [(e["a"], e["b"])
+                                               for e in edges])
+        if _ax:
+            reports["axial_web_reports"] = _ax
+    except Exception as _exc:
+        import sys as _sys
+        print("[order-reports] measure failed: %s: %s"
+              % (type(_exc).__name__, _exc), file=_sys.stderr)
     _la = scene.get("loop_arcs")
     if _la:
         # loop-member straight default (owner ruling 2026-11-30, rules-v1
@@ -1779,14 +1818,15 @@ def certificate_auto(scene: dict, graph_name: str = "", layer: str = "2D",
         "coords": "delivered/rounded",
         "recipe": "auto-v2",
         "line_style": line_style,
-        "placement": ("ring-cycle" if ring_mode else
-                      "column-chain" if column_mode else
-                      "symmetric" if sym_mode else
-                      "bowtie-vertex" if bowtie_mode else
-                      "spine-wing" if spine_mode else
-                      "comb-bilateral" if comb_mode else
-                      "radial" if radial_mode else
-                      "lens-chain" if lens_mode else "layered"),
+        "placement": (scene.get("placement")
+                      or ("ring-cycle" if ring_mode else
+                          "column-chain" if column_mode else
+                          "symmetric" if sym_mode else
+                          "bowtie-vertex" if bowtie_mode else
+                          "spine-wing" if spine_mode else
+                          "comb-bilateral" if comb_mode else
+                          "radial" if radial_mode else
+                          "lens-chain" if lens_mode else "layered")),
         # ref-scrubbed: which structural rule fired and why, trial-gate outcome,
         # and whether the registered anchor-band legacy exemption applies —
         # the trigger-template audit trail (None for scenes without the trace,

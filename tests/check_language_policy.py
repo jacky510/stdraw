@@ -45,6 +45,7 @@ ZH_TEXT_FILES = [
     "docs/validation-tiers.md",
     "docs/ui-theme-spec-a.md",
     "docs/phase-plan-2026-12.md",
+    "docs/maneuver-grammar.md",
 ]
 
 # Model-content exemptions: node / loop labels from the classic corpus demo.

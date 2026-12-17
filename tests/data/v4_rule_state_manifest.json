@@ -1,0 +1,278 @@
+{
+ "wb:tragedycloud-10": {
+  "base": {
+   "hash": "a6ed0db6cb9a0efda2105019b4b5ba6d7fa3359f98997c54699ba8ba812cf57f",
+   "grade": "best",
+   "placement": "ring-cycle"
+  },
+  "new": {
+   "hash": "1e6dce43616f4233b3e7e91078d80f85d3980c55a4df781a0d6ada1cb789e80f",
+   "grade": "best",
+   "placement": "axial-web"
+  }
+ },
+ "wb:bullwhip-10": {
+  "base": {
+   "hash": "558abb766c104f9728a29d9eb1eae7608cd1bd96794cefd40db98da678b6e43f",
+   "grade": "uncertified",
+   "placement": "layered"
+  },
+  "new": {
+   "hash": "558abb766c104f9728a29d9eb1eae7608cd1bd96794cefd40db98da678b6e43f",
+   "grade": "uncertified",
+   "placement": "layered"
+  }
+ },
+ "wb:growth-burden-10": {
+  "base": {
+   "hash": "c45b32877abdbefc0099139729dc3abc86e720b2dbcc0e8b052cd6e63a6b020d",
+   "grade": "uncertified",
+   "placement": "ring-cycle"
+  },
+  "new": {
+   "hash": "c45b32877abdbefc0099139729dc3abc86e720b2dbcc0e8b052cd6e63a6b020d",
+   "grade": "uncertified",
+   "placement": "ring-cycle"
+  }
+ },
+ "random-n10-i00": {
+  "base": {
+   "hash": "5c398cc424aac3e4719400b3c6528d15d579465fb56912915dba07eb63f80fbe",
+   "grade": "uncertified",
+   "placement": "layered"
+  },
+  "new": {
+   "hash": "5c398cc424aac3e4719400b3c6528d15d579465fb56912915dba07eb63f80fbe",
+   "grade": "uncertified",
+   "placement": "layered"
+  }
+ },
+ "random-n10-i01": {
+  "base": {
+   "hash": "1459c615f6ee58cce0951dcc886271abf6e50615d12a5904f787e0ef10c7476d",
+   "grade": "uncertified",
+   "placement": "layered"
+  },
+  "new": {
+   "hash": "1459c615f6ee58cce0951dcc886271abf6e50615d12a5904f787e0ef10c7476d",
+   "grade": "uncertified",
+   "placement": "layered"
+  }
+ },
+ "random-n10-i02": {
+  "base": {
+   "hash": "ef2c85dc36551f2eba1dd78bb07c181875691b77aebd1f547c232f5b33cbb1a7",
+   "grade": "uncertified",
+   "placement": "ring-cycle"
+  },
+  "new": {
+   "hash": "ef2c85dc36551f2eba1dd78bb07c181875691b77aebd1f547c232f5b33cbb1a7",
+   "grade": "uncertified",
+   "placement": "ring-cycle"
+  }
+ },
+ "random-n10-i03": {
+  "base": {
+   "hash": "b1ab820a94051498fbd4deabb9ecbb2ab832dc6a57b22f92f2280e03fb9624f6",
+   "grade": "uncertified",
+   "placement": "ring-cycle"
+  },
+  "new": {
+   "hash": "b1ab820a94051498fbd4deabb9ecbb2ab832dc6a57b22f92f2280e03fb9624f6",
+   "grade": "uncertified",
+   "placement": "ring-cycle"
+  }
+ },
+ "random-n10-i04": {
+  "base": {
+   "hash": "a084bd6f569a4d9bcd408bda7612aebb6d5d66942f7484c2329d090d91419a25",
+   "grade": "uncertified",
+   "placement": "layered"
+  },
+  "new": {
+   "hash": "a084bd6f569a4d9bcd408bda7612aebb6d5d66942f7484c2329d090d91419a25",
+   "grade": "uncertified",
+   "placement": "layered"
+  }
+ },
+ "random-n10-i05": {
+  "base": {
+   "hash": "cc561f6b76dd35052d1880523d6979a41c3ca7b35d4f71d65a5a3d14b05d72f9",
+   "grade": "uncertified",
+   "placement": "ring-cycle"
+  },
+  "new": {
+   "hash": "cc561f6b76dd35052d1880523d6979a41c3ca7b35d4f71d65a5a3d14b05d72f9",
+   "grade": "uncertified",
+   "placement": "ring-cycle"
+  }
+ },
+ "random-n10-i06": {
+  "base": {
+   "hash": "88c0f40706108b395459e42692b66876c971ce45307236be72425100398cf72e",
+   "grade": "uncertified",
+   "placement": "layered"
+  },
+  "new": {
+   "hash": "88c0f40706108b395459e42692b66876c971ce45307236be72425100398cf72e",
+   "grade": "uncertified",
+   "placement": "layered"
+  }
+ },
+ "random-n10-i07": {
+  "base": {
+   "hash": "b226721f986262e6a085e2ce5ef275e2a078d7cafaf9d53ce79cf42a2d360de8",
+   "grade": "uncertified",
+   "placement": "layered"
+  },
+  "new": {
+   "hash": "b226721f986262e6a085e2ce5ef275e2a078d7cafaf9d53ce79cf42a2d360de8",
+   "grade": "uncertified",
+   "placement": "layered"
+  }
+ },
+ "random-n10-i08": {
+  "base": {
+   "hash": "2de6169cf51dfde66f41e5fd690ac541aae3a20ce50ce8c08cb91e9dd467c1b6",
+   "grade": "uncertified",
+   "placement": "ring-cycle"
+  },
+  "new": {
+   "hash": "2de6169cf51dfde66f41e5fd690ac541aae3a20ce50ce8c08cb91e9dd467c1b6",
+   "grade": "uncertified",
+   "placement": "ring-cycle"
+  }
+ },
+ "random-n10-i09": {
+  "base": {
+   "hash": "926fbd3ed88d68f3d1149d12c1c0e975272f776a4fca47bce63e56265ed89b92",
+   "grade": "crossed-certified",
+   "placement": "planarized"
+  },
+  "new": {
+   "hash": "926fbd3ed88d68f3d1149d12c1c0e975272f776a4fca47bce63e56265ed89b92",
+   "grade": "crossed-certified",
+   "placement": "planarized"
+  }
+ },
+ "random-n10-i10": {
+  "base": {
+   "hash": "66d57d2c37afb74380e19adf5d1cc87632b5f30bde70df6f1d41673fa0662982",
+   "grade": "crossed-certified",
+   "placement": "planarized"
+  },
+  "new": {
+   "hash": "66d57d2c37afb74380e19adf5d1cc87632b5f30bde70df6f1d41673fa0662982",
+   "grade": "crossed-certified",
+   "placement": "planarized"
+  }
+ },
+ "random-n10-i11": {
+  "base": {
+   "hash": "e5b92310f257b2da2dbc3d3402724e7ff03dca9b7c9ce8d7df635e225614f50a",
+   "grade": "uncertified",
+   "placement": "ring-cycle"
+  },
+  "new": {
+   "hash": "e5b92310f257b2da2dbc3d3402724e7ff03dca9b7c9ce8d7df635e225614f50a",
+   "grade": "uncertified",
+   "placement": "ring-cycle"
+  }
+ },
+ "random-n10-i12": {
+  "base": {
+   "hash": "5aa045ea56ab33b0920e7609ee29495f852f163ad15e4fd744a40f7597079959",
+   "grade": "best",
+   "placement": "ring-cycle"
+  },
+  "new": {
+   "hash": "5aa045ea56ab33b0920e7609ee29495f852f163ad15e4fd744a40f7597079959",
+   "grade": "best",
+   "placement": "ring-cycle"
+  }
+ },
+ "random-n10-i13": {
+  "base": {
+   "hash": "5fd4f5e39be2eba8f53fb7c30756e4cc6f8f06bb2e453d7a8e6456980328da0f",
+   "grade": "uncertified",
+   "placement": "ring-cycle"
+  },
+  "new": {
+   "hash": "5fd4f5e39be2eba8f53fb7c30756e4cc6f8f06bb2e453d7a8e6456980328da0f",
+   "grade": "uncertified",
+   "placement": "ring-cycle"
+  }
+ },
+ "random-n10-i14": {
+  "base": {
+   "hash": "6cd8a210587f2576d9801aeda71d6e4d5818735257338f9e40acca29398b2a0b",
+   "grade": "uncertified",
+   "placement": "layered"
+  },
+  "new": {
+   "hash": "6cd8a210587f2576d9801aeda71d6e4d5818735257338f9e40acca29398b2a0b",
+   "grade": "uncertified",
+   "placement": "layered"
+  }
+ },
+ "random-n10-i15": {
+  "base": {
+   "hash": "3b370561fc858b7cc496b2e733d729336b42b2a58e5e738123faad703793bf86",
+   "grade": "best",
+   "placement": "ring-cycle"
+  },
+  "new": {
+   "hash": "3b370561fc858b7cc496b2e733d729336b42b2a58e5e738123faad703793bf86",
+   "grade": "best",
+   "placement": "ring-cycle"
+  }
+ },
+ "random-n10-i16": {
+  "base": {
+   "hash": "1151a9819868525935b62b2cdc617b5e54afaa0601edf9847c06025efd526106",
+   "grade": "crossed-certified",
+   "placement": "planarized"
+  },
+  "new": {
+   "hash": "1151a9819868525935b62b2cdc617b5e54afaa0601edf9847c06025efd526106",
+   "grade": "crossed-certified",
+   "placement": "planarized"
+  }
+ },
+ "random-n10-i17": {
+  "base": {
+   "hash": "2dcd3d062c3bae0b2dcdc3a86d3d4750660be42f92e026f1f80ec0ba7930bdb2",
+   "grade": "uncertified",
+   "placement": "ring-cycle"
+  },
+  "new": {
+   "hash": "2dcd3d062c3bae0b2dcdc3a86d3d4750660be42f92e026f1f80ec0ba7930bdb2",
+   "grade": "uncertified",
+   "placement": "ring-cycle"
+  }
+ },
+ "random-n10-i18": {
+  "base": {
+   "hash": "1868a469a617cc80596dfcd6275272006b0056171f9aac970f469d7de8ec9bbd",
+   "grade": "uncertified",
+   "placement": "ring-cycle"
+  },
+  "new": {
+   "hash": "1868a469a617cc80596dfcd6275272006b0056171f9aac970f469d7de8ec9bbd",
+   "grade": "uncertified",
+   "placement": "ring-cycle"
+  }
+ },
+ "random-n10-i19": {
+  "base": {
+   "hash": "4efc93d0f5e102bb4d3c6a2267236cccf8695de6f2caf05039c0bf2ae68f5915",
+   "grade": "crossed-certified",
+   "placement": "planarized"
+  },
+  "new": {
+   "hash": "4efc93d0f5e102bb4d3c6a2267236cccf8695de6f2caf05039c0bf2ae68f5915",
+   "grade": "crossed-certified",
+   "placement": "planarized"
+  }
+ }
+}

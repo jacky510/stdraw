@@ -2532,7 +2532,273 @@ def _place_lens(st):
     st.constructed = constructed
 
 
+# splice: flow-grid + axial-web pre-layered constructed modes (trial/place)
+# inserted after _place_lens, before _place_layered; registry wiring in
+# mode_registry.py.  Anchor: the _place_layered def line (must be unique).
+
+def _constructed_trial(pos, y, nodes, widths, card_h, cfg, edges, why=None,
+                       stats=None):
+    """Shared trial gate for the pre-layered constructed modes (flow-grid /
+    axial-web).  SAME hard-gate caliber as _ring_trial's gate: pairwise card
+    gap >= min_gap-2, router-theory crossings <= 2, box press = 0, edge-box
+    clearance >= cfg.clearance, anchor smoothing >= ANCHOR_MIN_DEG,
+    mutual-pair separation >= 4px, DELIVERED visual crossings == 0 (fan-pair
+    caliber, after repair-chain parity).  Returns the repair-parity routes
+    on pass, None on fail (with why['reason'] set) -- the fallback stays
+    byte-for-byte.  stats (optional dict) records router_crossings /
+    visual_crossings for the family adoption bar (v4: R1/R2 质量门 0 交叉)."""
+    from .routing import min_pair_dist, sample_polyline, ANCHOR_MIN_DEG
+    vs = sorted(nodes)
+    for i in range(len(vs)):
+        for j in range(i + 1, len(vs)):
+            a, b = vs[i], vs[j]
+            gap_x = abs(pos[a] - pos[b]) - (widths[a] + widths[b]) / 2
+            gap_y = abs(y[a] - y[b]) - card_h
+            if max(gap_x, gap_y) < cfg.min_gap - 2:
+                if why is not None:
+                    why["reason"] = "trial gate: card gap < 16 (rect_gap caliber)"
+                return None
+    nodes_px = {v: (pos[v], y[v], widths[v], card_h) for v in nodes}
+    router = Router(nodes_px, edges, cfg.clearance, cfg.pitch)
+    routes = router.route_all()
+    _xc = router.final_crossing_pairs(routes)
+    if stats is not None:
+        stats["router_crossings"] = _xc
+    if _xc > 2:
+        if why is not None:
+            why["reason"] = "trial gate: router-theory crossings > 2"
+        return None
+    # delivered hard-gate caliber (round-2): the certificate counts pairwise
+    # segment intersections INCLUDING fan pairs -- the trial gate enforces
+    # the SAME bar (router-theory crossings cannot see fan Xs on a
+    # single-row construction).  v4 fix (T1 root cause): this scan ran DEAD
+    # under the ">2 -> return None" branch since round-2 -- measured: a
+    # single-row construction routes clean but fans out under repair, and
+    # the trial passed while the delivery carried fan Xs.  Un-nested and
+    # paired with repair-chain parity: the returned routes ARE the
+    # repair-chain output, so the gate measures what gets delivered.
+    from .metrics import _cert_visual_crossing_scan as _vcs
+    _trial_einfos = [{"a": a, "b": b} for a, b in edges]
+    # delivery-parity: the delivery repair chain (coincide / midband /
+    # fan_spread, no freeze on these engines) runs AFTER this trial --
+    # replicate it here so the gate measures (and returns) what will
+    # actually be delivered
+    routes = router.coincide_reroute(routes)
+    routes = router.midband_reanchor(routes)
+    routes = router.fan_spread(routes)
+    _trial_polys = {i: [tuple(p) for p in info["points"]]
+                    for i, info in routes.items()}
+    _vis = _vcs(_trial_einfos, _trial_polys)
+    if stats is not None:
+        stats["visual_crossings"] = len(_vis)
+    if len(_vis) > 0:
+        if why is not None:
+            why["reason"] = ("trial gate: delivered visual "
+                             "crossings > 0 (fan-pair caliber)")
+        return None
+    for i, info in routes.items():
+        if info.get("press", 0):
+            if why is not None:
+                why["reason"] = "trial gate: box press != 0"
+            return None
+        clr = info.get("min_clear")
+        if clr is None or clr < cfg.clearance:
+            if why is not None:
+                why["reason"] = "trial gate: edge-box clearance < 16px"
+            return None
+        pts = info["points"]
+        p = nodes_px[edges[i][0]]
+        a0 = pts[0]
+        dx, dy = pts[1][0] - a0[0], pts[1][1] - a0[1]
+        n = math.hypot(dx, dy)
+        if n < 1e-9:
+            if why is not None:
+                why["reason"] = "trial gate: degenerate anchor segment"
+            return None
+        on_x = abs(abs(a0[0] - p[0]) - p[2] / 2) <= abs(abs(a0[1] - p[1]) - p[3] / 2)
+        tx, ty = (0.0, 1.0) if on_x else (1.0, 0.0)
+        c = abs(dx * tx + dy * ty) / n
+        if math.degrees(math.acos(max(0.0, min(1.0, c)))) < ANCHOR_MIN_DEG:
+            if why is not None:
+                why["reason"] = "trial gate: anchor smoothing < 20deg"
+            return None
+    for i in range(len(edges)):
+        for j in range(i + 1, len(edges)):
+            if edges[i] != (edges[j][1], edges[j][0]):
+                continue
+            md = min_pair_dist(sample_polyline(routes[i]["points"]),
+                               sample_polyline(routes[j]["points"]))
+            if md is None or md < 4.0:
+                if why is not None:
+                    why["reason"] = "trial gate: mutual-pair separation < 4px"
+                return None
+    return routes
+
+
+def _flowgrid_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
+    """flow-grid placement + trial: construct, gate, adopt or honestly
+    fall back (plan["placed"] = (pos, y, meta) on success, None on fail)."""
+    from . import flowgridlayout as _fg
+    try:
+        pos, y, meta = _fg.place_flow_grid(plan, nodes, widths, card_h,
+                                           cfg, edges)
+    except Exception as _exc:                      # construction failure is
+        if why is not None:                        # recorded, never silent
+            why["reason"] = "trial: construction failed (%s)" % type(_exc).__name__
+        return None
+    _stats = {}
+    _routes = _constructed_trial(pos, y, nodes, widths, card_h, cfg,
+                                 edges, why=why, stats=_stats)
+    if _routes is None:
+        return None
+    plan["placed"] = (pos, y, meta)
+    plan["routes"] = _routes
+    plan["trial_stats"] = _stats
+    return plan
+
+
+def _axial_trial(plan, nodes, widths, card_h, cfg, edges, why=None):
+    """axial-web placement + trial (same caliber as _flowgrid_trial)."""
+    from . import axialweblayout as _aw
+    try:
+        pos, y, meta = _aw.place_axial_web(plan, nodes, widths, card_h,
+                                           cfg, edges)
+    except Exception as _exc:
+        if why is not None:
+            why["reason"] = "trial: construction failed (%s)" % type(_exc).__name__
+        return None
+    _stats = {}
+    _routes = _constructed_trial(pos, y, nodes, widths, card_h, cfg,
+                                 edges, why=why, stats=_stats)
+    if _routes is None:
+        return None
+    plan["placed"] = (pos, y, meta)
+    plan["routes"] = _routes
+    plan["trial_stats"] = _stats
+    return plan
+
+
+def _family_adoption_bar(st, key, rule_label):
+    """v4 R1/R2 质量门 adoption bar (v4 plan T5 invariant "0 交叉"): the
+    trial already enforces hard gates + delivered visual == 0; adoption
+    additionally requires
+      (a) 0 router-theory crossings -- a family delivery must never grade
+          worse than best on crossings, and
+      (b) the 1280x800 render scale of the family canvas >= 0.85 (the
+          same caliber as geometry check 8: a family adoption that
+          overflows the product canvas would fail the delivery gate;
+          measured: epidemic-feedback flow-grid 1536x944 -> s=0.720).
+    A refused adoption keeps the figure byte-for-byte on the existing
+    chain AND leaves no trace row (the rule row is unchanged, so the
+    rule-table state anchoring requires identical bytes; refusals are
+    auditable deterministically via tools/rule_table_crosscheck.py)."""
+    plan = st.plans[key]
+    if plan is None:
+        return False
+    ts = plan.get("trial_stats") or {}
+    if ts.get("router_crossings", 0) != 0:
+        st.plans[key] = None
+        return False
+    pos, y, _meta = plan.get("placed") or (None, None, None)
+    if pos is not None:
+        from .candidate_pipeline import _bbox as _cp_bbox
+        vb = _cp_bbox({v: (pos[v], y[v]) for v in pos}, st.widths,
+                      st.card_h, st.cfg.margin)
+        s = min(1280.0 / max(vb[2], 1), 680.0 / max(vb[3], 1))
+        ts["render_scale"] = round(s, 3)
+        if s < 0.85:
+            st.plans[key] = None
+            return False
+    return True
+
+
+# module flag: the delivery-stage canvas-tier refusal re-runs the pipeline
+# with the family slot disabled (see the check after _portfolio_delivery)
+_FAMILY_SLOT_DISABLED = False
+
+
+def _family_rule_slot(st):
+    """Family rule table slot (v4 rule table, tier 0): ONE table decides
+    the layout family by computable criteria (stdraw.family_rules.match);
+    R1 -> axial-web, R2 -> flow-grid, both trial-gated (hard gates +
+    delivered visual == 0 + the 0-crossing adoption bar).  R3/R4/R5 keep
+    the existing structural chain.  Trace rows land ONLY on adoption: a
+    refused candidate keeps every delivered byte (rule row unchanged ->
+    rule-table state anchoring requires identical output); adoption is the
+    registered intentional change."""
+    if _FAMILY_SLOT_DISABLED:
+        st.family_rule = None
+        return
+    from . import family_rules as _fr
+    m = _fr.match(st.graph, st.nodes, st.widths, st.card_h, st.cfg)
+    st.family_rule = m
+    _fwhy = {"reason": m["why"]}
+    if m["family"] == "axial-web":
+        st.plans["fam_axial"] = _axial_trial(dict(m["plan"]), st.nodes,
+                                             st.widths, st.card_h, st.cfg,
+                                             st.edges, why={})
+        if _family_adoption_bar(st, "fam_axial", "family-rule R1 axial-web"):
+            st.rule_hit("family-rule R1 axial-web", 0, True,
+                        st.plans["fam_axial"], _fwhy, {})
+    elif m["family"] == "flow-grid":
+        st.plans["fam_flow"] = _flowgrid_trial(dict(m["plan"]), st.nodes,
+                                               st.widths, st.card_h, st.cfg,
+                                               st.edges, why={})
+        if _family_adoption_bar(st, "fam_flow", "family-rule R2 flow-grid"):
+            st.rule_hit("family-rule R2 flow-grid", 0, True,
+                        st.plans["fam_flow"], _fwhy, {})
+
+
+def _fam_grid_snap(pos, y):
+    """2px even-grid snap (delivery contract: all coordinates integer, on
+    the 2px grid) -- the two constructed modes emit fractional band
+    positions (depth interpolation); snapping keeps axis/mirror properties
+    (equal coordinates stay equal under symmetric rounding)."""
+    pos = {v: int(2 * round(xx / 2.0)) for v, xx in pos.items()}
+    y = {v: int(2 * round(vv / 2.0)) for v, vv in y.items()}
+    return pos, y
+
+
+def _place_fam_axial(st):
+    """Place: family-rule R1 axial-web plan consumption (mirror of
+    _place_lens; family_rule record rides pos_meta -> scene/meta)."""
+    plan = st.plans["fam_axial"]
+    pos, y, meta = plan["placed"]
+    pos, y = _fam_grid_snap(pos, y)
+    deg0 = [v for v in st.nodes if not st.adj.get(v)]
+    rows = [[v for v in st.nodes if y[v] == yy]
+            for yy in sorted({y[v] for v in st.nodes})]
+    pos_meta = dict(meta)
+    pos_meta["family_rule"] = dict(st.family_rule["criteria"],
+                                   rule=st.family_rule["rule"],
+                                   family=st.family_rule["family"],
+                                   version=st.family_rule["version"],
+                                   why=st.family_rule["why"], adopted=True)
+    st.pos, st.y, st.deg0, st.rows = pos, y, deg0, rows
+    st.engine, st.pos_meta = "axialweb-construct", pos_meta
+
+
+def _place_fam_flow(st):
+    """Place: family-rule R2 flow-grid plan consumption (mirror of
+    _place_fam_axial)."""
+    plan = st.plans["fam_flow"]
+    pos, y, meta = plan["placed"]
+    pos, y = _fam_grid_snap(pos, y)
+    deg0 = [v for v in st.nodes if not st.adj.get(v)]
+    rows = [[v for v in st.nodes if y[v] == yy]
+            for yy in sorted({y[v] for v in st.nodes})]
+    pos_meta = dict(meta)
+    pos_meta["family_rule"] = dict(st.family_rule["criteria"],
+                                   rule=st.family_rule["rule"],
+                                   family=st.family_rule["family"],
+                                   version=st.family_rule["version"],
+                                   why=st.family_rule["why"], adopted=True)
+    st.pos, st.y, st.deg0, st.rows = pos, y, deg0, rows
+    st.engine, st.pos_meta = "flowgrid-construct", pos_meta
+
+
 def _place_layered(st):
+
     """Place: layered fallback (layering + cp-sat/construct placement
     + polish + gated reorder). Pure move; also routes the gated
     reorder result back via st.routes_final."""
@@ -2918,7 +3184,7 @@ def _layout_candidates(graph, cfg, edges, linestyle, manual):
                         "trial_gate": "pass"})
                 _ring_fb_rots = list(ring_plan.get("feedback_candidates") or [])
 
-        # ref-scrubbed improvement ticket: single-node zero-crossing
+    # ref-scrubbed improvement ticket: single-node zero-crossing
         # neighborhood reposition post-processing (ring-cycle placement).
         # Free trigger (combinatorial): the selected ring still carries chord
         # crossings under the frozen selection key (the D3 selection key is
@@ -4274,6 +4540,8 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
                          "ring-construct": "ring-cycle",
                          "radial-construct": "radial",
                          "lens-construct": "lens-chain",
+                         "flowgrid-construct": "flow-grid",
+                         "axialweb-construct": "axial-web",
                          "manual": "manual"}
     _final_placement = ((pos_meta.get("placement")
                          if isinstance(pos_meta, dict) else None)
@@ -4375,12 +4643,34 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
             "recipe": "auto-v2",
             "line_style": linestyle,
             "position_engine": engine,
+            # flow-grid / axial-web only (round-2): the certificate
+            # reads the mode label from here; every existing engine
+            # keeps meta byte-for-byte (key absent -> zero drift)
+            **({"placement": _final_placement}
+               if engine in ("flowgrid-construct", "axialweb-construct")
+               else {}),
+
+            # flow-grid / axial-web only (round-2): the certificate
+            # reads the mode label from here; every existing engine
+            # keeps meta byte-for-byte (key absent -> zero drift)
+            **({"placement": _final_placement}
+               if engine in ("flowgrid-construct", "axialweb-construct")
+               else {}),
+
             # ref-scrubbed: deterministic mode-decision audit trail (which rule
             # hit, why, trial gate, legacy band exemption) — see the certificate
             # field of the same name.
             "mode_decision_trace": _mode_trace,
             # --from-layout metadata (written only on the manual path; the auto path is byte-for-byte unchanged)
             **({} if from_meta is None else {"from_layout": from_meta}),
+            # candidate-source display label (portfolio replay path only):
+            # position_engine stays inside the check-10 whitelist ("manual"),
+            # while the rendered H1 names where the positions came from so
+            # "manual" is not misread as a user layout (review round-1
+            # non-blocking item).  Key absent elsewhere: zero drift.
+            **({} if not (manual is not None and isinstance(manual, dict)
+                          and manual.get("source"))
+               else {"position_engine_source": manual["source"]}),
             # DSL @anchors designation accounting (0.10.1): per-edge request
             # + delivered status + fallback reason code -- the certificate
             # copies it as "anchor_designations" and re-checks every applied
@@ -4935,6 +5225,27 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
     """
     if manual is not None:
         return v4
+    # family rule table (v4 plan section 2): when the R1/R2 slot adopted
+    # the delivery in-chain, the portfolio must not flip the family -- the
+    # rule-table state anchoring keys the regression on the delivered
+    # family.  Recorded honestly, no silent skip.  NOTE: this check must
+    # precede the engine whitelist below -- a family-adopted delivery's
+    # engine is flowgrid-construct / axialweb-construct, which the
+    # whitelist alone would silently reject without any record.
+    if ((v4.get("meta") or {}).get("family_rule") or {}).get("adopted"):
+        v4.setdefault("meta", {})["portfolio"] = {
+            "portfolio_winner": "family-rule",
+            "adopted": False,
+            "n_nodes": len(list(graph.node_ids())),
+            "arm": "family-rule-skip",
+            "quick_trace": [],
+            "finalists": {},
+            "candidate_errors": {},
+            "reason": ("family rule table adopted the delivery in-chain; "
+                       "rule-table state anchoring keeps the family "
+                       "delivery (v4 plan section 2)"),
+        }
+        return v4
     nodes = sorted(graph.node_ids())
     n = len(nodes)
     if not (PORTFOLIO_MIN_N < n <= PORTFOLIO_MAX_N):
@@ -4944,6 +5255,7 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
     if (getattr(cfg, "hints_main", None) or getattr(cfg, "hints_main_nodes", None)
             or getattr(cfg, "hints_pairs", None)):
         return v4
+    nodes = sorted(graph.node_ids())
     widths, card_h = cand["widths"], cand["card_h"]
     edges = list((e.a, e.b) for e in graph.edges)
 
@@ -4995,6 +5307,42 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
             cands.append(dict(_c, name="stress"))
         else:
             _errors.setdefault("stress", "generator returned None")
+        # round-2 placement modes as portfolio entrants (P2 caliber): the
+        # flow-grid (main-chain row) and axial-web (founder-fixture
+        # line-first) constructions -- each already hard-gate trialed; the
+        # delivered certificate replays decide adoption (visual crossings
+        # must strictly fall).
+        for _mod, _tag in (("flowgridlayout", "flow-grid"),
+                           ("axialweblayout", "axial-web")):
+            try:
+                import importlib as _imp
+                _pc = getattr(_imp.import_module("stdraw." + _mod),
+                              "portfolio_candidate")(graph, nodes, widths,
+                                                     cfg, card_h)
+            except Exception as _exc:
+                _pc = None
+                _errors[_tag] = "%s: %s" % (type(_exc).__name__,
+                                            str(_exc)[:120])
+            if _pc:
+                cands.append(dict(_pc, name=_tag))
+            else:
+                _errors.setdefault(_tag, "generator returned None")
+        try:
+            _mlist = _cl.maneuver_candidates(graph, nodes, widths, cfg,
+                                             card_h)
+        except Exception as _exc:
+            _mlist = []
+            _errors["maneuver"] = "%s: %s" % (type(_exc).__name__,
+                                              str(_exc)[:120])
+        # top-k emission (review round-1 item 1a): each ranked construction
+        # is a separate portfolio candidate -- cheap construction-layer
+        # scores cannot rank constructions against DELIVERED anchor routing,
+        # so the certificate replays decide which one can actually deliver
+        # its 0-crossing construction (MANEUVER_TOP_K caps the cost).
+        for _mi, _mc in enumerate(_mlist):
+            cands.append(dict(_mc, name="maneuver-%d" % _mi))
+        if not _mlist:
+            _errors.setdefault("maneuver", "generator returned None")
     if not cands:
         v4.setdefault("meta", {})["portfolio"] = {
             "portfolio_winner": "layered", "adopted": False,
@@ -5088,47 +5436,66 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
     _reason = None
 
     if _eval_needed and _chal is not None:
-        _manual = {
-            "nodes": {v: {"x": int(_chal["pos"][v]), "y": int(_chal["y"][v])}
-                      for v in nodes},
-            "viewBox": _cp_bbox({v: (_chal["pos"][v], _chal["y"][v])
-                                 for v in nodes},
-                                widths, card_h, cfg.margin),
-            "source": "portfolio/%s" % _chal["name"],
-        }
-        _t_nudge = _NUDGE_CTX.set(False)
-        try:
-            _reset_route_caches()
-            _v4c = _layout_pipeline(graph, cfg, linestyle, manual=_manual)
-        except Exception as _exc:
-            _reason = ("challenger %s delivery failed: %s"
-                       % (_chal["name"], type(_exc).__name__))
-            _v4c = None
-        finally:
-            _NUDGE_CTX.reset(_t_nudge)
-        if _v4c is not None:
+        # evaluation set (deterministic): the WHOLE maneuver family when the
+        # best challenger is one of its constructions (top-k emission,
+        # review round-1 item 1a -- the cheap score cannot rank constructions
+        # against delivered anchor routing, so each emitted construction pays
+        # the full-pipeline replay and the delivered certificate picks),
+        # else the best challenger only (unchanged cost for the other arms).
+        if _chal["name"].startswith("maneuver"):
+            _eval_set = [_c for _c in cands
+                         if _c["name"].startswith("maneuver")]
+        else:
+            _eval_set = [_chal]
+        _best_g = None
+        for _ec in _eval_set:
+            _manual = {
+                "nodes": {v: {"x": int(_ec["pos"][v]), "y": int(_ec["y"][v])}
+                          for v in nodes},
+                "viewBox": _cp_bbox({v: (_ec["pos"][v], _ec["y"][v])
+                                     for v in nodes},
+                                    widths, card_h, cfg.margin),
+                "source": "portfolio/%s" % _ec["name"],
+            }
+            _t_nudge = _NUDGE_CTX.set(False)
+            try:
+                _reset_route_caches()
+                _v4c = _layout_pipeline(graph, cfg, linestyle, manual=_manual)
+            except Exception as _exc:
+                _reason = ("challenger %s delivery failed: %s"
+                           % (_ec["name"], type(_exc).__name__))
+                _v4c = None
+            finally:
+                _NUDGE_CTX.reset(_t_nudge)
+            if _v4c is None:
+                continue
             try:
                 _g = _cg(_v4c, cfg)[0]
             except Exception:
-                _g = None
-            if _g is not None:
-                _finalists[_chal["name"]] = list(_g)
-                if _g < _lay_guard and _vc_falls(_g, _lay_guard):
-                    _winner_v4, _winner_name = _v4c, _chal["name"]
-                    _reason = ("strict improvement on the delivered "
-                               "certificate guard tuple with visual "
-                               "crossings strictly decreased")
-                elif _g < _lay_guard:
-                    # P2 hard constraint (owner ruling 2026-12-15): the
-                    # tuple improved but the delivered visual crossings
-                    # did not strictly decrease -- the crossing-for-
-                    # geometry trade is closed, layered stays.
-                    _reason = ("guard tuple improved but visual crossings "
-                               "did not strictly decrease (P2 caliber, "
-                               "owner ruling 2026-12-15); layered kept")
-                else:
-                    _reason = ("tie or worse on the delivered certificate "
-                               "guard tuple; layered kept")
+                continue
+            _finalists[_ec["name"]] = list(_g)
+            if (_g < _lay_guard and _vc_falls(_g, _lay_guard)
+                    and (_best_g is None or _g < _best_g)):
+                _winner_v4, _winner_name, _best_g = _v4c, _ec["name"], _g
+        if _winner_v4 is not None:
+            _reason = ("strict improvement on the delivered certificate "
+                       "guard tuple with visual crossings strictly "
+                       "decreased (%s won; %d challenger(s) evaluated)"
+                       % (_winner_name, len(_eval_set)))
+        elif _eval_set:
+            # honest non-adoption bookkeeping: distinguish a P2 tie (the
+            # tuple improved but vc did not strictly fall) from a plain
+            # tie-or-worse; the delivered vc vs the planar target is
+            # recorded in the meta below (review round-1 item 2).
+            _improved = [nm for nm, g in _finalists.items()
+                         if nm != "layered" and list(g) < list(_lay_guard)]
+            if _improved:
+                _reason = ("guard tuple improved but visual crossings "
+                           "did not strictly decrease (P2 caliber, "
+                           "owner ruling 2026-12-15); layered kept")
+            else:
+                _reason = ("tie or worse on the delivered certificate "
+                           "guard tuple; layered kept")
     elif _eval_needed:
         _reason = ("evaluation armed (%s) but no challenger candidate "
                    "exists" % _arm)
@@ -5137,6 +5504,9 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
                    "arm, not a dense cheap breach")
 
     _target = _winner_v4 if _winner_v4 is not None else v4
+    _has_maneuver = any(_c["name"].startswith("maneuver") for _c in cands)
+    _final_vc = (_finalists[_winner_name][5] if _winner_name is not None
+                 else _lay_guard[5])
     _target.setdefault("meta", {})["portfolio"] = {
         "portfolio_winner": _winner_name or "layered",
         "adopted": _winner_v4 is not None,
@@ -5147,6 +5517,16 @@ def _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand):
         "candidate_errors": _errors,
         "reason": _reason or "no challenger strictly improved the layered "
                              "delivery",
+        # delivery record vs the held-out planar target (docs/maneuver-
+        # grammar.md §6; review round-1 item 2): delivery records must
+        # state met/unmet against the stated target -- never an
+        # unqualified "adopted".  Present only when the maneuver arm
+        # entered (planarity signature held), since the target is the
+        # planar lower bound of that signature.
+        **({"delivered_visual_crossings": int(_final_vc),
+            "target_vc": 0,
+            "target_met": bool(int(_final_vc) == 0)}
+           if _has_maneuver else {}),
     }
     return _target
 
@@ -5349,6 +5729,27 @@ def _layout_pipeline(graph, cfg, linestyle, manual):
     # n<=10, template engines, hinted graphs, and above the n<=20
     # capability ceiling.
     v4 = _portfolio_delivery(graph, cfg, linestyle, manual, v4, cand)
+    # family-rule delivery-stage canvas-tier refusal (v4): the adoption
+    # bar estimates the canvas from construction geometry, but the
+    # delivery assembly can expand it (measured: epidemic-feedback
+    # flow-grid constructed 1449x238 -> delivered 1536x944, scale
+    # 0.720 < 0.85 = geometry check 8 FAIL).  When an adopted family
+    # delivery overflows the product canvas, re-run the pipeline with the
+    # family slot disabled: the fallback delivery is byte-identical to
+    # the pre-v4 chain (no trace row, no family_rule meta -- the refusal
+    # is registered in the card evidence and auditable via
+    # tools/rule_table_crosscheck.py).
+    if ((v4.get("meta") or {}).get("family_rule") or {}).get("adopted"):
+        _vb = v4.get("viewBox") or [0, 0, 1, 1]
+        if min(1280.0 / max(_vb[2], 1), 680.0 / max(_vb[3], 1)) < 0.85:
+            global _FAMILY_SLOT_DISABLED
+            _prev = _FAMILY_SLOT_DISABLED
+            _FAMILY_SLOT_DISABLED = True
+            try:
+                _reset_route_caches()
+                v4 = _layout_pipeline(graph, cfg, linestyle, manual)
+            finally:
+                _FAMILY_SLOT_DISABLED = _prev
     # ---- ring-family detour feedback: delivery-faithful candidate
     # selection (fixes 3+4 adoption; fires only when the trial ranked
     # rotations, i.e. the rot-0 figure carries a detour above the

@@ -62,7 +62,9 @@ class GateContext:
                  column_mode, sym_mode, bowtie_mode, spine_mode, comb_mode,
                  lens_mode, layered_mode, manual_mode, plz_l1, ring_nodes,
                  radial, comb, lens, spine_wing, symmetry, pitch_uniform,
-                 snap_rate, mutual_min_sep, mutual_pairs_closed, pair_infos):
+                 snap_rate, mutual_min_sep, mutual_pairs_closed, pair_infos,
+                 flow_grid_mode=False, axial_web_mode=False, flow_grid=None,
+                 axial_web=None):
         self.scene = scene
         self.metrics = metrics
         self.nodes = nodes
@@ -97,6 +99,10 @@ class GateContext:
         self.mutual_min_sep = mutual_min_sep
         self.mutual_pairs_closed = mutual_pairs_closed
         self.pair_infos = pair_infos
+        self.flow_grid_mode = flow_grid_mode
+        self.axial_web_mode = axial_web_mode
+        self.flow_grid = flow_grid or {}
+        self.axial_web = axial_web or {}
         # scratch slots for builder pre-computation (radial form battery,
         # comb hub-edge scan, lens arc audit)
         self._radial_fm = None
@@ -518,6 +524,124 @@ def _gates_lens(c):
     return g
 
 
+# ── family-rule mode builders (v4 rule table, 2026-12-16) ────────────
+# R2 flow-grid: main-chain single-row equidistance + branch column
+# alignment are the family gates; R1 axial-web: axis adherence (<= 4px,
+# 1024-normalized) + line-mirror unpaired ratio (<= 0.15).  The
+# mechanical-grid regularity family (cv/pitch/snap) is DEMOTED for both
+# line-first families (owner v3-B4 ruling 2026-12-15: spacing-uniformity
+# metrics are never an aesthetic veto for the line-first families;
+# ADR-0018/0019 analogy) -- explicit N/A slots, the measured values stay
+# in metrics.  visual_crossings_zero arrives via the mode-independent
+# overlay.
+
+def _fg_chain_pitch_cv(c):
+    chain = c.flow_grid.get("chain") or []
+    xs = [c.nodes[v]["x"] for v in chain if v in c.nodes]
+    if len(xs) < 2:
+        return False
+    gaps = [b - a for a, b in zip(xs, xs[1:])]
+    mean = sum(gaps) / float(len(gaps))
+    if mean <= 0:
+        return False
+    cv = math.sqrt(sum((g - mean) ** 2 for g in gaps) / len(gaps)) / mean
+    c.metrics["fg_chain_pitch_cv"] = round(cv, 4)
+    return cv <= 0.10
+
+
+def _fg_branch_column_le_2px(c):
+    chain = set(c.flow_grid.get("chain") or ())
+    chain_xs = [n["x"] for v, n in c.nodes.items() if v in chain]
+    if not chain_xs:
+        return False
+    deg = {}
+    for e in c.edges:
+        deg[e["a"]] = deg.get(e["a"], 0) + 1
+        deg[e["b"]] = deg.get(e["b"], 0) + 1
+    bad = []
+    for v, n in sorted(c.nodes.items()):
+        if v in chain or not deg.get(v):
+            continue          # chain nodes + parked isolated nodes exempt
+        d = min(abs(n["x"] - cx) for cx in chain_xs)
+        if d > 2.0:
+            bad.append("%s %.1fpx" % (v, d))
+    if bad:
+        c.notes.append("flow-grid branch column misalignment: "
+                       + ", ".join(bad[:6]))
+    return not bad
+
+
+def _ax_axis_adherence_le_4px(c):
+    axis = c.axial_web.get("axis") or []
+    if len(axis) != 2 or any(v not in c.nodes for v in axis):
+        return False
+    ax = (c.nodes[axis[0]]["x"] + c.nodes[axis[1]]["x"]) / 2.0
+    cluster = [n["x"] for n in c.nodes.values() if abs(n["x"] - ax) <= 6.0]
+    if len(cluster) < 2:
+        return False
+    raw = max(abs(x - ax) for x in cluster)
+    xs = [n["x"] for n in c.nodes.values()]
+    bbox_w = max(xs) - min(xs)
+    norm = raw * 1024.0 / bbox_w if bbox_w > 0 else raw
+    c.metrics["axial_axis_adherence_px"] = round(norm, 2)
+    return norm <= 4.0
+
+
+def _ax_line_mirror_le_015(c):
+    from . import family_rules as _fr
+    axis = c.axial_web.get("axis") or []
+    if len(axis) != 2 or any(v not in c.nodes for v in axis):
+        return False
+    pos = {v: n["x"] for v, n in c.nodes.items()}
+    yy = {v: n["y"] for v, n in c.nodes.items()}
+    epairs = [(e["a"], e["b"]) for e in c.edges]
+    sym, un, tot = _fr.line_mirror_sym(pos, yy, epairs, tuple(axis),
+                                       on_line=c.axial_web.get("on_line")
+                                       or ())
+    c.metrics["axial_line_mirror_sym"] = round(sym, 4)
+    c.metrics["axial_mirror_unmatched"] = "%d/%d" % (un, tot)
+    from . import family_rules as _frc
+    return sym <= _frc.SYM_MAX
+
+
+def _gates_flowgrid(c):
+    g = {
+        "box_press_zero": g_box_press_zero(c),
+        "edge_box_clear_ge_16": g_edge_box_clear_ge_16(c),
+        "anchors_smooth": g_anchors_smooth(c),
+        "anchors_standard": g_anchors_standard(c),
+        "min_gap_ge_16": g_min_gap_ge_16(c),
+        "fg_chain_pitch_cv_le_010": _fg_chain_pitch_cv(c),
+        "fg_branch_column_le_2px": _fg_branch_column_le_2px(c),
+        "mutual_pairs_separated": g_mutual_pairs_separated(c),
+        "mutual_pairs_closed": g_mutual_pairs_closed(c),
+        "lines_no_coincidence": g_lines_no_coincidence(c),
+        "cv_le_035": N_A,
+        "pitch_uniform": N_A,
+        "column_snap24_ge_060": N_A,
+    }
+    return g
+
+
+def _gates_axialweb(c):
+    g = {
+        "box_press_zero": g_box_press_zero(c),
+        "edge_box_clear_ge_16": g_edge_box_clear_ge_16(c),
+        "anchors_smooth": g_anchors_smooth(c),
+        "anchors_standard": g_anchors_standard(c),
+        "min_gap_ge_16": g_min_gap_ge_16(c),
+        "ax_axis_adherence_le_4px": _ax_axis_adherence_le_4px(c),
+        "ax_line_mirror_le_016": _ax_line_mirror_le_015(c),
+        "mutual_pairs_separated": g_mutual_pairs_separated(c),
+        "mutual_pairs_closed": g_mutual_pairs_closed(c),
+        "lines_no_coincidence": g_lines_no_coincidence(c),
+        "cv_le_035": N_A,
+        "pitch_uniform": N_A,
+        "column_snap24_ge_060": N_A,
+    }
+    return g
+
+
 def _gates_plz_l1(c):
     # planarized witness-marked caliber: anchors / row-column
     # regularity gates are inapplicable to the straight-line
@@ -699,8 +823,15 @@ LAYERED_SET = _set("layered", lambda c: True, _gates_layered,
                     _entry("column_snap24_ge_060", g_column_snap24_ge_060,
                            when=_regularity_applies)])
 
+FLOWGRID_SET = _set("flow-grid", lambda c: c.flow_grid_mode,
+                    _gates_flowgrid, _entries())
+
+AXIALWEB_SET = _set("axial-web", lambda c: c.axial_web_mode,
+                    _gates_axialweb, _entries())
+
 MODE_GATE_SETS = [RING_SET, RADIAL_SET, COLUMN_SET, COMB_SET, SYM_BOWTIE_SET,
-                  SPINE_SET, LENS_SET, PLZ_L1_SET, LAYERED_SET]
+                  SPINE_SET, LENS_SET, FLOWGRID_SET, AXIALWEB_SET, PLZ_L1_SET,
+                  LAYERED_SET]
 
 # Shared core carried by every builder (kept literal inside each builder's
 # dict literal above so the delivered key ORDER stays the historical one;

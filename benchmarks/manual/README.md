@@ -120,6 +120,72 @@ placement) and relative geometric regularities as the samples.
   reverse-form-gate face (detected -> trial failed -> form_fallback
   meta instead of a silent layered fallback).
 
+## climate-policy-manual-layout.json
+
+- **Origin**: owner hand-drag export ("climate gold"); delivered through the
+  maneuver-arm judgment round (2026-12-15). The attached JSON carried three
+  quote-level JSON typos; repaired byte-minimally (backup kept outside the
+  repo, diff limited to quote characters, strict parse + tolerant-parse
+  node-coordinate cross-check both pass before registration).
+- **Graph**: climate-carbon-policy (18 nodes / 18 edges); the JSON's
+  own `graph` field carries the original CJK display name.
+- **viewBox**: 744×816.
+- **Structural regularities** (measured from this file):
+  - horizontal bands: y~280 (energy/forest/fire/temp), y~444 (gdp/damage),
+    y~616 (fossil/clean/tech), y~764 (lobby/policy/public) — band tolerance
+    ≤1px within each band;
+  - vertical columns: x~100 (emission/fossil), x~324 (co2/forest/gdp/clean/
+    policy), x~488 (fire/ice/tech), x~679 (ocean/temp/damage/public);
+  - i.e. an 18-node figure placed on a 4-band × 4-column GRID — the owner's
+    "grid order" aesthetic for dense (n>10) figures;
+  - re-render via `--from-layout`: grade best, 0 crossings, min card gap
+    31px, spacing CV 0.267 (measured in the maneuver-arm round).
+
+## healthcare-capacity-manual-layout.json
+
+- **Origin**: owner hand-drag export ("healthcare gold"); same repair
+  discipline as climate-policy above (5 quote-level fixes, coordinate
+  cross-check passed).
+- **Graph**: healthcare-capacity (15 nodes / 10 edges); the JSON's
+  own `graph` field carries the original CJK display name.
+- **viewBox**: 528×728.
+- **Structural regularities** (measured from this file):
+  - horizontal bands: y~266 (quality/hire), y~339 (load/staff), y~440
+    (errors/burnout/quit), y~538 (los/beds);
+  - vertical columns: x~131 (readmit/errors/los), x~216 (trust/quality),
+    x~285 (load/burnout/beds), x~414 (budget/hire/staff/quit) — again a
+    4-band × 4-column grid;
+  - re-render via `--from-layout`: grade best, 0 crossings, min card gap
+    18.4px (measured in the maneuver-arm round).
+
+## tragedycloud-manual-layout.json
+
+- **Origin**: exported via "Export layout" after jacky hand-dragged the
+  nodes on the demo-2d interactive page (original file name = the CJK
+  display name + `-manual-layout.json` suffix, downloaded 2026-12-15);
+  re-rendered through
+  `--from-layout` at grade best / 0 crossings / min card gap 61.6 / CV 0.287.
+  The exported JSON carries the node grid + per-edge anchor pins; the full
+  graph (10n/13e/6 loops) comes from the companion `.cld` source.
+- **Graph**: tragedy-of-the-commons 10-node variant; the JSON's own
+  `graph` field carries the original CJK display name.
+- **viewBox**: 800×728.
+- **Structural regularities** (measured, verbatim from the hand-off review):
+  - central spine axis: consumption(435,97) / demand(434,236) /
+    scarcity(431,605), x ∈ 430±3 = the content bounding-box center;
+  - mirror pairs (about x=433): price↔extraction error 2px,
+    substitution↔population 6px, efficiency↔stock 14px;
+  - line mirror pairs: scarcity→price Δ(−146,−183) ↔ demand→extraction
+    Δ(149,185) (slope difference 0.4°, lengths 234.1/237.5);
+    efficiency→substitution and stock→population lengths 367.0/368.1;
+  - horizontal bands: top y=234/236/236, bottom y=601/605/604;
+  - **on-line placement**: regulation(505,510) sits on the implicit closing
+    diagonal scarcity→extraction — midpoint (507,513) offset 3.6px, offset
+    from the straight line 3.5px; consumption takes the axis top position.
+  - This fixture founds the **axial-web (line-first)** aesthetic family: a
+    line-centric caliber distinct from the box-first family (role rows /
+    ring slots / grid) of the other fixtures.
+
 ## Historical incident (recurrence guard)
 
 v0.7.1 (ref-scrubbed): the engine-side spine-wing layout had landed and was
