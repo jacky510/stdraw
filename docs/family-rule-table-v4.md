@@ -2,7 +2,7 @@
 
 > 正本依据：owner 裁决 2026-12-16（n=10 全面纳入规则表、禁止任何例外/
 > 豁免清单、n=11~20 仅作安全边际）；规划全文
-> `C:/Users/jacky/Documents/hermes-reports/stdraw-plan-v4-glm54.md`。
+> 规划正本：仓库外 `~/Documents/hermes-reports/stdraw-plan-v4-glm54.md`（本机私人路径，不入开源库）。
 > 本文件是引擎内实现的口径正本：`stdraw/family_rules.py`（判据与匹配器）、
 > `stdraw/cert_gates.py`（家族门集）、`stdraw/mode_registry.py`（tier-0 槽位）。
 > 规则表版本号：`RULE_TABLE_VERSION = "v4-1"`。

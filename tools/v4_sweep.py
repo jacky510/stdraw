@@ -12,10 +12,16 @@ import os
 import subprocess
 import sys
 
-PY = r"C:/Users/jacky/AppData/Local/Programs/Python/Python312/python.exe"
-WT = r"C:/Users/jacky/Projects/stdraw/.worktrees/t_5f436e34"
-BASE_TREE = WT + r"/v4base"
-WB = ("C:/Users/jacky/WorkBuddy/2026-12-03-19-46-25/outputs/stdraw-n10")
+import os
+
+PY = os.environ.get("STDRAW_PY", sys.executable)
+WT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                  ".worktrees", "sweep-anchor")  # 本机 worktree，经 STDRAW_WT 覆盖
+WT = os.environ.get("STDRAW_WT", WT)
+BASE_TREE = WT + "/v4base"
+WB = os.environ.get("WB_DIR",
+                    os.path.join(os.path.expanduser("~"),
+                                 "WorkBuddy/2026-12-03-19-46-25/outputs/stdraw-n10"))
 CORPUS = WT + "/benchmarks/corpus/random"
 
 FIGS = [("wb:" + n, WB + "/" + n + ".cld")
