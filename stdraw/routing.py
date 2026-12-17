@@ -1082,16 +1082,19 @@ class Router:
         endpoint of a DIFFERENT unit -- the mutual-pair rail track gap is
         exempt, owner ruling 2026-12-17)."""
         lst = occ.get((v, side), ())
-        units = set(self._r0_pair_key(j) or ("solo", j) for o, j in lst)
+        # occupancy entries are (t, edge_idx) or (t, edge_idx, end)
+        # (reseat's _scan carries the end) -- index, don't unpack
+        units = set(self._r0_pair_key(o[1]) or ("solo", o[1]) for o in lst)
         if pair_key is not None and pair_key in units:
             # own pair already present: the rail endpoint adds no unit
             return len(units) <= ANCHOR_SIDE_MAX
         if len(units) >= ANCHOR_SIDE_MAX:
             return False
-        for o, j in lst:
+        for o in lst:
+            t_o, j = o[0], o[1]
             if pair_key is not None and self._r0_pair_key(j) == pair_key:
                 continue  # intra-pair rail track gap: exempt
-            if abs(t - o) < ANCHOR_SIDE_MIN_PX - 1e-9:
+            if abs(t - t_o) < ANCHOR_SIDE_MIN_PX - 1e-9:
                 return False
         return True
 
@@ -7244,8 +7247,6 @@ class Router:
                                 "a" if _e == 0 else "b", _s, _t, _q,
                                 routes[_i].get("kind"))))
                         report["reseated"] += 1
-                        if self.dense:
-                            report["dense_reseated"] += 1
                         changed = True
                         applied = True
                         break
@@ -7337,6 +7338,327 @@ class Router:
             if not changed:
                 break
         return report
+
+    # -- R0 ruling 2026-12-17 (3): whole-side joint rearrangement --
+
+    @staticmethod
+    def _r0_metric(info):
+        """Deterministic delivered-metric key: (crossings, -min_clear);
+        a swap must strictly improve it (no byte churn for ties)."""
+        mc = info.get("min_clear")
+        return (info.get("cross", 0),
+                -(mc if mc is not None else 9999.0))
+
+    def _joint_eval_best(self, i, routes):
+        """(best, best_r0) candidate evaluation of edge i against the
+        CURRENT delivered routes (route_all caliber: same candidate
+        pool, same scoring, incremental R0 occupancy)."""
+        a, b = self.edges[i]
+        routed_segs = {}
+        sib = None
+        for j in sorted(routes):
+            if j == i:
+                continue
+            pts = routes[j].get("points")
+            if not pts:
+                continue
+            segs = list(zip(pts[:-1], pts[1:]))
+            bb = [(min(p[0], q[0]), min(p[1], q[1]),
+                   max(p[0], q[0]), max(p[1], q[1]))
+                  for p, q in segs]
+            routed_segs[j] = (segs, bb)
+            if self.eidx.get((b, a)) == j:
+                sib = sample_polyline(pts, step=12)
+        r0_occ = self._r0_occ_from_routed(
+            {j: routes[j]["points"] for j in routes if j != i and
+             routes[j].get("points")})
+        best = None
+        best_r0 = None
+        for cand in self._candidates(a, b, i):
+            sc, info = self._evaluate(cand, a, b, routed_segs, sib,
+                                      honest=self.presets is not None)
+            if info is None:
+                continue
+            if best is None or sc < best[0] - EPS:
+                best = (sc, cand, info)
+            if (best_r0 is None or sc < best_r0[0] - EPS) and \
+                    self._r0_ok(r0_occ, a, cand[2], b, cand[3], i):
+                best_r0 = (sc, cand, info)
+        return best, best_r0
+
+    def _joint_swap(self, i, routes, info):
+        """Swap edge i to the candidate ``info`` under the whole-edge
+        no-worse G-SNAP gate; True when applied."""
+        before = self._edge_stats(i, routes)
+        own_before = self._own_press(i, routes)
+        sib_before = self._sibling_cross(i, routes)
+        before_coi = self._coincide_max_span(i, routes)
+        old = routes[i]
+        routes[i] = dict(info)
+        after = self._edge_stats(i, routes)
+        ok = _gates.edge_gate_check(
+            self, i, routes,
+            _gates.GateBaseline(stats={i: before}, own={i: own_before},
+                                sib={i: sib_before}, coi={i: before_coi}),
+            _gates.SNAP, stats=after)
+        if ok:
+            return True
+        routes[i] = old
+        return False
+
+    def _joint_move_endpoint(self, routes, i, end, q_new):
+        """One-neighbour endpoint move (arc ctrl lockstep / line+poly
+        translation / vg corner surgery) under the full G-SNAP no-worse
+        gate; False restores the pre-move geometry (reseat rollback
+        caliber)."""
+        pts = routes[i]["points"]
+        idx = 0 if end == 0 else len(pts) - 1
+        p = pts[idx]
+        before_pts = [list(q) for q in pts]
+        before_ctrl = (list(routes[i]["ctrl"])
+                       if routes[i].get("ctrl") is not None else None)
+        before_vg = ([list(q) for q in routes[i]["vg_corners"]],
+                     [dict(f) for f in routes[i]["vg_fillets"]]) \
+            if routes[i].get("kind") == "vg" else None
+        before = self._edge_stats(i, routes)
+        own_before = self._own_press(i, routes)
+        sib_before = self._sibling_cross(i, routes)
+        before_coi = self._coincide_max_span(i, routes)
+        dxa, dya = q_new[0] - p[0], q_new[1] - p[1]
+        if before_ctrl is not None:
+            oid = len(before_pts) - 1 - idx
+            ctrl = [before_ctrl[0] + dxa, before_ctrl[1] + dya]
+            p0 = before_pts[oid]
+            routes[i]["points"] = [list(q) for q in
+                                   quad_points(p0, ctrl, q_new)]
+            routes[i]["ctrl"] = ctrl
+        elif routes[i].get("kind") == "vg":
+            corners = [list(q) for q in routes[i]["vg_corners"]]
+            cidx = 0 if idx == 0 else len(corners) - 1
+            jj1 = 1 if cidx == 0 else len(corners) - 2
+            corners[cidx] = [q_new[0], q_new[1]]
+            if len(corners) > 2:
+                corners[jj1] = [corners[jj1][0] + dxa,
+                                corners[jj1][1] + dya]
+            rects_vg = [n for vv, n in self.N.items()
+                        if vv not in (self.edges[i][0], self.edges[i][1])]
+            fillets, _cp = _vis.smooth_corners(corners, rects_vg,
+                                               self.cl + VG_PAD)
+            routes[i]["points"] = [
+                [px, py] for px, py in _vis.dense_geometry(corners, fillets)]
+            routes[i]["vg_corners"] = corners
+            routes[i]["vg_fillets"] = fillets
+        else:
+            new_pts = [list(q) for q in before_pts]
+            if routes[i].get("kind") in ("poly", "wrap") and \
+                    len(new_pts) > 2:
+                j1 = 1 if idx == 0 else len(new_pts) - 2
+                new_pts[j1] = [new_pts[j1][0] + dxa, new_pts[j1][1] + dya]
+            new_pts[idx] = [q_new[0], q_new[1]]
+            routes[i]["points"] = new_pts
+        after = self._edge_stats(i, routes)
+        ok = _gates.edge_gate_check(
+            self, i, routes,
+            _gates.GateBaseline(stats={i: before}, own={i: own_before},
+                                sib={i: sib_before}, coi={i: before_coi}),
+            _gates.SNAP, stats=after)
+        if ok:
+            return True
+        routes[i]["points"] = [list(q) for q in before_pts]
+        if before_ctrl is not None:
+            routes[i]["ctrl"] = list(before_ctrl)
+        if before_vg is not None:
+            routes[i]["vg_corners"] = [list(q) for q in before_vg[0]]
+            routes[i]["vg_fillets"] = [dict(f) for f in before_vg[1]]
+        return False
+
+    def _joint_free_slot(self, i, routes, report, undo):
+        """Make BOTH clean-winner endpoints of edge i R0-free by jointly
+        rearranging the conflicting same-side neighbour anchors.
+        Records an undo entry per applied move; False = give up (caller
+        rolls back)."""
+        _sc, _cand, info = self._free_ctx
+        a, b = self.edges[i]
+        for end, v, q in ((0, a, info["points"][0]),
+                          (1, b, info["points"][-1])):
+            if self._r0_point_ok(routes, i, v, q[0], q[1]):
+                continue
+            side, t_star = self._endpoint_side(v, q)
+            cx, cy, hw, hh = self.N[v]
+            lim = (hw if side in ("N", "S") else hh) - 3.0
+            occ = self._r0_occ_from_routed(
+                {j: routes[j]["points"] for j in routes
+                 if j != i and routes[j].get("points")})
+            conflicts = sorted(occ.get((v, side), []),
+                               key=lambda tj: (abs(tj[0] - t_star), tj))
+            if len(conflicts) > 2 * ANCHOR_SIDE_MAX:
+                return False  # side beyond joint-repair density
+            for t2, j in conflicts:
+                if abs(t2 - t_star) >= ANCHOR_SIDE_MIN_PX - 1e-9:
+                    continue
+                a2, b2 = self.edges[j]
+                pts2 = routes[j]["points"]
+                # which end of neighbour j sits at t2 on (v, side)?
+                end2 = None
+                for e2, vv, pp in ((0, a2, pts2[0]),
+                                   (1, b2, pts2[-1])):
+                    s2, tt2 = self._endpoint_side(vv, pp)
+                    if vv == v and s2 == side and \
+                            abs(tt2 - t2) < 1e-6:
+                        end2 = e2
+                        break
+                if end2 is None:
+                    return False
+                _ua = routes[j].get("ua_ends") or {}
+                if routes[j].get("kind") == "waypoints" or \
+                        _ua.get(end2):
+                    return False  # exempt neighbour: cannot free jointly
+                sign = 1.0 if t2 >= t_star else -1.0
+                moved = False
+                base = t2 + sign * (ANCHOR_SIDE_MIN_PX
+                                    - abs(t2 - t_star))
+                t0 = max(-lim, min(lim, base))
+                t0 = sign * math.ceil(abs(t0) / 2.0) * 2.0
+                t_cur = t0
+                for _step in range(40):
+                    if abs(t_cur) > lim:
+                        break
+                    if sign > 0 and t_cur <= t_star + \
+                            ANCHOR_SIDE_MIN_PX - 1e-9:
+                        t_cur += 2.0
+                        continue
+                    if sign < 0 and t_cur >= t_star - \
+                            ANCHOR_SIDE_MIN_PX + 1e-9:
+                        t_cur -= 2.0
+                        continue
+                    if side in ("N", "S"):
+                        qn = [cx + t_cur, (cy - hh) if side == "N"
+                              else (cy + hh)]
+                    else:
+                        qn = [(cx + hw) if side == "E" else (cx - hw),
+                              cy + t_cur]
+                    if self._r0_point_ok(routes, j, v, qn[0], qn[1]):
+                        snap = {
+                            "points": [list(p) for p in pts2],
+                            "ctrl": (list(routes[j]["ctrl"])
+                                     if routes[j].get("ctrl") is not None
+                                     else None),
+                            "vg_corners": ([list(p) for p in
+                                            routes[j]["vg_corners"]]
+                                           if routes[j].get("vg_corners")
+                                           else None),
+                            "vg_fillets": ([dict(f) for f in
+                                            routes[j]["vg_fillets"]]
+                                           if routes[j].get("vg_fillets")
+                                           else None)}
+                        if self._joint_move_endpoint(routes, j, end2, qn):
+                            undo.append((j, snap))
+                            report["moved"] += 1
+                            moved = True
+                            break
+                    t_cur += sign * 2.0
+                if not moved:
+                    return False
+            if not self._r0_point_ok(routes, i, v, q[0], q[1]):
+                return False
+        return True
+
+    def anchor_alloc_joint_recovery(self, routes, frozen=()):
+        """Ruling 2026-12-17 (3): whole-side joint rearrangement for
+        quality recovery.
+
+        Construction-phase R0 filtering can override a cleaner legacy
+        winner (measured: random-n10-i04 crossings 2->4, i12/i15 best ->
+        uncertified, i07 clearance 8.9<16).  At the delivery chain end,
+        for every overridden edge (r0_records): re-evaluate the full
+        candidate pool against the CURRENT delivered routes; when a
+        compliant candidate is strictly better, swap it in under the
+        whole-edge no-worse gate; when only the UNconstrained clean
+        winner is better, JOINTLY rearrange its conflicting same-side
+        neighbour anchors (minimal displacement ladder, each move gated,
+        rollback on failure) and re-evaluate before swapping.  Every
+        delivered swap is R0-compliant; a refused recovery rolls back
+        byte-for-byte.  Golden-safe: n < 10 no-op; dense families are
+        exempt (ruling 2026-12-17 (2)).  Deterministic: record order,
+        fixed ladders, no RNG."""
+        report = {"attempted": 0, "recovered": [], "moved": 0,
+                  "failures": []}
+        if len(self.N) < 10 or self.dense or not self.r0_records:
+            return report
+        targets = []
+        for rec in self.r0_records:
+            s = rec.get("edge") or ""
+            if "->" not in s:
+                continue
+            sa, sb = s.split("->", 1)
+            i = self.eidx.get((sa, sb))
+            if i is None or i in frozen:
+                continue
+            if routes[i].get("ua_ends") or \
+                    routes[i].get("kind") == "waypoints":
+                continue
+            targets.append(i)
+        # quality-recovery trigger (ruling 2026-12-17 (3), round 2): the
+        # R0 snap gate can also relocate an endpoint WITHOUT a route_all
+        # override record (measured: i04 crossings 2->4 / gf0->1, i07
+        # clearance 8.9<16 -- no records, pure snap-gate refusals), so
+        # every delivered edge with a crossing or a sub-clearance minimum
+        # is a recovery candidate too (deterministic index order)
+        _seen = set(targets)
+        for i in sorted(routes):
+            if i in frozen or i in _seen:
+                continue
+            inf = routes[i]
+            if inf.get("ua_ends") or inf.get("kind") == "waypoints":
+                continue
+            if (inf.get("cross") or 0) > 0 or (
+                    inf.get("min_clear") is not None
+                    and inf.get("min_clear") < self.cl - 0.5):
+                targets.append(i)
+                _seen.add(i)
+        for i in targets:
+            report["attempted"] += 1
+            if self._joint_recover_edge(i, routes, report):
+                report["recovered"].append("%s->%s" % self.edges[i])
+        return report
+
+    def _joint_recover_edge(self, i, routes, report):
+        delivered = routes[i]
+        best, best_r0 = self._joint_eval_best(i, routes)
+        if best is None:
+            return False
+        # case 1: a compliant candidate is already strictly better
+        if best_r0 is not None and \
+                self._r0_metric(best_r0[2]) < self._r0_metric(delivered):
+            return self._joint_swap(i, routes, dict(best_r0[2]))
+        # case 2: only the unconstrained clean winner is better -- free
+        # its endpoint slots by the joint same-side rearrangement
+        if self._r0_metric(best[2]) >= self._r0_metric(delivered):
+            return False
+        self._free_ctx = (best[0], best[1], best[2])
+        undo = []
+        ok = self._joint_free_slot(i, routes, report, undo)
+        if ok:
+            _b2, best_r0_2 = self._joint_eval_best(i, routes)
+            if best_r0_2 is not None and \
+                    self._r0_metric(best_r0_2[2]) < \
+                    self._r0_metric(delivered) and \
+                    self._joint_swap(i, routes, dict(best_r0_2[2])):
+                return True
+        # rollback every applied neighbour move (byte-for-byte)
+        for j, snap in reversed(undo):
+            routes[j]["points"] = [list(p) for p in snap["points"]]
+            if snap["ctrl"] is not None:
+                routes[j]["ctrl"] = list(snap["ctrl"])
+            if snap["vg_corners"] is not None:
+                routes[j]["vg_corners"] = [list(p)
+                                           for p in snap["vg_corners"]]
+                routes[j]["vg_fillets"] = [dict(f)
+                                           for f in snap["vg_fillets"]]
+        report["moved"] -= len(undo)
+        report["failures"].append({"edge": "%s->%s" % self.edges[i],
+                                   "moved": len(undo)})
+        return False
 
     # -- main entry --
     def route_all(self):

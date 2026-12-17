@@ -1623,6 +1623,8 @@ def _delivery_chain_probe(nodes_px, edges, cfg, engine="ring-construct"):
     # the delivery would render (the main chain reseats after
     # mutual_form_normalize; probe chain has no lens channel, tail = rail)
     router.reseat_report = router.anchor_alloc_reseat(routes, frozen=set())
+    router.joint_report = router.anchor_alloc_joint_recovery(
+        routes, frozen=set())
     return router, routes, snap
 
 
@@ -3423,6 +3425,19 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
         _reseat = router.anchor_alloc_reseat(routes, frozen=_user_frozen)
         router.reseat_report = _reseat
         _timing.mark("repair:anchor_alloc_reseat")
+        # R0 ruling 2026-12-17 (3): whole-side joint rearrangement --
+        # quality recovery for construction-filtered edges (violation-
+        # triggered; a clean delivery is untouched, byte identical)
+        _joint = router.anchor_alloc_joint_recovery(routes,
+                                                    frozen=_user_frozen)
+        router.joint_report = _joint
+        _timing.mark("repair:anchor_alloc_joint_recovery")
+        if _joint["recovered"] or _joint["moved"] or _joint["failures"]:
+            print("[stdraw] anchor alloc joint: %d edge(s) recovered, "
+                  "%d neighbour move(s)%s"
+                  % (len(_joint["recovered"]), _joint["moved"],
+                     ("; %d refused" % len(_joint["failures"]))
+                     if _joint["failures"] else ""), file=sys.stderr)
         if _reseat["reseated"] or _reseat["failures"]:
             print("[stdraw] anchor alloc reseat: %d endpoint(s) reseated%s"
                   % (_reseat["reseated"],
@@ -4752,12 +4767,21 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
                 **({"reseat": router.reseat_report}
                    if getattr(router, "reseat_report", None)
                    and (router.reseat_report.get("reseated")
-                        or router.reseat_report.get("failures")) else {})}}
+                        or router.reseat_report.get("failures")) else {}),
+                **({"joint": router.joint_report}
+                   if getattr(router, "joint_report", None)
+                   and (router.joint_report.get("recovered")
+                        or router.joint_report.get("moved")
+                        or router.joint_report.get("failures")) else {})}}
               if (getattr(router, "r0_records", None)
                   or getattr(router, "r0_degrade", None)
                   or (getattr(router, "reseat_report", None)
                       and (router.reseat_report.get("reseated")
-                           or router.reseat_report.get("failures"))))
+                           or router.reseat_report.get("failures")))
+                  or (getattr(router, "joint_report", None)
+                      and (router.joint_report.get("recovered")
+                           or router.joint_report.get("moved")
+                           or router.joint_report.get("failures"))))
               else {}),
             # reverse-form gate (owner ruling; docs/adr/ADR-0009): a detected-
             # but-abandoned structural reading degrades the certificate
@@ -5044,6 +5068,69 @@ def _nudge_v4_body(v4, cfg, graph=None):
                 r_b["via"] = old_via
         nudged -= len(batch)
 
+    # ---- R0 anchor-allocation compatibility (v4 T3, owner ruling
+    # 2026-12-17): family 2's corner-hit re-anchor must not manufacture
+    # same-side cap/spacing violations that family 3 would have to
+    # repair (measured: i12/i15 N05/N01 W 10.5px rows from an unfiltered
+    # re-anchor).  Candidate anchors that would violate R0 are skipped;
+    # mutual-pair unit caliber: a pair's same-side endpoints are ONE
+    # unit, the intra-pair rail track gap is exempt.
+    _r0f_pairs = set()
+    _r0f_dirset = {(e2["a"], e2["b"]) for e2 in edges}
+    for e2 in edges:
+        _k = (min(e2["a"], e2["b"]), max(e2["a"], e2["b"]))
+        if _k[0] != _k[1] and _k in _r0f_dirset \
+                and (_k[1], _k[0]) in _r0f_dirset:
+            _r0f_pairs.add(_k)
+
+    def _r0f_unit(i_):
+        e2 = edges[i_]
+        _k = (min(e2["a"], e2["b"]), max(e2["a"], e2["b"]))
+        return _k if _k in _r0f_pairs else ("solo", i_)
+
+    def _r0f_classify(p_, n_):
+        dx = abs(abs(p_[0] - n_["x"]) - n_["w"] / 2.0)
+        dy = abs(abs(p_[1] - n_["y"]) - _ch / 2.0)
+        if dx <= dy:
+            return ("E" if p_[0] >= n_["x"] else "W"), \
+                p_[1] - n_["y"]
+        return ("S" if p_[1] >= n_["y"] else "N"), p_[0] - n_["x"]
+
+    def _r0f_scan(skip=None):
+        occ = {}
+        for j_, e3 in enumerate(edges):
+            p3 = e3["route"]["points"]
+            for e_3, vv in ((0, e3["a"]), (1, e3["b"])):
+                if skip is not None and (j_, e_3) == skip:
+                    continue
+                n_ = nodes.get(vv)
+                if n_ is None:
+                    continue
+                q4 = p3[0] if e_3 == 0 else p3[-1]
+                s_, t_ = _r0f_classify(q4, n_)
+                occ.setdefault((vv, s_), []).append((t_, j_))
+        return occ
+
+    def _r0f_free(q_, v_, i_self, end_self):
+        """Would re-anchoring edge i_self's end to q_ keep R0 on (v_)?"""
+        n_ = nodes[v_]
+        s_, t_ = _r0f_classify(q_, n_)
+        occ = _r0f_scan(skip=(i_self, end_self))
+        lst = occ.get((v_, s_), [])
+        units = set(_r0f_unit(j_) for _t, j_ in lst)
+        pk = _r0f_unit(i_self)
+        if pk in units:
+            if len(units) > 4:
+                return False
+        elif len(units) >= 4:
+            return False
+        for _t, j_ in lst:
+            if _r0f_unit(j_) == pk:
+                continue  # intra-pair rail track gap: exempt
+            if abs(t_ - _t) < 12.0 - 1e-9:
+                return False
+        return True
+
     # ---- family 2: corner-hit re-anchor -------------------------------
     _occ = []
     for j, e2 in enumerate(edges):
@@ -5091,6 +5178,11 @@ def _nudge_v4_body(v4, cfg, graph=None):
                        for (o, jj, ee) in _occ
                        if not (jj == i and ee == end_idx)):
                     continue
+                if len(nodes) >= 10 and \
+                        not _r0f_free((ax, ay), v, i, end_idx):
+                    # R0 filter: the re-anchor must not manufacture a
+                    # same-side cap/spacing violation (ruling 2026-12-17)
+                    continue
                 lst.append((ax, ay))
             lst.sort(key=lambda q: math.hypot(q[0] - pts[end_idx][0],
                                               q[1] - pts[end_idx][1]))
@@ -5132,6 +5224,148 @@ def _nudge_v4_body(v4, cfg, graph=None):
             r_b["points"] = old_pts
         nudged -= len(batch2)
 
+    # ---- family 3: R0 anchor-allocation reseat (v4 T3, owner ruling
+    # 2026-12-17) ------------------------------------------------------
+    # the corridor nudge / corner-hit re-anchor can move an endpoint into
+    # an R0-violating same-side allocation (measured: growth-burden-10
+    # word W 9.5px after a corner-hit re-anchor); the same 2px ladder
+    # runs here with the per-move trial checks and the family-level
+    # certificate acceptance (fail set must not grow).  Mutual-pair unit
+    # caliber: a pair's same-side endpoints are ONE unit and the
+    # intra-pair rail track gap is exempt (ruling 2026-12-17 (1)).
+    _r0_pairs = set()
+    _r0_dirset = {(e2["a"], e2["b"]) for e2 in edges}
+    for e2 in edges:
+        _k = (min(e2["a"], e2["b"]), max(e2["a"], e2["b"]))
+        if _k[0] != _k[1] and _k in _r0_dirset \
+                and (_k[1], _k[0]) in _r0_dirset:
+            _r0_pairs.add(_k)
+
+    def _r0_unit(i_):
+        e2 = edges[i_]
+        _k = (min(e2["a"], e2["b"]), max(e2["a"], e2["b"]))
+        return _k if _k in _r0_pairs else ("solo", i_)
+
+    def _r0_side_of(p_, n_):
+        dx = abs(abs(p_[0] - n_["x"]) - n_["w"] / 2.0)
+        dy = abs(abs(p_[1] - n_["y"]) - _ch / 2.0)
+        if dx <= dy:
+            return "E" if p_[0] >= n_["x"] else "W"
+        return "S" if p_[1] >= n_["y"] else "N"
+
+    def _r0_scan():
+        occ = {}
+        for i_, e2 in enumerate(edges):
+            p2 = e2["route"]["points"]
+            for end_, vv in ((0, e2["a"]), (1, e2["b"])):
+                n_ = nodes.get(vv)
+                if n_ is None:
+                    continue
+                p_ = p2[0] if end_ == 0 else p2[-1]
+                s_ = _r0_side_of(p_, n_)
+                t_ = (p_[0] - n_["x"]) if s_ in ("N", "S") \
+                    else (p_[1] - n_["y"])
+                occ.setdefault((vv, s_), []).append((t_, i_, end_))
+        return occ
+
+    def _r0_violations(occ):
+        out_ = []
+        for (vv, s_) in sorted(occ):
+            lst = sorted(occ[(vv, s_)])
+            units_ = []
+            for t_, i_, _e in lst:
+                u_ = _r0_unit(i_)
+                if u_ not in units_:
+                    units_.append(u_)
+            if len(units_) > 4:
+                for u_ in units_[4:]:
+                    for t_, i_, e_ in lst:
+                        if _r0_unit(i_) == u_:
+                            out_.append(("cap", vv, s_, i_, e_))
+            for (t1, i1, e1), (t2, i2, e2) in zip(lst, lst[1:]):
+                if abs(t2 - t1) < 12.0 - 1e-9:
+                    u1, u2 = _r0_unit(i1), _r0_unit(i2)
+                    if i1 != i2 and u1 == u2 and u1 in _r0_pairs:
+                        continue  # intra-pair rail track gap: exempt
+                    give = (i2, e2) if (i2, e2) > (i1, e1) else (i1, e1)
+                    out_.append(("spacing", vv, s_, give[0], give[1]))
+        return out_
+
+    batch3 = []
+    for _sweep in range(6):
+        # golden-safe scope: n < 10 keeps the frozen golden-8 caliber
+        _sp = [v for v in _r0_violations(_r0_scan())
+               if v[0] == "spacing"] if len(nodes) >= 10 else []
+        if not _sp:
+            break
+        _kind, vv, s_, gi, ge = _sp[0]
+        r3 = edges[gi]["route"]
+        if r3.get("ctrl") is not None \
+                or r3.get("kind") not in ("line", None):
+            break  # family 3 moves straight 2-point ends only
+        pts3 = r3["points"]
+        if len(pts3) != 2:
+            break
+        p3 = pts3[ge]
+        n3 = nodes[vv]
+        t3 = (p3[0] - n3["x"]) if s_ in ("N", "S") else (p3[1] - n3["y"])
+        lim_ = (n3["w"] if s_ in ("N", "S") else _ch) / 2.0 - 3.0
+        occ3 = _r0_scan()
+        others3 = [(t_, i_, e_) for (t_, i_, e_) in occ3.get((vv, s_), [])
+                   if not (i_ == gi and e_ == ge)]
+        units3 = []
+        for t_, i_, _e in others3:
+            u_ = _r0_unit(i_)
+            if u_ not in units3:
+                units3.append(u_)
+        own_u = _r0_unit(gi)
+        if own_u in units3:
+            if len(units3) > 4:
+                break  # cap: same-side ladder cannot fix, honest report row
+        elif len(units3) >= 4:
+            break
+        moved3 = False
+        for dt3 in sorted(range(-int(lim_), int(lim_) + 1, 2),
+                          key=lambda d_: (abs(d_ - t3), d_)):
+            tt = float(dt3)
+            if abs(tt - t3) < 1e-9:
+                continue
+            if any(abs(tt - t_) < 12.0 - 1e-9
+                   for t_, i_, _e in others3
+                   if _r0_unit(i_) != own_u):
+                continue
+            if s_ in ("N", "S"):
+                q3 = [n3["x"] + tt,
+                      n3["y"] - _ch / 2.0 if s_ == "N"
+                      else n3["y"] + _ch / 2.0]
+            else:
+                q3 = [n3["x"] - n3["w"] / 2.0 if s_ == "W"
+                      else n3["x"] + n3["w"] / 2.0, n3["y"] + tt]
+            trial3 = [list(q) for q in pts3]
+            trial3[ge] = [q3[0], q3[1]]
+            tdense3 = sample_polyline([tuple(q) for q in trial3], step=4.0)
+            if not _cross_ok(gi, tdense3) \
+                    or not _press_ok(tdense3, edges[gi]) \
+                    or not _angle_ok(trial3, edges[gi]) \
+                    or not _body_ok(trial3, edges[gi]):
+                continue
+            batch3.append((gi, r3, [list(q) for q in pts3]))
+            r3["points"] = trial3
+            dense[gi] = tdense3
+            moved3 = True
+            break
+        if not moved3:
+            break  # honest: the violation stays in the report row
+    if batch3:
+        if not _family_accept():
+            for (gi, r_b, old_pts) in batch3:
+                r_b["points"] = old_pts
+            for gi, _r, _o in batch3:
+                dense[gi] = sample_polyline(
+                    [tuple(q) for q in edges[gi]["route"]["points"]],
+                    step=4.0)
+        else:
+            nudged += len(batch3)
     if nudged:
         v4.setdefault("meta", {})["final_delivery_repair"] = {
             "nudged": nudged,
