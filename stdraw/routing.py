@@ -7627,38 +7627,45 @@ class Router:
         best, best_r0 = self._joint_eval_best(i, routes)
         if best is None:
             return False
+        recovered = False
         # case 1: a compliant candidate is already strictly better
         if best_r0 is not None and \
                 self._r0_metric(best_r0[2]) < self._r0_metric(delivered):
-            return self._joint_swap(i, routes, dict(best_r0[2]))
-        # case 2: only the unconstrained clean winner is better -- free
-        # its endpoint slots by the joint same-side rearrangement
-        if self._r0_metric(best[2]) >= self._r0_metric(delivered):
-            return False
-        self._free_ctx = (best[0], best[1], best[2])
-        undo = []
-        ok = self._joint_free_slot(i, routes, report, undo)
-        if ok:
-            _b2, best_r0_2 = self._joint_eval_best(i, routes)
-            if best_r0_2 is not None and \
-                    self._r0_metric(best_r0_2[2]) < \
-                    self._r0_metric(delivered) and \
-                    self._joint_swap(i, routes, dict(best_r0_2[2])):
-                return True
-        # rollback every applied neighbour move (byte-for-byte)
-        for j, snap in reversed(undo):
-            routes[j]["points"] = [list(p) for p in snap["points"]]
-            if snap["ctrl"] is not None:
-                routes[j]["ctrl"] = list(snap["ctrl"])
-            if snap["vg_corners"] is not None:
-                routes[j]["vg_corners"] = [list(p)
-                                           for p in snap["vg_corners"]]
-                routes[j]["vg_fillets"] = [dict(f)
-                                           for f in snap["vg_fillets"]]
-        report["moved"] -= len(undo)
-        report["failures"].append({"edge": "%s->%s" % self.edges[i],
-                                   "moved": len(undo)})
-        return False
+            recovered = self._joint_swap(i, routes, dict(best_r0[2]))
+        if not recovered:
+            # case 2: only the unconstrained clean winner is better --
+            # free its endpoint slots by the joint same-side rearrangement
+            if self._r0_metric(best[2]) < self._r0_metric(delivered):
+                self._free_ctx = (best[0], best[1], best[2])
+                undo = []
+                ok = self._joint_free_slot(i, routes, report, undo)
+                if ok:
+                    _b2, best_r0_2 = self._joint_eval_best(i, routes)
+                    if best_r0_2 is not None and \
+                            self._r0_metric(best_r0_2[2]) < \
+                            self._r0_metric(delivered) and \
+                            self._joint_swap(i, routes,
+                                             dict(best_r0_2[2])):
+                        recovered = True
+                if not recovered and undo:
+                    # rollback every applied neighbour move (byte-for-byte)
+                    for j, snap in reversed(undo):
+                        routes[j]["points"] = [list(p) for p
+                                               in snap["points"]]
+                        if snap["ctrl"] is not None:
+                            routes[j]["ctrl"] = list(snap["ctrl"])
+                        if snap["vg_corners"] is not None:
+                            routes[j]["vg_corners"] = [list(p)
+                                                       for p in
+                                                       snap["vg_corners"]]
+                            routes[j]["vg_fillets"] = [dict(f)
+                                                       for f in
+                                                       snap["vg_fillets"]]
+                    report["moved"] -= len(undo)
+                    report["failures"].append(
+                        {"edge": "%s->%s" % self.edges[i],
+                         "moved": len(undo)})
+        return recovered
 
     # -- main entry --
     def route_all(self):
