@@ -2685,14 +2685,40 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                                 _m["visual_crossings"],
                                 _m["fan_visual_crossings"])
                     _def = _measure(_r, _rt)
-                    # NO joint_reroute here: the quality-router fallback is
-                    # the most expensive stage and the main delivery path
-                    # runs it for whichever candidate is adopted
-                    # (measured: it never changed a finalist verdict in
-                    # any probe, and its inclusion in the evaluator made
-                    # real-beer-supply-chain exceed the 900s corpus
-                    # timeout -- 4 finalists x quality-router sweeps on a
-                    # dense graph).
+                    # F2 / replan H6 (exclusion audit 2026-12-18): the
+                    # finals caliber now INCLUDES the delivery-time
+                    # joint_reroute stage.  H6 measured exactly the gap the
+                    # old "NO joint_reroute here" comment papered over:
+                    # credit's finalists scored 5/6/7 crossings in this
+                    # caliber while the delivered canvas got 3 -- the
+                    # difference was the gated-path joint_reroute
+                    # (quality=True stair pool) that only the ADOPTED
+                    # candidate ever received at delivery, so the comparison
+                    # pipeline was not the delivery pipeline.  Fidelity arm,
+                    # not a blanket sweep: it fires ONLY when this finalist's
+                    # delivered defects breach the hard gates (same spirit
+                    # as the delivery-time gated re-layout trigger), so
+                    # clean finalists keep the exact historical path
+                    # byte-for-byte.  The cost that got the stage removed
+                    # (real-beer-supply-chain exceeding the 900s corpus
+                    # timeout on 4 finalists x quality-router sweeps of an
+                    # already-clean graph) cannot recur: a clean finalist
+                    # never arms.  Ties keep the pre-joint measurement
+                    # (strict improvement only, same as adoption).
+                    if _def[0] or _def[1] or _def[2] or _def[3] > 2:
+                        try:
+                            _rq2 = Router(
+                                {v: (_p2[v], _y2[v], widths[v], card_h)
+                                 for v in nodes},
+                                edges, cfg.clearance, cfg.pitch,
+                                quality=True)
+                            _rtj = _rq2.joint_reroute(dict(_rt))
+                            if any(_rtj[k] is not _rt[k] for k in _rtj):
+                                _dj = _measure(_rq2, _rtj)
+                                if _dj < _def:
+                                    _def = _dj
+                        except Exception:
+                            pass
                     return (_def, None)
 
                 # FOUR finalists (card B v1.1): layered / challenger, each
