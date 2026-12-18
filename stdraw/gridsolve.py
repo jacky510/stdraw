@@ -19,16 +19,19 @@ best tracking).
 Stage ② regularize: a grid assignment or structure annotation
 (row / col / half-col = float col c+0.5, the invest "0.5列" convention of
 the accepted credit layouts) -> delivered x,y on the 2px grid.  Pitch
-defaults derive from the real card metrics (max width + gap, card height +
-gap); an explicit pitch/origin in the manual JSON wins.  The row pitch is
-clamped so the rendered height fits the 1280×680 scaling-gate (check 8)
-budget: content height + ~154px margins <= 800 (the credit v13c lesson:
-row pitch compressed 10% to pass the same gate).
+defaults: the PITCH-RULE derived default is the certified [210, 138]
+(clamped by the FHD check-8 budgets; STDRAW_PITCH_RULE=0 restores the
+legacy card-metrics derivation max width + 40 / card height + 80); an
+explicit pitch/origin in the manual JSON always wins (E10/V5).  The
+derived row pitch is clamped so the rendered height fits the scaling-gate
+(check 8) budget (the credit v13c lesson: row pitch compressed 10% to
+pass the same gate).
 
 Zero-dep pure module: nothing here imports the routing stack; gridsolve
 is consumed by layout_auto's manual path and by --solve-grid (CLI).
 """
 import math
+import os
 import random
 
 # Solver uniform-card model (the accepted credit 9×9 run's constants):
@@ -52,6 +55,28 @@ VIEW_MARGIN_TOP = 48.0
 # Minimum row pitch: card height + 40 keeps headroom for arrows + the
 # 16px clearance gate even after the check-8 clamp.
 PITCH_Y_MIN_GAP = 40.0
+
+# PITCH-RULE derived defaults (pitch productization, 2026-12-18): the
+# rasterized track's DERIVED pitch is the certified delivery parameter
+# [210, 138] -- the sweep-measured winner that certified every dense
+# board tried (climate BEST t0/v0, credit t2/v2, wef t2/v2, S2-wef
+# t0/v0; the legacy derivation max_w+40 / card_h+80 delivered the same
+# boards uncertified with mid-air fan crossings).  pitch_y 138 sits at
+# the check-8 FHD row floor, pitch_x 210 is the x-scan winner.  The
+# derived pitch is clamped by the FHD-era check-8 budgets (check.py:
+# s = min(1920/W, 1080/H) >= 0.85 -> H <= 1270, W <= 2258); the legacy
+# clamp below still carries the pre-FHD 800 budget and stays for the
+# off-switch.  An explicit "pitch" in a manual JSON is the author's own
+# caliber and is never touched (E10/V5 contract).  A/B switch:
+# STDRAW_PITCH_RULE=0 restores the legacy derivation byte-for-byte.
+PITCH_RULE_X = 210.0
+PITCH_RULE_Y = 138.0
+VIEW_W_BUDGET_FHD = 2258.0   # 1920 / 0.85, evened down
+VIEW_H_BUDGET_FHD = 1270.0   # 1080 / 0.85, evened down
+
+
+def _pitch_rule_on():
+    return os.environ.get("STDRAW_PITCH_RULE", "1") != "0"
 
 
 def _seg_rect_dist(s, t, bc, px=CELL_W, py=CELL_H, hw=CARD_HW, hh=CARD_HH):
@@ -225,9 +250,17 @@ def regularize(grid, widths, card_h, pitch=None, origin=None,
     All coordinates land on the 2px grid (the manual-path caliber).
     """
     max_w = max(widths[v] for v in grid)
-    px = pitch[0] if pitch else max_w + GAP_X
-    py = pitch[1] if pitch else card_h + GAP_Y
-    # check-8 budget clamp: content height + margins <= 800 (row-pitch
+    _rule = pitch is None and _pitch_rule_on()
+    if pitch:
+        px, py = pitch[0], pitch[1]
+    elif _rule:
+        # PITCH-RULE derived defaults (module docstring): the certified
+        # [210, 138]; the clamps below bound it by the FHD check-8
+        # budgets and the legacy minimums.
+        px, py = PITCH_RULE_X, PITCH_RULE_Y
+    else:
+        px, py = max_w + GAP_X, card_h + GAP_Y
+    # check-8 budget clamp: content height + margins <= budget (row-pitch
     # compression, the credit v13c lesson).  Never below card_h + 40.
     # E10 (GLM-5.4 verdict R11, 2026-12-16): the clamp applies only to the
     # DERIVED pitch.  An explicit "pitch" in a manual JSON is the author's
@@ -241,9 +274,23 @@ def regularize(grid, widths, card_h, pitch=None, origin=None,
     else:
         extent_rows = max((r for (_c, r) in grid.values())) - \
             min((r for (_c, r) in grid.values()))
+    if cols_present is not None and len(cols_present) > 1:
+        extent_cols = max(cols_present) - min(cols_present)
+    else:
+        extent_cols = max((c for (c, _r) in grid.values())) - \
+            min((c for (c, _r) in grid.values()))
     if pitch is None and extent_rows > 0:
-        budget = (VIEW_H_BUDGET - VIEW_H_MARGINS - card_h) / extent_rows
+        _h_cap = VIEW_H_BUDGET_FHD if _rule else VIEW_H_BUDGET
+        budget = (_h_cap - VIEW_H_MARGINS - card_h) / extent_rows
         py = max(card_h + PITCH_Y_MIN_GAP, min(py, budget))
+    if _rule and extent_cols > 0:
+        # Width clamp (rule arm only -- the legacy derivation has no
+        # width clamp and must stay byte-identical): the delivered width
+        # extent*px + max_w + 2*VIEW_MARGIN_X stays inside the FHD
+        # check-8 budget; never below the legacy minimum spacing.
+        w_budget = (VIEW_W_BUDGET_FHD - 2 * VIEW_MARGIN_X - max_w) / \
+            extent_cols
+        px = max(max_w + GAP_X, min(px, w_budget))
     px = _even(px)
     py = _even(py)
     if cols_present is not None:

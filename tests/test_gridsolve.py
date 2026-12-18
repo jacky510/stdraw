@@ -121,14 +121,38 @@ class Regularize(unittest.TestCase):
         pos, _y, _vb, (px, _py) = gs.regularize({"a": (1.0, 0.0),
                                                  "b": (1.5, 0.0)},
                                                 widths, 44)
-        self.assertEqual(pos["b"] - pos["a"], px // 2)
+        # half-col maps linearly to px/2 then lands on the 2px manual
+        # caliber (the snap can pull the half offset by 1px when px/2 is
+        # odd -- the rule pitch 210 puts it at 105 -> snapped 104)
+        half = 48 + px / 2.0
+        snapped = int(round(half / 2.0)) * 2
+        self.assertEqual(pos["b"] - pos["a"], snapped - 48)
 
     def test_pitch_default_from_card_metrics(self):
+        # legacy derivation (the pitch rule's off-switch): max width +
+        # gap / card height + gap
+        os.environ["STDRAW_PITCH_RULE"] = "0"
+        try:
+            widths = {"a": 120, "b": 96}
+            _pos, _y, _vb, (px, py) = gs.regularize({"a": (0, 0),
+                                                     "b": (1, 0)},
+                                                    widths, 44)
+            self.assertEqual(px, 160)          # max width 120 + gap 40
+            self.assertEqual(py, 124)          # card 44 + gap 80
+        finally:
+            del os.environ["STDRAW_PITCH_RULE"]
+
+    def test_pitch_rule_default(self):
+        # pitch rule (2026-12-18 productization): the DERIVED pitch is
+        # the certified [210, 138]; an explicit pitch still wins
         widths = {"a": 120, "b": 96}
         _pos, _y, _vb, (px, py) = gs.regularize({"a": (0, 0), "b": (1, 0)},
                                                 widths, 44)
-        self.assertEqual(px, 160)          # max width 120 + gap 40
-        self.assertEqual(py, 124)          # card 44 + gap 80
+        self.assertEqual(px, 210)
+        self.assertEqual(py, 138)
+        _pos, _y, _vb, (px, py) = gs.regularize({"a": (0, 0), "b": (1, 0)},
+                                                widths, 44, pitch=(150, 130))
+        self.assertEqual((px, py), (150, 130))
 
 
 class SolveAndRegularize(unittest.TestCase):
