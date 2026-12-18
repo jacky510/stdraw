@@ -33,8 +33,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLD = os.path.join(ROOT, "tests", "data", "epidemic-feedback.cld")
 MANUAL = os.path.join(ROOT, "tests", "data",
                       "epidemic-feedback-manual-layout.json")
+# 2026-12-16 chord-lane rule-table adoptions: i00 now adopts flow-grid
+# (its mechanical-grid gates read the family N/A slots), so the AUTO
+# boolean-gates fixture moved to i06 (still auto layered -> booleans)
 AUTO_LAYERED = os.path.join(ROOT, "benchmarks", "corpus", "random",
-                            "random-n10-i00.cld")
+                            "random-n10-i06.cld")
 
 
 def run_cli(args):

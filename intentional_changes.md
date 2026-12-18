@@ -47,3 +47,133 @@
     （22 unchanged-pass + 本图 intentional-registered-pass）。
   - 依据：owner 亲判（2026-12-16 原话：「资源价格的蓝线，锚点应该跟资源
     开采上红线的锚点对称，都在方框上边的黄金分割点上」）。
+## bullwhip-10
+
+- 日期：2026-12-16（弦通道 chord lane 落地，卡级分支 feat/chord-lane，基 f9f4d5d）
+- 命中规则行：R2 flow-grid（L_main=10，k_core=7；基线交付为 layered 回落——flow-grid trial 因跳链弦互穿 4 对视觉交叉拒纳）
+- 交付变化：uncertified / layered / crossings 2 / geo fail 1 → best / flow-grid / crossings 0 / visual 0 / geo fail 0（弦通道 4 轨：below 3 + above 1，removed=[2,3,11]，轨距 20，线型 line 9 / poly 4 / arc 3）
+- 旧哈希：558abb766c104f9728a29d9eb1eae7608cd1bd96794cefd40db98da678b6e43f（uncertified / layered，基线 f9f4d5d）
+- 新哈希：3a12464b0a574c6154adb2d98c32f206bac56f49f461a6fc431b6c09e96652c2（best / flow-grid + chord-lane，本分支）；manifest 资产 = tests/data/v4_rule_state_manifest.json（23 图双腿 sweep 重录，tools/rule_state_manifest.py check = PASS）
+- 几何四项不变量：0 交叉 ✓（证书 crossings 0 + visual 0 + fan 0，router=geometric=0 双记账一致）；锚位约束 ✓（锚点=16 锚集标准点，anchors_smooth 过，通道腿计入 frozen 会计）；节点在框内 ✓（check7 过，geo fail=0）；无重叠盒 ✓（check5 过，卡距 36）
+- 三关验收：数字关见上；读图关 + 一眼秩序关 → default V-lane 预检（本卡收尾评论附对比图 cmp-bullwhip10-chordlane.png），owner 亲判为最终验收门
+- 依据：v4 计划 T1（owner 2026-12-16 裁决「规则覆盖到谁，谁就按规则重排」；round-3 定位跳链弦互穿为全链单行弦缺陷，修复需弦通道特性）；口径正本 docs/chord-lane-v1.md（唯一一张表）
+## random-n10-i00
+
+- 日期：2026-12-16（弦通道 chord lane 落地，卡级分支 feat/chord-lane，基 f9f4d5d；批量登记=同一规则变化的语料面）
+- 命中规则行：R2 flow-grid（语料 random-n10，命中规则表 R2；基线交付为 layered 回落——flow-grid trial 因跳链弦互穿拒纳）
+- 交付变化：uncertified / layered / crossings 2 → best / flow-grid / crossings 0 / visual 0 / geo fail 0（全对为改善：交叉只降不升）
+- 旧哈希：5c398cc424aac3e4719400b3c6528d15d579465fb56912915dba07eb63f80fbe（uncertified / layered，基线 f9f4d5d）
+- 新哈希：b7939a760688f1266fc3d996e4d667cb0be8140031150e8a06bb8054c852cd6a（best / flow-grid + chord-lane）
+- 几何四项不变量：0 交叉 ✓（证书 crossings 0 + visual 0，门含 visual_crossings_zero）；锚位约束 ✓（anchors_standard/anchors_smooth 过）；节点在框内 ✓；无重叠盒 ✓（geometry_report fail=0）
+- 三关验收：数字关=manifest 三态 + CROSSING GUARD PASS（仅降不升）；读图关/秩序关随 bullwhip-10 对比图一并呈 default V-lane 预检
+- 依据：v4 计划 T1（owner 2026-12-16「规则覆盖到谁，谁就按规则重排」；无例外清单——语料命中 R2 且 trial 过门即按规则重排）；口径正本 docs/chord-lane-v1.md
+
+## random-n10-i01
+
+- 日期：2026-12-16（弦通道 chord lane 落地，卡级分支 feat/chord-lane，基 f9f4d5d；批量登记=同一规则变化的语料面）
+- 命中规则行：R2 flow-grid（语料 random-n10，命中规则表 R2；基线交付为 layered 回落——flow-grid trial 因跳链弦互穿拒纳）
+- 交付变化：uncertified / layered / crossings 2 → best / flow-grid / crossings 0 / visual 0 / geo fail 0（全对为改善：交叉只降不升）
+- 旧哈希：1459c615f6ee58cce0951dcc886271abf6e50615d12a5904f787e0ef10c7476d（uncertified / layered，基线 f9f4d5d）
+- 新哈希：fcbb0fe4d1a93d0e07d4201efdd82ffa01703467b304d33541fb089892125e52（best / flow-grid + chord-lane）
+- 几何四项不变量：0 交叉 ✓（证书 crossings 0 + visual 0，门含 visual_crossings_zero）；锚位约束 ✓（anchors_standard/anchors_smooth 过）；节点在框内 ✓；无重叠盒 ✓（geometry_report fail=0）
+- 三关验收：数字关=manifest 三态 + CROSSING GUARD PASS（仅降不升）；读图关/秩序关随 bullwhip-10 对比图一并呈 default V-lane 预检
+- 依据：v4 计划 T1（owner 2026-12-16「规则覆盖到谁，谁就按规则重排」；无例外清单——语料命中 R2 且 trial 过门即按规则重排）；口径正本 docs/chord-lane-v1.md
+
+## random-n10-i02
+
+- 日期：2026-12-16（弦通道 chord lane 落地，卡级分支 feat/chord-lane，基 f9f4d5d；批量登记=同一规则变化的语料面）
+- 命中规则行：R2 flow-grid（语料 random-n10，命中规则表 R2；基线交付为 ring-cycle 回落——flow-grid trial 因跳链弦互穿拒纳）
+- 交付变化：uncertified / ring-cycle / crossings 1 → best / flow-grid / crossings 0 / visual 0 / geo fail 0（全对为改善：交叉只降不升）
+- 旧哈希：ef2c85dc36551f2eba1dd78bb07c181875691b77aebd1f547c232f5b33cbb1a7（uncertified / ring-cycle，基线 f9f4d5d）
+- 新哈希：b47c1ad41e32029c27c9e77c160bd9a6958a0812602b6e3f58d87817eaad8f6f（best / flow-grid + chord-lane）
+- 几何四项不变量：0 交叉 ✓（证书 crossings 0 + visual 0，门含 visual_crossings_zero）；锚位约束 ✓（anchors_standard/anchors_smooth 过）；节点在框内 ✓；无重叠盒 ✓（geometry_report fail=0）
+- 三关验收：数字关=manifest 三态 + CROSSING GUARD PASS（仅降不升）；读图关/秩序关随 bullwhip-10 对比图一并呈 default V-lane 预检
+- 依据：v4 计划 T1（owner 2026-12-16「规则覆盖到谁，谁就按规则重排」；无例外清单——语料命中 R2 且 trial 过门即按规则重排）；口径正本 docs/chord-lane-v1.md
+
+## random-n10-i04
+
+- 日期：2026-12-16（弦通道 chord lane 落地，卡级分支 feat/chord-lane，基 f9f4d5d；批量登记=同一规则变化的语料面）
+- 命中规则行：R2 flow-grid（语料 random-n10，命中规则表 R2；基线交付为 layered 回落——flow-grid trial 因跳链弦互穿拒纳）
+- 交付变化：uncertified / layered / crossings 2 → best / flow-grid / crossings 0 / visual 0 / geo fail 0（全对为改善：交叉只降不升）
+- 旧哈希：a084bd6f569a4d9bcd408bda7612aebb6d5d66942f7484c2329d090d91419a25（uncertified / layered，基线 f9f4d5d）
+- 新哈希：31c2f9f6e037457cc16cff580940315d99a3f8c72927d3615a6f97015fdfecf4（best / flow-grid + chord-lane）
+- 几何四项不变量：0 交叉 ✓（证书 crossings 0 + visual 0，门含 visual_crossings_zero）；锚位约束 ✓（anchors_standard/anchors_smooth 过）；节点在框内 ✓；无重叠盒 ✓（geometry_report fail=0）
+- 三关验收：数字关=manifest 三态 + CROSSING GUARD PASS（仅降不升）；读图关/秩序关随 bullwhip-10 对比图一并呈 default V-lane 预检
+- 依据：v4 计划 T1（owner 2026-12-16「规则覆盖到谁，谁就按规则重排」；无例外清单——语料命中 R2 且 trial 过门即按规则重排）；口径正本 docs/chord-lane-v1.md
+
+## random-n10-i05
+
+- 日期：2026-12-16（弦通道 chord lane 落地，卡级分支 feat/chord-lane，基 f9f4d5d；批量登记=同一规则变化的语料面）
+- 命中规则行：R2 flow-grid（语料 random-n10，命中规则表 R2；基线交付为 ring-cycle 回落——flow-grid trial 因跳链弦互穿拒纳）
+- 交付变化：uncertified / ring-cycle / crossings 1 → best / flow-grid / crossings 0 / visual 0 / geo fail 0（全对为改善：交叉只降不升）
+- 旧哈希：cc561f6b76dd35052d1880523d6979a41c3ca7b35d4f71d65a5a3d14b05d72f9（uncertified / ring-cycle，基线 f9f4d5d）
+- 新哈希：51a072d94af71568423461a9351be664c9f8a6251227b8661a8e6bfdb7c9bb4a（best / flow-grid + chord-lane）
+- 几何四项不变量：0 交叉 ✓（证书 crossings 0 + visual 0，门含 visual_crossings_zero）；锚位约束 ✓（anchors_standard/anchors_smooth 过）；节点在框内 ✓；无重叠盒 ✓（geometry_report fail=0）
+- 三关验收：数字关=manifest 三态 + CROSSING GUARD PASS（仅降不升）；读图关/秩序关随 bullwhip-10 对比图一并呈 default V-lane 预检
+- 依据：v4 计划 T1（owner 2026-12-16「规则覆盖到谁，谁就按规则重排」；无例外清单——语料命中 R2 且 trial 过门即按规则重排）；口径正本 docs/chord-lane-v1.md
+
+## random-n10-i07
+
+- 日期：2026-12-16（弦通道 chord lane 落地，卡级分支 feat/chord-lane，基 f9f4d5d；批量登记=同一规则变化的语料面）
+- 命中规则行：R2 flow-grid（语料 random-n10，命中规则表 R2；基线交付为 layered 回落——flow-grid trial 因跳链弦互穿拒纳）
+- 交付变化：uncertified / layered / crossings 1 → best / flow-grid / crossings 0 / visual 0 / geo fail 0（全对为改善：交叉只降不升）
+- 旧哈希：b226721f986262e6a085e2ce5ef275e2a078d7cafaf9d53ce79cf42a2d360de8（uncertified / layered，基线 f9f4d5d）
+- 新哈希：113a858302d160d8f0c4df55a7a5d511fa549deeac5f05bca3c8ddca9a254f51（best / flow-grid + chord-lane）
+- 几何四项不变量：0 交叉 ✓（证书 crossings 0 + visual 0，门含 visual_crossings_zero）；锚位约束 ✓（anchors_standard/anchors_smooth 过）；节点在框内 ✓；无重叠盒 ✓（geometry_report fail=0）
+- 三关验收：数字关=manifest 三态 + CROSSING GUARD PASS（仅降不升）；读图关/秩序关随 bullwhip-10 对比图一并呈 default V-lane 预检
+- 依据：v4 计划 T1（owner 2026-12-16「规则覆盖到谁，谁就按规则重排」；无例外清单——语料命中 R2 且 trial 过门即按规则重排）；口径正本 docs/chord-lane-v1.md
+
+## random-n10-i08
+
+- 日期：2026-12-16（弦通道 chord lane 落地，卡级分支 feat/chord-lane，基 f9f4d5d；批量登记=同一规则变化的语料面）
+- 命中规则行：R2 flow-grid（语料 random-n10，命中规则表 R2；基线交付为 ring-cycle 回落——flow-grid trial 因跳链弦互穿拒纳）
+- 交付变化：uncertified / ring-cycle / crossings 1 → best / flow-grid / crossings 0 / visual 0 / geo fail 0（全对为改善：交叉只降不升）
+- 旧哈希：2de6169cf51dfde66f41e5fd690ac541aae3a20ce50ce8c08cb91e9dd467c1b6（uncertified / ring-cycle，基线 f9f4d5d）
+- 新哈希：47b31c2f4dad9f349e5b54a9fe89015dd20229f179c4ddafc9ef4ad1282b8b54（best / flow-grid + chord-lane）
+- 几何四项不变量：0 交叉 ✓（证书 crossings 0 + visual 0，门含 visual_crossings_zero）；锚位约束 ✓（anchors_standard/anchors_smooth 过）；节点在框内 ✓；无重叠盒 ✓（geometry_report fail=0）
+- 三关验收：数字关=manifest 三态 + CROSSING GUARD PASS（仅降不升）；读图关/秩序关随 bullwhip-10 对比图一并呈 default V-lane 预检
+- 依据：v4 计划 T1（owner 2026-12-16「规则覆盖到谁，谁就按规则重排」；无例外清单——语料命中 R2 且 trial 过门即按规则重排）；口径正本 docs/chord-lane-v1.md
+
+## random-n10-i13
+
+- 日期：2026-12-16（弦通道 chord lane 落地，卡级分支 feat/chord-lane，基 f9f4d5d；批量登记=同一规则变化的语料面）
+- 命中规则行：R2 flow-grid（语料 random-n10，命中规则表 R2；基线交付为 ring-cycle 回落——flow-grid trial 因跳链弦互穿拒纳）
+- 交付变化：uncertified / ring-cycle / crossings 1 → best / flow-grid / crossings 0 / visual 0 / geo fail 0（全对为改善：交叉只降不升）
+- 旧哈希：5fd4f5e39be2eba8f53fb7c30756e4cc6f8f06bb2e453d7a8e6456980328da0f（uncertified / ring-cycle，基线 f9f4d5d）
+- 新哈希：bd585df94ad021b8ce5db65ef7b2f20ce392c3ae45f5760f523fd34e6cc613fc（best / flow-grid + chord-lane）
+- 几何四项不变量：0 交叉 ✓（证书 crossings 0 + visual 0，门含 visual_crossings_zero）；锚位约束 ✓（anchors_standard/anchors_smooth 过）；节点在框内 ✓；无重叠盒 ✓（geometry_report fail=0）
+- 三关验收：数字关=manifest 三态 + CROSSING GUARD PASS（仅降不升）；读图关/秩序关随 bullwhip-10 对比图一并呈 default V-lane 预检
+- 依据：v4 计划 T1（owner 2026-12-16「规则覆盖到谁，谁就按规则重排」；无例外清单——语料命中 R2 且 trial 过门即按规则重排）；口径正本 docs/chord-lane-v1.md
+
+## random-n10-i14
+
+- 日期：2026-12-16（弦通道 chord lane 落地，卡级分支 feat/chord-lane，基 f9f4d5d；批量登记=同一规则变化的语料面）
+- 命中规则行：R2 flow-grid（语料 random-n10，命中规则表 R2；基线交付为 layered 回落——flow-grid trial 因跳链弦互穿拒纳）
+- 交付变化：uncertified / layered / crossings 2 → best / flow-grid / crossings 0 / visual 0 / geo fail 0（全对为改善：交叉只降不升）
+- 旧哈希：6cd8a210587f2576d9801aeda71d6e4d5818735257338f9e40acca29398b2a0b（uncertified / layered，基线 f9f4d5d）
+- 新哈希：22db43e42db8971cf488fcb930e820bf30e3c7bba5357b66960c2d4b0bd1ef30（best / flow-grid + chord-lane）
+- 几何四项不变量：0 交叉 ✓（证书 crossings 0 + visual 0，门含 visual_crossings_zero）；锚位约束 ✓（anchors_standard/anchors_smooth 过）；节点在框内 ✓；无重叠盒 ✓（geometry_report fail=0）
+- 三关验收：数字关=manifest 三态 + CROSSING GUARD PASS（仅降不升）；读图关/秩序关随 bullwhip-10 对比图一并呈 default V-lane 预检
+- 依据：v4 计划 T1（owner 2026-12-16「规则覆盖到谁，谁就按规则重排」；无例外清单——语料命中 R2 且 trial 过门即按规则重排）；口径正本 docs/chord-lane-v1.md
+
+## random-n10-i17
+
+- 日期：2026-12-16（弦通道 chord lane 落地，卡级分支 feat/chord-lane，基 f9f4d5d；批量登记=同一规则变化的语料面）
+- 命中规则行：R2 flow-grid（语料 random-n10，命中规则表 R2；基线交付为 ring-cycle 回落——flow-grid trial 因跳链弦互穿拒纳）
+- 交付变化：uncertified / ring-cycle / crossings 2 → best / flow-grid / crossings 0 / visual 0 / geo fail 0（全对为改善：交叉只降不升）
+- 旧哈希：2dcd3d062c3bae0b2dcdc3a86d3d4750660be42f92e026f1f80ec0ba7930bdb2（uncertified / ring-cycle，基线 f9f4d5d）
+- 新哈希：228e18645391656263476197135016d5310f5231a15a685f7983bc1358ef4ad2（best / flow-grid + chord-lane）
+- 几何四项不变量：0 交叉 ✓（证书 crossings 0 + visual 0，门含 visual_crossings_zero）；锚位约束 ✓（anchors_standard/anchors_smooth 过）；节点在框内 ✓；无重叠盒 ✓（geometry_report fail=0）
+- 三关验收：数字关=manifest 三态 + CROSSING GUARD PASS（仅降不升）；读图关/秩序关随 bullwhip-10 对比图一并呈 default V-lane 预检
+- 依据：v4 计划 T1（owner 2026-12-16「规则覆盖到谁，谁就按规则重排」；无例外清单——语料命中 R2 且 trial 过门即按规则重排）；口径正本 docs/chord-lane-v1.md
+
+## random-n10-i18
+
+- 日期：2026-12-16（弦通道 chord lane 落地，卡级分支 feat/chord-lane，基 f9f4d5d；批量登记=同一规则变化的语料面）
+- 命中规则行：R2 flow-grid（语料 random-n10，命中规则表 R2；基线交付为 ring-cycle 回落——flow-grid trial 因跳链弦互穿拒纳）
+- 交付变化：uncertified / ring-cycle / crossings 2 → best / flow-grid / crossings 0 / visual 0 / geo fail 0（全对为改善：交叉只降不升）
+- 旧哈希：1868a469a617cc80596dfcd6275272006b0056171f9aac970f469d7de8ec9bbd（uncertified / ring-cycle，基线 f9f4d5d）
+- 新哈希：d8ff284751b79d9a126a5b1ac1a37d6928b69b357ac6f7c8257e1ef68eb66d7c（best / flow-grid + chord-lane）
+- 几何四项不变量：0 交叉 ✓（证书 crossings 0 + visual 0，门含 visual_crossings_zero）；锚位约束 ✓（anchors_standard/anchors_smooth 过）；节点在框内 ✓；无重叠盒 ✓（geometry_report fail=0）
+- 三关验收：数字关=manifest 三态 + CROSSING GUARD PASS（仅降不升）；读图关/秩序关随 bullwhip-10 对比图一并呈 default V-lane 预检
+- 依据：v4 计划 T1（owner 2026-12-16「规则覆盖到谁，谁就按规则重排」；无例外清单——语料命中 R2 且 trial 过门即按规则重排）；口径正本 docs/chord-lane-v1.md

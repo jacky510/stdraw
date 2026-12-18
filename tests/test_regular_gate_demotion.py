@@ -37,7 +37,10 @@ CLASSIC = os.path.join(ROOT, "benchmarks", "corpus", "classic",
 CLASSIC_MANUAL = os.path.join(ROOT, "benchmarks", "manual",
                               "classic-cld-manual-layout.json")
 N10_LAYERED = os.path.join(ROOT, "benchmarks", "corpus", "random",
-                           "random-n10-i00.cld")
+                           # 2026-12-16 chord-lane rule-table adoptions:
+                           # i00 now adopts flow-grid, the still-layered
+                           # n10 fixture is i06
+                           "random-n10-i06.cld")
 
 REG_KEYS = ("cv_le_035", "pitch_uniform", "column_snap24_ge_060")
 
