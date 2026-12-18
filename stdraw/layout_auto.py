@@ -1362,6 +1362,82 @@ def _manual_arc_ctrls(manual, edges):
     return out
 
 
+def _rb_lane_designations(nodes_px, edges, manual_anchors, pitch):
+    """R-B lane packing (jacky 2026-12-18, credit/climate anchor exports):
+    auto-designate anchors for UNANNOTATED same-column edges whose px span
+    >= 3*pitch, per column, by descending span:
+
+      rank 0 (longest) -> corner lane, on the column's outer side
+        (leftmost column: sw->nw ; rightmost: se->ne -- mirror symmetry)
+      rank 1           -> inner golden lane (west: s-g2/n-g1 ; east: s-g1/n-g2)
+      rank >= 2        -> mid lane (s/n)
+
+    Upward edges flip the pair (n-side departure, s-side arrival).
+    User-annotated edges and middle columns are not touched.  Pure
+    structure over nodes_px; deterministic."""
+    if not nodes_px:
+        return {}, {}
+    colxs = sorted({round(A[0]) for A in nodes_px.values()})
+    if len(colxs) < 2:
+        return {}, {}
+    left, right = colxs[0], colxs[-1]
+    thr = 3.0 * max(pitch, 60.0)
+    annotated = set(manual_anchors.keys())
+    cols = {}
+    for a, b in edges:
+        if (a, b) in annotated or (b, a) in annotated:
+            continue
+        A, B = nodes_px.get(a), nodes_px.get(b)
+        if not A or not B:
+            continue
+        if abs(A[0] - B[0]) > 1.0:
+            continue                          # not same column
+        span = abs(B[1] - A[1])
+        cx = round(A[0])
+        cols.setdefault(cx, []).append((span, a, b))
+    out = {}
+    styles = {}
+    for cx, group in sorted(cols.items()):
+        if cx not in (left, right):
+            continue                          # middle columns: defer
+        east = (cx == right)
+        # long spans (>= thr) take the outer lanes by descending span:
+        # rank 0 = corner (hugs the board edge, left/right mirror),
+        # rank 1 = inner golden; everything shorter rides MID (short
+        # hops are cleanest straight down the border midpoint).
+        longs = sorted((t for t in group if t[0] >= thr),
+                       key=lambda t: (-t[0], t[1], t[2]))
+        taken = set()
+        for rank, (span, a, b) in enumerate(longs):
+            A, B = nodes_px[a], nodes_px[b]
+            down = B[1] > A[1]
+            if rank == 0:
+                pair = ("se", "ne") if east else ("sw", "nw")
+            elif rank == 1:
+                pair = ("s-g1", "n-g2") if east else ("s-g2", "n-g1")
+            else:
+                pair = ("s", "n")
+            src, dst = pair if down else (pair[1], pair[0])
+            out[(a, b)] = {"src": src, "dst": dst}
+            taken.add(a)
+            taken.add(b)
+            # jacky line-type rule: same-column long lanes ride as arcs
+            # (corner + inner-golden lanes bow away from the mid bus --
+            # measured: straight golden lane ran 10px from the MID bus,
+            # clearance 9.6 < 16, and the fallback cascade re-bent
+            # rate->credit; the arc's west bow clears the corridor).
+            if rank <= 1:
+                styles[(a, b)] = "arc"
+        for span, a, b in group:
+            if a in taken or b in taken:
+                continue
+            A, B = nodes_px[a], nodes_px[b]
+            down = B[1] > A[1]
+            src, dst = ("s", "n") if down else ("n", "s")
+            out[(a, b)] = {"src": src, "dst": dst}
+    return out, styles
+
+
 def _manual_anchors(manual, edges):
     """--from-layout per-edge user anchor designations (T1): {(a,b): sel}.
 
@@ -4959,6 +5035,37 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
             from_meta["anchor_sources"] = {
                 "user_edges": len(_explicit_anchors),
                 "language_edges": len(_language_anchors)}
+        # R-B lane packing (jacky 2026-12-18): unannotated long same-column
+        # edges get lane designations (corner/golden/mid by span rank on the
+        # column's outer side) + arc line-style BEFORE the designation
+        # application below -- the router then executes them exactly like
+        # user designations (validated: jacky's hand exports replay 25/25 +
+        # 29/29 fidelity, both BEST).
+        #
+        # EXPERIMENTAL / OFF BY DEFAULT (STDRAW_RB_LANE=1 to enable): the
+        # designations are applied, but the downstream repair chain (arc
+        # promotion rebuild, anchor_snap, fan_spread) reshapes them per-edge,
+        # and on the credit acceptance board the net result REGRESSED to
+        # uncertified t2/v4 (vs certified_b t2/v2 without the pass): 2 of 4
+        # target edges landed (corner lanes), 2 were re-shaped
+        # (rate->credit sw->e, credit->invest n-g1->n).  Convergence needs
+        # the deliver-diff-adjust loop driven against the acceptance
+        # exports (rb-acceptance-credit/climate.json) -- not yet reached.
+        if os.environ.get("STDRAW_RB_LANE", "0") == "1":
+            # only USER designations block the lane pass; T1-derived
+            # anchors are exactly what the lane rules replace (jacky's
+            # export corrected the derivation's golden zigzags).
+            _lane, _lane_styles = _rb_lane_designations(
+                nodes_px, edges, _explicit_anchors, cfg.pitch)
+            if _lane:
+                manual_anchors.update(_lane)
+                manual_styles.update(_lane_styles)
+                if from_meta is not None:
+                    from_meta["rb_lane"] = {
+                        "edges": len(_lane),
+                        "designations": {
+                            "%s->%s" % k: (v["src"], v["dst"])
+                            for k, v in sorted(_lane.items())}}
     if manual_anchors:
         from .routing import quad_points as _quad_points
 
