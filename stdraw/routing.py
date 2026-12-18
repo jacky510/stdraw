@@ -1679,12 +1679,45 @@ class Router:
                 frozen_side.setdefault((v2, self._side_of(v2, p2)),
                                        []).append((tuple(p2), other2))
         groups = {}
+        # R-B vertical guard (jacky 2026-12-18, credit BEST board): a
+        # straight line whose two boxes share the same grid column x and
+        # whose anchor sits on the top/bottom border midpoint is a clean
+        # same-column vertical -- the ideal form.  Router already delivers
+        # it vertical (measured: invest->gdp / conf->risk / rate->credit
+        # all MID/MID from route_all); fanning it into a golden slot
+        # produced the golden zigzag jacky flagged.  Such entries are
+        # PINNED at offset 0: excluded from the slidable slots and
+        # occupying the mid position (same clearance/azimuth accounting
+        # as frozen anchors) so the rest of the fan spreads around them.
+        # Groups with no pinned entry follow the historical path
+        # byte-for-byte.
+        pinned = set()
+        for i in sorted(routes.keys()):
+            if i in frozen or routes[i].get("kind") == "arc":
+                continue
+            pts = routes[i]["points"]
+            a, b = self.edges[i]
+            na, nb = self.N[a], self.N[b]
+            if abs(na[0] - nb[0]) > 1.0:
+                continue
+            for end, p in (("a", pts[0]), ("b", pts[-1])):
+                v = a if end == "a" else b
+                side = self._side_of(v, p)
+                if side not in ("t", "b"):
+                    continue
+                if abs(p[0] - self.N[v][0]) > 2.0:
+                    continue
+                pinned.add((i, end))
+                frozen_side.setdefault((v, side), []).append(
+                    (tuple(p), b if end == "a" else a))
         for i in sorted(routes.keys()):
             if i in frozen or routes[i].get("kind") == "arc":
                 continue
             pts = routes[i]["points"]
             a, b = self.edges[i]
             for end, p in (("a", pts[0]), ("b", pts[-1])):
+                if (i, end) in pinned:
+                    continue
                 v = a if end == "a" else b
                 groups.setdefault((v, self._side_of(v, p)), []).append(
                     (i, end, tuple(p)))
