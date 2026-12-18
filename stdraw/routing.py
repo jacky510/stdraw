@@ -2465,6 +2465,227 @@ class Router:
                 break
         return routes
 
+    def _visual_crossing_pairs(self, routes):
+        """Count of strict visual-crossing edge pairs among the routes
+        (all pairs, fan pairs included -- certificate caliber)."""
+        idx = sorted(routes)
+        n = 0
+        for ii in range(len(idx)):
+            pa = routes[idx[ii]].get("points") or ()
+            if not pa:
+                continue
+            for jj in range(ii + 1, len(idx)):
+                pb = routes[idx[jj]].get("points") or ()
+                if pb and self._poly_cross(pa, pb):
+                    n += 1
+        return n
+
+    def _fan_visual_crossed_arcs(self, routes):
+        """Arc edge indexes caught in a FAN visual crossing.
+
+        final_crossing_pairs exempts pairs sharing an endpoint node (the
+        fan-pair exemption), so an arc that crosses one of its own fan
+        lines mid-air scores 0 there while the certificate
+        visual_crossings_zero hard gate (strict intersection over ALL
+        delivered pairs, shared endpoint included) still counts it.
+        Returns the arc-side edge indexes, ascending.  Pure read-only,
+        deterministic; strict seg_cross caliber identical to the
+        certificate scan.
+        """
+        idx = sorted(routes.keys())
+        out = set()
+        for ii in range(len(idx)):
+            i = idx[ii]
+            ei = self.edges[i]
+            pi = routes[i].get("points") or ()
+            for jj in range(ii + 1, len(idx)):
+                j = idx[jj]
+                ej = self.edges[j]
+                if not ({ei[0], ei[1]} & {ej[0], ej[1]}):
+                    continue
+                pj = routes[j].get("points") or ()
+                if not self._poly_cross(pi, pj):
+                    continue
+                if routes[i].get("kind") == "arc":
+                    out.add(i)
+                if routes[j].get("kind") == "arc":
+                    out.add(j)
+        return sorted(out)
+
+    def visual_arc_repair(self, routes, frozen=()):
+        """Arc replan for arcs caught in a fan visual crossing.
+
+        Violation-triggered repair for the fan blind spot: an arc whose
+        delivered polyline strictly intersects a fan sibling (an edge
+        sharing an endpoint node).  Such a crossing is invisible to
+        final_crossing_pairs (shared-endpoint exemption) but fails the
+        certificate visual_crossings_zero hard gate.  An arc can earn
+        that crossing when the fan sibling is routed AFTER it (candidate
+        scoring never saw it) or when the default corner-aimed anchor
+        pair forces the bulge onto the exterior side.
+
+        For each affected arc edge (not frozen, not a mutual pair) the
+        candidate pool is rebuilt from the standard anchor vocabulary:
+        the 12 non-corner standard anchors of box a x the 12 of box b
+        (corner slots stay out of the engine caliber), both arc sides x
+        the curvature ladder.  A replacement is accepted only when it
+        clears EVERY hard gate on its own geometry (press 0, clearance
+        >= cl, smooth anchors), has 0 strict crossings against every
+        other delivered edge (the whole visual crossing disappears), no
+        line-line coincidence with any other edge, and keeps the R0
+        anchor allocation (<= ANCHOR_SIDE_MAX per side, >=
+        ANCHOR_SIDE_MIN_PX same-side spacing) compliant.  Best candidate
+        by the same _evaluate score; fixed enumeration order, no RNG.
+        Clean figures (no arc in a fan visual crossing) are untouched
+        byte-for-byte.
+        """
+        report = {"repaired": [], "tried": 0}
+        for _sweep in range(2):
+            affected = [i for i in self._fan_visual_crossed_arcs(routes)
+                        if i not in frozen]
+            if not affected:
+                break
+            changed = False
+            for i in affected:
+                a, b = self.edges[i]
+                if (min(a, b), max(a, b)) in self.mutual:
+                    continue
+                cur = routes.get(i)
+                if cur is None or cur.get("kind") != "arc":
+                    continue
+                cur_pts = cur["points"]
+                base = {}
+                for j, info in routes.items():
+                    if j == i:
+                        continue
+                    pts_j = info["points"]
+                    segs = list(zip(pts_j[:-1], pts_j[1:]))
+                    bb = [(min(p[0], q[0]), min(p[1], q[1]),
+                           max(p[0], q[0]), max(p[1], q[1]))
+                          for p, q in segs]
+                    base[j] = (segs, bb)
+                occ = self._r0_occ_from_routed(
+                    {j: info["points"] for j, info in routes.items()
+                     if j != i})
+                ca, cb = self.N[a], self.N[b]
+                ancs_a = [p for p in _std_anchors(ca[0], ca[1], ca[2], ca[3])
+                          if p[0] not in _CORNER_IDS]
+                ancs_b = [p for p in _std_anchors(cb[0], cb[1], cb[2], cb[3])
+                          if p[0] not in _CORNER_IDS]
+                best = None
+                best_sc = None
+                best_any = None
+                best_any_sc = None
+                for _aa, ax, ay in ancs_a:
+                    pa = (ax, ay)
+                    for _ab, bx, by in ancs_b:
+                        pb = (bx, by)
+                        vx, vy = pb[0] - pa[0], pb[1] - pa[1]
+                        dist = math.hypot(vx, vy)
+                        if dist < 1e-6:
+                            continue
+                        ux, uy = -vy / dist, vx / dist
+                        mx = (pa[0] + pb[0]) / 2.0
+                        my = (pa[1] + pb[1]) / 2.0
+                        ks = tuple(dict.fromkeys((adaptive_arc_k(dist),)
+                                                 + ARC_KS))
+                        for s in (1, -1):
+                            for k in ks:
+                                ctrl = [mx + ux * k * dist * s,
+                                        my + uy * k * dist * s]
+                                cand = ("arc", quad_points(pa, ctrl, pb),
+                                        [pa[0], pa[1]], [pb[0], pb[1]], ctrl)
+                                report["tried"] += 1
+                                sc, info = self._evaluate(cand, a, b, base)
+                                if info is None or info.get("press", 0):
+                                    continue
+                                mc = info.get("min_clear")
+                                if mc is not None and mc < self.cl - 1e-6:
+                                    continue
+                                if min(info.get("ang_a", 0.0),
+                                       info.get("ang_b", 0.0)) < ANCHOR_MIN_DEG:
+                                    continue
+                                if info.get("cross", 0):
+                                    continue  # 0 strict crossings vs every edge
+                                pts_n = info["points"]
+                                if any(self._pair_coincide_span(
+                                        pts_n, routes[j]["points"])
+                                       > COINCIDE_SPAN for j in base):
+                                    continue
+                                if not self._r0_ok(occ, a, pa, b, pb, i):
+                                    # remember the geometric best: when no
+                                    # R0-clean candidate exists the joint
+                                    # same-side rearrangement below can
+                                    # free its endpoint slots
+                                    if best_any_sc is None or \
+                                            sc < best_any_sc - 1e-12:
+                                        best_any, best_any_sc = info, sc
+                                    continue
+                                if best_sc is None or sc < best_sc - 1e-12:
+                                    best, best_sc = info, sc
+                chosen = best
+                moved_neighbours = 0
+                undo = []
+                if chosen is None and best_any is not None:
+                    # R0 slot freeing: minimal displacement of the
+                    # conflicting same-side neighbour anchors (existing
+                    # joint rearrangement mechanism, per-move gate
+                    # checked).  Accepted only when the delivered global
+                    # visual crossing count strictly falls and the arc
+                    # has 0 strict crossings against the refreshed routes.
+                    before_vc = self._visual_crossing_pairs(routes)
+                    self._free_ctx = (best_any_sc, None, best_any)
+                    rep2 = {"moved": 0}
+                    ok_move = self._joint_free_slot(i, routes, rep2, undo)
+                    if ok_move:
+                        occ2 = self._r0_occ_from_routed(
+                            {j: info["points"] for j, info in routes.items()
+                             if j != i})
+                        qa = best_any["points"][0]
+                        qb = best_any["points"][-1]
+                        if not self._r0_ok(occ2, a, (qa[0], qa[1]),
+                                           b, (qb[0], qb[1]), i):
+                            ok_move = False
+                    if ok_move:
+                        old_i = routes[i]
+                        routes[i] = dict(best_any)
+                        clean_after = all(
+                            not self._poly_cross(best_any["points"],
+                                                 info["points"])
+                            for j, info in routes.items() if j != i)
+                        after_vc = self._visual_crossing_pairs(routes)
+                        if clean_after and after_vc < before_vc:
+                            chosen = best_any
+                            moved_neighbours = rep2["moved"]
+                        else:
+                            routes[i] = old_i
+                            ok_move = False
+                    if not ok_move:
+                        for j, snap in reversed(undo):
+                            routes[j]["points"] = [list(p)
+                                                   for p in snap["points"]]
+                            if snap["ctrl"] is not None:
+                                routes[j]["ctrl"] = list(snap["ctrl"])
+                            if snap["vg_corners"] is not None:
+                                routes[j]["vg_corners"] = [
+                                    list(p) for p in snap["vg_corners"]]
+                                routes[j]["vg_fillets"] = [
+                                    dict(f) for f in snap["vg_fillets"]]
+                        undo = []
+                if chosen is not None:
+                    routes[i] = chosen
+                    report["repaired"].append({
+                        "edge": "%s->%s" % (a, b),
+                        "from": [list(cur_pts[0]), list(cur_pts[-1])],
+                        "to": [list(chosen["points"][0]),
+                               list(chosen["points"][-1])],
+                        "neighbours_moved": moved_neighbours,
+                    })
+                    changed = True
+            if not changed:
+                break
+        return report
+
     def _pair_cross_vs_base(self, pts, base):
         """(kept for diagnostics) Crossing-edge count of one edge against a snapshot of the other routed lines."""
         n = 0

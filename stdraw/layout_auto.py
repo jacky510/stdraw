@@ -5988,6 +5988,74 @@ def align_rows_columns(nodes, pos, y, widths, card_h, cfg, deg0=()):
     return nx, ny, report
 
 
+def _visual_arc_repair_v4(v4, cfg):
+    """Fan blind-spot arc repair on the delivered v4 geometry.
+
+    Runs after _nudge_v4_body so that the nudge family's own candidate
+    trials keep seeing the pre-repair geometry (byte-identical on every
+    other figure).  Trigger: an ARC edge whose delivered polyline
+    strictly crosses a fan sibling (shared endpoint node) -- invisible to
+    final_crossing_pairs (shared-endpoint exemption) but counted by the
+    certificate visual_crossings_zero hard gate.  Clean figures are a
+    no-op (no route dict rebuild beyond the cheap scan).
+    """
+    from .routing import Router
+    nodes = v4.get("nodes") or {}
+    edges = v4.get("edges") or []
+    if not nodes or not edges:
+        return v4
+    ch = float((v4.get("meta") or {}).get("cardH", 44))
+    nodes_px = {v: (n["x"], n["y"], n["w"], ch) for v, n in nodes.items()}
+    epairs = [(e["a"], e["b"]) for e in edges]
+    router = Router(nodes_px, epairs, cfg.clearance, cfg.pitch)
+    routes = {}
+    for i, e in enumerate(edges):
+        rt = e.get("route") or {}
+        pts = [[float(p[0]), float(p[1])] for p in rt.get("points") or []]
+        if not pts:
+            continue
+        info = {"kind": rt.get("kind"), "points": pts, "press": 0,
+                "min_clear": None, "cross": 0, "cross_edges": 0,
+                "ang_a": 90.0, "ang_b": 90.0}
+        if rt.get("ctrl") is not None:
+            info["ctrl"] = [float(rt["ctrl"][0]), float(rt["ctrl"][1])]
+        routes[i] = info
+    if not router._fan_visual_crossed_arcs(routes):
+        return v4
+    before = {i: [[p[0], p[1]] for p in r["points"]]
+              for i, r in routes.items()}
+    rep = router.visual_arc_repair(routes)
+    if not rep["repaired"]:
+        return v4
+    changed = [i for i, r in routes.items()
+               if r["points"] != before.get(i)]
+    # only plain geometry kinds can be written back without path_d
+    # regeneration; anything exotic aborts the whole repair cleanly
+    if any((edges[i].get("route") or {}).get("kind")
+           not in ("line", "arc", "poly", "wrap") for i in changed):
+        return v4
+    for i in changed:
+        info = routes[i]
+        e = edges[i]
+        rt = e["route"]
+        rt["points"] = [[round(px, 1), round(py, 1)]
+                        for px, py in info["points"]]
+        e["anchors"] = {
+            "a": [float(info["points"][0][0]), float(info["points"][0][1])],
+            "b": [float(info["points"][-1][0]),
+                  float(info["points"][-1][1])],
+        }
+        if info.get("kind") == "arc":
+            rt["kind"] = "arc"
+            rt["arc"] = True
+            rt["ctrl"] = [round(c, 1) for c in info["ctrl"]]
+    print("[stdraw] visual arc repair: %d arc(s) replanned (%s)"
+          % (len(rep["repaired"]),
+             ", ".join(r["edge"] for r in rep["repaired"])),
+          file=sys.stderr)
+    return v4
+
+
 def _layout_pipeline(graph, cfg, linestyle, manual):
     """The three verbatim-equivalent stages of layout() (see the stage
     docstrings); split out only so layout() can wrap them in the loop-arc
@@ -6122,6 +6190,8 @@ def _layout_pipeline(graph, cfg, linestyle, manual):
                                      v4, _rots)
     if _NUDGE_CTX.get():
         v4 = _nudge_v4_body(v4, cfg, graph)
+        if manual is None:
+            v4 = _visual_arc_repair_v4(v4, cfg)
     # arrow pose re-derived on the FINAL delivered geometry (measured ==
     # drawn; placement-balance caliber): post-assembly mutators (the corridor
     # nudge / corner-hit re-anchor above, the §21.11 loop-member vg
