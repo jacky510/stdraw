@@ -1158,7 +1158,14 @@ def _ra_triangle_repair(graph, config, linestyle, manual):
     from .metrics import certificate_auto, scene_from_auto
 
     def _floor_of(m):
-        v4 = layout(graph, config, linestyle, manual=m, _ra_inner=True)
+        # inner runs skip the anchor-language slow path: the RA floor
+        # compares grid GEOMETRY candidates, and the lane designations are
+        # applied once after adoption -- paying the per-candidate slow
+        # path multiplied RA's cost ~6x (measured: >10 min on credit).
+        import copy as _copy
+        cfg2 = _copy.copy(config)
+        cfg2.manual_anchor_language = False
+        v4 = layout(graph, cfg2, linestyle, manual=m, _ra_inner=True)
         cert = certificate_auto(scene_from_auto(v4), layer="2D", graph=graph)
         mm = cert["metrics"]
         return (mm.get("crossings") or 0, mm.get("visual_crossings") or 0,
