@@ -194,6 +194,8 @@
 - 再登记（2026-12-18 返修轮 3）：布位反馈 legacy 口径 + 构造期联合腾位 + reseat 质量触发阶梯改变交付几何，全量三态 sweep 后重录；同规则行，依据追加 owner 评审裁定 C（R0 出口硬约束，
   rescue 候选按交付 parity 搜索）
 - 依据：owner 2026-12-16 T3 拍板（构造期约束）+ 2026-12-17 三裁决（mutual 单元豁免 / dense 豁免 / 整侧联合重排）
+- 再登记（2026-12-18 main 合流终态重录，登记收口卡）：本节上方「本分支最终码」哈希系 R0 分支 tip 实测（该 tip 未含 chord-lane）；anchor-alloc R0 与 chord-lane 合流入 main 后交付变化，此前登记与 main 现行产物漂移。对 main HEAD 全语料 23 图复测后本图重录：现行交付 flow-grid / uncertified / 交叉 0 / 视觉叉 0 / geo fail 0（main HEAD 全量证书实测）；新哈希 1702cc546c63cc59f0c24b6ec19e5a32adb3dae00e51f6857303cf24cb60cc5d。manifest new 行已同步重录；random-n10-i12 行按其修复卡约定期另行重录，不在本卡范围内。
+
 
 ## growth-burden-10
 
@@ -222,6 +224,8 @@
 - 再登记（2026-12-18 返修轮 3）：布位反馈 legacy 口径 + 构造期联合腾位 + reseat 质量触发阶梯改变交付几何，全量三态 sweep 后重录；同规则行，依据追加 owner 评审裁定 C（R0 出口硬约束，
   rescue 候选按交付 parity 搜索）
 - 依据：owner 2026-12-16 T3 拍板（构造期约束）+ 2026-12-17 三裁决（mutual 单元豁免 / dense 豁免 / 整侧联合重排）
+- 再登记（2026-12-18 main 合流终态重录，登记收口卡）：本节上方「本分支最终码」哈希系 R0 分支 tip 实测（该 tip 未含 chord-lane）；anchor-alloc R0 与 chord-lane 合流入 main 后交付变化，此前登记与 main 现行产物漂移。对 main HEAD 全语料 23 图复测后本图重录：现行交付 flow-grid / best / 交叉 0 / 视觉叉 0 / geo fail 0（main HEAD 全量证书实测）；新哈希 4a02e797a2a8eca8a6a4c9eb024094d989399f564324112a551b40712b85e1d2。manifest new 行已同步重录；random-n10-i12 行按其修复卡约定期另行重录，不在本卡范围内。
+
 
 ## random-n10-i01
 
@@ -236,6 +240,8 @@
 - 再登记（2026-12-18 返修轮 3）：布位反馈 legacy 口径 + 构造期联合腾位 + reseat 质量触发阶梯改变交付几何，全量三态 sweep 后重录；同规则行，依据追加 owner 评审裁定 C（R0 出口硬约束，
   rescue 候选按交付 parity 搜索）
 - 依据：owner 2026-12-16 T3 拍板（构造期约束）+ 2026-12-17 三裁决（mutual 单元豁免 / dense 豁免 / 整侧联合重排）
+- 再登记（2026-12-18 main 合流终态重录，登记收口卡）：本节上方「本分支最终码」哈希系 R0 分支 tip 实测（该 tip 未含 chord-lane）；anchor-alloc R0 与 chord-lane 合流入 main 后交付变化，此前登记与 main 现行产物漂移。对 main HEAD 全语料 23 图复测后本图重录：现行交付 flow-grid / best / 交叉 0 / 视觉叉 0 / geo fail 0（main HEAD 全量证书实测）；新哈希 58f55ce486ba68e585a31fa18d9f39343d95f35470a005d183eb6910599c849e。manifest new 行已同步重录；random-n10-i12 行按其修复卡约定期另行重录，不在本卡范围内。
+
 
 ## random-n10-i02
 
@@ -250,6 +256,8 @@
 - 再登记（2026-12-18 返修轮 3）：布位反馈 legacy 口径 + 构造期联合腾位 + reseat 质量触发阶梯改变交付几何，全量三态 sweep 后重录；同规则行，依据追加 owner 评审裁定 C（R0 出口硬约束，
   rescue 候选按交付 parity 搜索）
 - 依据：owner 2026-12-16 T3 拍板（构造期约束）+ 2026-12-17 三裁决（mutual 单元豁免 / dense 豁免 / 整侧联合重排）
+- 再登记（2026-12-18 main 合流终态重录，登记收口卡）：本节上方「本分支最终码」哈希系 R0 分支 tip 实测（该 tip 未含 chord-lane）；anchor-alloc R0 与 chord-lane 合流入 main 后交付变化，此前登记与 main 现行产物漂移。对 main HEAD 全语料 23 图复测后本图重录：现行交付 flow-grid / best / 交叉 0 / 视觉叉 0 / geo fail 0（main HEAD 全量证书实测）；新哈希 95512992ce5141858967e259934ceb0a1ee0d80fc5c75e2afbb7595adbd5e884。manifest new 行已同步重录；random-n10-i12 行按其修复卡约定期另行重录，不在本卡范围内。
+
 
 ## random-n10-i03
 
@@ -278,6 +286,8 @@
 - 再登记（2026-12-18 返修轮 3）：布位反馈 legacy 口径 + 构造期联合腾位 + reseat 质量触发阶梯改变交付几何，全量三态 sweep 后重录；同规则行，依据追加 owner 评审裁定 C（R0 出口硬约束，
   rescue 候选按交付 parity 搜索）
 - 依据：owner 2026-12-16 T3 拍板（构造期约束）+ 2026-12-17 三裁决（mutual 单元豁免 / dense 豁免 / 整侧联合重排）
+- 再登记（2026-12-18 main 合流终态重录，登记收口卡）：本节上方「本分支最终码」哈希系 R0 分支 tip 实测（该 tip 未含 chord-lane）；anchor-alloc R0 与 chord-lane 合流入 main 后交付变化，此前登记与 main 现行产物漂移。对 main HEAD 全语料 23 图复测后本图重录：现行交付 flow-grid / best / 交叉 0 / 视觉叉 0 / geo fail 0（main HEAD 全量证书实测）；新哈希 fa89b1013793c0ab6a67c9d84b3988b541bf6a334a86a8cac476d98e61061c3c。manifest new 行已同步重录；random-n10-i12 行按其修复卡约定期另行重录，不在本卡范围内。
+
 
 ## random-n10-i05
 
@@ -292,6 +302,8 @@
 - 再登记（2026-12-18 返修轮 3）：布位反馈 legacy 口径 + 构造期联合腾位 + reseat 质量触发阶梯改变交付几何，全量三态 sweep 后重录；同规则行，依据追加 owner 评审裁定 C（R0 出口硬约束，
   rescue 候选按交付 parity 搜索）
 - 依据：owner 2026-12-16 T3 拍板（构造期约束）+ 2026-12-17 三裁决（mutual 单元豁免 / dense 豁免 / 整侧联合重排）
+- 再登记（2026-12-18 main 合流终态重录，登记收口卡）：本节上方「本分支最终码」哈希系 R0 分支 tip 实测（该 tip 未含 chord-lane）；anchor-alloc R0 与 chord-lane 合流入 main 后交付变化，此前登记与 main 现行产物漂移。对 main HEAD 全语料 23 图复测后本图重录：现行交付 flow-grid / best / 交叉 0 / 视觉叉 0 / geo fail 0（main HEAD 全量证书实测）；新哈希 e6cdf4a1f23cffb1e9834ae5604499077b00ff6680c0a33dfeafa981fcb6d9e8。manifest new 行已同步重录；random-n10-i12 行按其修复卡约定期另行重录，不在本卡范围内。
+
 
 ## random-n10-i06
 
@@ -320,6 +332,8 @@
 - 再登记（2026-12-18 返修轮 3）：布位反馈 legacy 口径 + 构造期联合腾位 + reseat 质量触发阶梯改变交付几何，全量三态 sweep 后重录；同规则行，依据追加 owner 评审裁定 C（R0 出口硬约束，
   rescue 候选按交付 parity 搜索）
 - 依据：owner 2026-12-16 T3 拍板（构造期约束）+ 2026-12-17 三裁决（mutual 单元豁免 / dense 豁免 / 整侧联合重排）
+- 再登记（2026-12-18 main 合流终态重录，登记收口卡）：本节上方「本分支最终码」哈希系 R0 分支 tip 实测（该 tip 未含 chord-lane）；anchor-alloc R0 与 chord-lane 合流入 main 后交付变化，此前登记与 main 现行产物漂移。对 main HEAD 全语料 23 图复测后本图重录：现行交付 flow-grid / best / 交叉 0 / 视觉叉 0 / geo fail 0（main HEAD 全量证书实测）；新哈希 cd91d55c3f71eecfcb1efe763cd99776da8ac580439afcad725172dd460db5bd。manifest new 行已同步重录；random-n10-i12 行按其修复卡约定期另行重录，不在本卡范围内。
+
 
 ## random-n10-i08
 
@@ -334,6 +348,8 @@
 - 再登记（2026-12-18 返修轮 3）：布位反馈 legacy 口径 + 构造期联合腾位 + reseat 质量触发阶梯改变交付几何，全量三态 sweep 后重录；同规则行，依据追加 owner 评审裁定 C（R0 出口硬约束，
   rescue 候选按交付 parity 搜索）
 - 依据：owner 2026-12-16 T3 拍板（构造期约束）+ 2026-12-17 三裁决（mutual 单元豁免 / dense 豁免 / 整侧联合重排）
+- 再登记（2026-12-18 main 合流终态重录，登记收口卡）：本节上方「本分支最终码」哈希系 R0 分支 tip 实测（该 tip 未含 chord-lane）；anchor-alloc R0 与 chord-lane 合流入 main 后交付变化，此前登记与 main 现行产物漂移。对 main HEAD 全语料 23 图复测后本图重录：现行交付 flow-grid / best / 交叉 0 / 视觉叉 0 / geo fail 0（main HEAD 全量证书实测）；新哈希 3154ffb3f1571b889e0c60fa4f9e0d04b7f8d394c42e9b376cebb1de2f1374a8。manifest new 行已同步重录；random-n10-i12 行按其修复卡约定期另行重录，不在本卡范围内。
+
 
 ## random-n10-i09
 
@@ -390,6 +406,8 @@
 - 再登记（2026-12-18 返修轮 3）：布位反馈 legacy 口径 + 构造期联合腾位 + reseat 质量触发阶梯改变交付几何，全量三态 sweep 后重录；同规则行，依据追加 owner 评审裁定 C（R0 出口硬约束，
   rescue 候选按交付 parity 搜索）
 - 依据：owner 2026-12-16 T3 拍板（构造期约束）+ 2026-12-17 三裁决（mutual 单元豁免 / dense 豁免 / 整侧联合重排）
+- 再登记（2026-12-18 main 合流终态重录，登记收口卡）：本节上方「本分支最终码」哈希系 R0 分支 tip 实测（该 tip 未含 chord-lane）；anchor-alloc R0 与 chord-lane 合流入 main 后交付变化，此前登记与 main 现行产物漂移。对 main HEAD 全语料 23 图复测后本图重录：现行交付 flow-grid / best / 交叉 0 / 视觉叉 0 / geo fail 0（main HEAD 全量证书实测）；新哈希 5fcf28d24d9d9a9dd37c2be7af8bcbc796796256e7bde7f5dc14e68caf5654a5。manifest new 行已同步重录；random-n10-i12 行按其修复卡约定期另行重录，不在本卡范围内。
+
 
 ## random-n10-i14
 
@@ -404,6 +422,8 @@
 - 再登记（2026-12-18 返修轮 3）：布位反馈 legacy 口径 + 构造期联合腾位 + reseat 质量触发阶梯改变交付几何，全量三态 sweep 后重录；同规则行，依据追加 owner 评审裁定 C（R0 出口硬约束，
   rescue 候选按交付 parity 搜索）
 - 依据：owner 2026-12-16 T3 拍板（构造期约束）+ 2026-12-17 三裁决（mutual 单元豁免 / dense 豁免 / 整侧联合重排）
+- 再登记（2026-12-18 main 合流终态重录，登记收口卡）：本节上方「本分支最终码」哈希系 R0 分支 tip 实测（该 tip 未含 chord-lane）；anchor-alloc R0 与 chord-lane 合流入 main 后交付变化，此前登记与 main 现行产物漂移。对 main HEAD 全语料 23 图复测后本图重录：现行交付 flow-grid / best / 交叉 0 / 视觉叉 0 / geo fail 0（main HEAD 全量证书实测）；新哈希 13a5361702ff3bf3be38ba01c17d69366b5e4555e6a59ca54c4d03f2b7f2b948。manifest new 行已同步重录；random-n10-i12 行按其修复卡约定期另行重录，不在本卡范围内。
+
 
 ## random-n10-i15
 
@@ -446,6 +466,8 @@
 - 再登记（2026-12-18 返修轮 3）：布位反馈 legacy 口径 + 构造期联合腾位 + reseat 质量触发阶梯改变交付几何，全量三态 sweep 后重录；同规则行，依据追加 owner 评审裁定 C（R0 出口硬约束，
   rescue 候选按交付 parity 搜索）
 - 依据：owner 2026-12-16 T3 拍板（构造期约束）+ 2026-12-17 三裁决（mutual 单元豁免 / dense 豁免 / 整侧联合重排）
+- 再登记（2026-12-18 main 合流终态重录，登记收口卡）：本节上方「本分支最终码」哈希系 R0 分支 tip 实测（该 tip 未含 chord-lane）；anchor-alloc R0 与 chord-lane 合流入 main 后交付变化，此前登记与 main 现行产物漂移。对 main HEAD 全语料 23 图复测后本图重录：现行交付 flow-grid / best / 交叉 0 / 视觉叉 0 / geo fail 0（main HEAD 全量证书实测）；新哈希 e4a64c9f428b3ff726af6d8c75491b4497b1165d1e3d7dcd21b8d1c23be8fcf1。manifest new 行已同步重录；random-n10-i12 行按其修复卡约定期另行重录，不在本卡范围内。
+
 
 ## random-n10-i18
 
@@ -460,6 +482,8 @@
 - 再登记（2026-12-18 返修轮 3）：布位反馈 legacy 口径 + 构造期联合腾位 + reseat 质量触发阶梯改变交付几何，全量三态 sweep 后重录；同规则行，依据追加 owner 评审裁定 C（R0 出口硬约束，
   rescue 候选按交付 parity 搜索）
 - 依据：owner 2026-12-16 T3 拍板（构造期约束）+ 2026-12-17 三裁决（mutual 单元豁免 / dense 豁免 / 整侧联合重排）
+- 再登记（2026-12-18 main 合流终态重录，登记收口卡）：本节上方「本分支最终码」哈希系 R0 分支 tip 实测（该 tip 未含 chord-lane）；anchor-alloc R0 与 chord-lane 合流入 main 后交付变化，此前登记与 main 现行产物漂移。对 main HEAD 全语料 23 图复测后本图重录：现行交付 flow-grid / best / 交叉 0 / 视觉叉 0 / geo fail 0（main HEAD 全量证书实测）；新哈希 b34f87ec0fbf582565f0eb730b45d117d8eddd9057fa94c49d44adfc86fc574a。manifest new 行已同步重录；random-n10-i12 行按其修复卡约定期另行重录，不在本卡范围内。
+
 
 ## random-n10-i19
 
