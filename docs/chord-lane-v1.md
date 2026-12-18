@@ -1,6 +1,6 @@
 # Chord lane v1（flow-grid 家族的跳链弦通道）
 
-状态：v4 计划 T1 遗留项落地（卡 t_3417453a，分支 feat/chord-lane，基 f9f4d5d）。
+状态：v4 计划 T1 遗留项落地（ref-scrubbed，分支 feat/chord-lane，基 f9f4d5d）。
 正本实现：`stdraw/chordlane.py`；接线：`stdraw/flowgridlayout.py`（band 下移）、
 `stdraw/layout_auto.py`（trial 注入 + 交付 stage 2c/2d/snap skip）。
 

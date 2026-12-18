@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Chord lane unit tests (card t_3417453a, v4 T1 remainder).
+"""Chord lane unit tests (ref-scrubbed, v4 T1 remainder).
 
 Covers: chord detection, interlock 2-coloring, slot-capacity removal, U
 route geometry (no pairwise visual crossings, standard-anchor endpoints,
@@ -20,9 +20,7 @@ from stdraw import flowgridlayout as fg                  # noqa: E402
 from stdraw.anchors import standard_anchors              # noqa: E402
 from stdraw.metrics import _cert_visual_crossing_scan as vcs  # noqa: E402
 
-WB = os.environ.get(
-    "STDRAW_WB_DIR",
-    "C:/Users/jacky/WorkBuddy/2026-12-03-19-46-25/outputs/stdraw-n10")
+WB = os.environ.get("STDRAW_WB_DIR", "")  # local WorkBuddy corpus dir, env-injected (path never enters the repo)
 
 
 class Cfg:
