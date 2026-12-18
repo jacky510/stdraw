@@ -263,6 +263,15 @@
 - 几何四项不变量：以两份证书实测数字如实并列（见上），锚位违反清零为本次登记的目的达成项；交叉/视觉叉变化为 R0 质量代价，owner 真渲染图亲判为最终验收门
 - 再登记（2026-12-18 返修轮 3）：布位反馈 legacy 口径 + 构造期联合腾位 + reseat 质量触发阶梯改变交付几何，全量三态 sweep 后重录；同规则行，依据追加 owner 评审裁定 C（R0 出口硬约束，
   rescue 候选按交付 parity 搜索）
+- 修订（2026-12-18，i03 弧向修复 · owner 亲判）：N05→N06 弧由向上改为**向下穿 N02/N04/N05/N06/N09 五边形内部**
+  （标准锚点 e→s-g2，N05/N06 同侧邻锚最小让位 1/2/6px 保 R0 合规；节点布位逐值不变）
+- 新哈希（本次）：02c6da8e383c41e95636bfc86a4416f45e176be5a447d884f564acca3461c069
+  （uncertified / ring-cycle / crossings 0 / **visual_crossings 0** / gates 12/13 / geo fail 0 / anchor_alloc 0 / anchor_standard 违例 4 = 与基线同数）
+- 旧哈希：a3a2ca09e419978062549f35baa3f5ccfdc9e60a409e1950e412dd6c5bb621f6（vc3，见上）
+- 几何四项不变量复测通过：0 交叉 ✓ / 锚位约束 ✓（anchor_alloc 无报告行）/ 节点在框内 ✓ / 无重叠盒 ✓；
+  确定性双跑逐字节一致；23 图 sweep：除 i03 外 22 图逐字节不变，三态 sweep 0 UNEXPECTED-DRIFT；
+  金标准 8/8 ALL GREEN
+- 依据：owner 2026-12-18 亲判（「BEFORE 布局更好，只是 N05↔N06 弧线方向选择出了问题——弧度向下走五边形内部即可实现 0 交叉」）
 - 依据：owner 2026-12-16 T3 拍板（构造期约束）+ 2026-12-17 三裁决（mutual 单元豁免 / dense 豁免 / 整侧联合重排）
 
 ## random-n10-i04
