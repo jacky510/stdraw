@@ -1047,6 +1047,147 @@ def _manual_align_assist(pos, y, nodes, tol=14.0, min_cluster=3,
                     y[v] = target
 
 
+def _ra_tri_candidates(grid, edges):
+    """R-A triangle-misplacement detection + bounded repair candidates
+    (jacky 2026-12-18, credit-cycle BEST case).
+
+    Rule: a node X whose grid cell sits inside the bounding box of a
+    3-clique {A, B, C} while X has neighbors OUTSIDE that clique is a
+    misplacement candidate -- wires from outside must cross the clique's
+    boundary edges to reach it (measured: credit-cycle risk pinned inside
+    the rate/asset/credit triangle forced conf->risk through it; moving
+    it out + letting the inside-legal collat take the slot took the board
+    certified_b t2/v2 -> BEST t0/v0).  A clique member M all of whose
+    neighbors are clique members is inside-legal (collat-type) and can
+    trade places with X.
+
+    Candidates per (X, M) pair, deterministic order, capped at 8:
+      1. swap(X, M)
+      2. swap(X, M) with M moved to each free bounding-box cell (the
+         collat->r4c1 refinement)
+
+    Pure structure -- no geometry.  The caller validates every candidate
+    through the full manual pipeline and adopts only strict certificate
+    improvement."""
+    pos = {}
+    for v, cell in grid.items():
+        try:
+            cc, rr = float(cell[0]), float(cell[1])
+        except (TypeError, ValueError, IndexError):
+            return []                      # unparseable cell: skip quietly
+        if abs(cc - round(cc)) > 1e-6 or abs(rr - round(rr)) > 1e-6:
+            continue                       # half-step cell: node skipped
+        pos[v] = (int(round(cc)), int(round(rr)))
+    adj = {}
+    for a, b in edges:
+        adj.setdefault(a, set()).add(b)
+        adj.setdefault(b, set()).add(a)
+    seen = set()
+    cands = []
+    occupied = set(pos.values())
+    for (a, b) in sorted(edges):
+        if a not in pos or b not in pos:
+            continue
+        common = adj.get(a, set()) & adj.get(b, set())
+        for c in sorted(common):
+            if c not in pos:
+                continue
+            key = frozenset((a, b, c))
+            if key in seen:
+                continue
+            seen.add(key)
+            members = {a, b, c}
+            cells = [pos[m] for m in members]
+            c0 = min(p[0] for p in cells)
+            c1 = max(p[0] for p in cells)
+            r0 = min(p[1] for p in cells)
+            r1 = max(p[1] for p in cells)
+            members_set = set(members)
+            # swap partners: inside-legal nodes (ALL their neighbors are
+            # clique members -- collat-type).  They may sit outside the
+            # hull today (collat at col 2); trading places with X gives
+            # them the inside spot they are legal for, and X the exit.
+            # Nearest-to-hull first, deterministic.
+            inside_legal = []
+            for v in sorted(pos):
+                if v in members_set:
+                    continue
+                if not adj.get(v, set()) or not adj[v] <= members_set:
+                    continue
+                vc, vr = pos[v]
+                d = max(c0 - vc, vc - c1, r0 - vr, vr - r1, 0)
+                inside_legal.append((d, v))
+            inside_legal.sort()
+            for x_id, (cx, rx) in sorted(pos.items()):
+                if x_id in members_set:
+                    continue
+                if not (c0 <= cx <= c1 and r0 <= rx <= r1):
+                    continue
+                if set(adj.get(x_id, set())) <= members_set:
+                    continue               # inside-legal (collat-type)
+                free = [(cc, rr) for cc in range(c0, c1 + 1)
+                        for rr in range(r0, r1 + 1)
+                        if (cc, rr) not in occupied and (cc, rr) != (cx, rx)]
+                for _d, m in inside_legal:
+                    if m == x_id:
+                        continue
+                    mc = pos[m]
+                    cand = dict(pos)
+                    cand[x_id] = mc
+                    cand[m] = (cx, rx)
+                    if cand not in cands:
+                        cands.append(cand)
+                    for f in free:
+                        if f == mc:
+                            continue
+                        cand2 = dict(pos)
+                        cand2[x_id] = mc
+                        cand2[m] = f
+                        if cand2 not in cands:
+                            cands.append(cand2)
+    return cands[:8]
+
+
+def _ra_triangle_repair(graph, config, linestyle, manual):
+    """R-A repair harness: evaluate _ra_tri_candidates through the FULL
+    manual pipeline (layout re-entry + certificate), adopt the best
+    strictly-improving candidate.  Candidates must hold the hard gates
+    (box press 0 / anchor violations 0) -- crossings are never traded
+    for gate breaks.  Deterministic: fixed candidate order, ties keep
+    the original grid."""
+    from .metrics import certificate_auto, scene_from_auto
+
+    def _floor_of(m):
+        v4 = layout(graph, config, linestyle, manual=m, _ra_inner=True)
+        cert = certificate_auto(scene_from_auto(v4), layer="2D", graph=graph)
+        mm = cert["metrics"]
+        return (mm.get("crossings") or 0, mm.get("visual_crossings") or 0,
+                mm.get("box_press_1px") or 0,
+                mm.get("line_line_coincident_pairs") or 0,
+                mm.get("anchor_violations") or 0)
+
+    base_floor = _floor_of(manual)
+    cands = _ra_tri_candidates(manual["grid"],
+                               tuple((e.a, e.b) for e in graph.edges))
+    best = None
+    for cand in cands:
+        m2 = dict(manual)
+        m2["grid"] = {v: [c, r] for v, (c, r) in cand.items()}
+        try:
+            floor2 = _floor_of(m2)
+        except Exception:
+            continue
+        if floor2[2] or floor2[4]:
+            continue                   # hard-gate hold: never trade gates
+        if floor2 < base_floor and (best is None or floor2 < best[0]):
+            best = (floor2, m2)
+    if best is None:
+        return {"adopted": False, "floor_before": base_floor,
+                "candidates": len(cands)}
+    return {"adopted": True, "manual": best[1], "floor_before": base_floor,
+            "floor_after": best[0], "candidates": len(cands)}
+
+
 def _manual_from_grid(manual, widths, card_h):
     """Grid-form manual layout -> the x,y form _manual_positions consumes.
 
@@ -4523,7 +4664,7 @@ def manual_from_solver(graph, config: AutoConfig = None, cols: int = 9,
 
 
 def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
-           manual: dict = None):
+           manual: dict = None, _ra_inner: bool = False):
     """auto recipe entry point: graph -> a v4-compatible layout dict (with polyline/arc routing + metadata).
 
     manual: a --from-layout manual layout ({nodes: {id: x,y}, viewBox, source}).
@@ -4575,12 +4716,36 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
     # item 5: reduce the trigger-template black-box feel). Recording only — the
     # decision logic below is untouched, so non-hit paths stay byte-identical.
     if manual is not None:
+        # R-A triangle repair (jacky 2026-12-18, credit BEST case): on
+        # grid-form manuals, detect nodes pinned inside a 3-clique hull
+        # with neighbors outside it and try the bounded swap/relocation
+        # candidates through the full pipeline; adopt only strict
+        # certificate improvement with the hard gates held.  STDRAW_RA_TRI=0
+        # disables; the inner re-runs pass _ra_inner so this fires once.
+        _ra_trace = None
+        if (manual.get("nodes") is None and manual.get("grid")
+                and not _ra_inner
+                and os.environ.get("STDRAW_RA_TRI", "1") != "0"):
+            try:
+                _ra_trace = _ra_triangle_repair(graph, config, linestyle,
+                                                manual)
+            except Exception as _e:
+                import sys as _sys
+                import traceback as _tb
+                _tb.print_exc()
+                print("RA-TRI-ERR:", repr(_e), file=_sys.stderr)
+                _ra_trace = None
+            if _ra_trace and _ra_trace.get("adopted"):
+                manual = _ra_trace["manual"]
         # grid form (solver product / structure annotation): {id: [col,
         # row]} (+ optional pitch/origin) -> regularized x,y.  Explicit
         # nodes take precedence when both are present.
         if manual.get("nodes") is None and manual.get("grid"):
             manual = _manual_from_grid(manual, widths, card_h)
         pos, y, rows, from_meta = _manual_positions(nodes, widths, manual)
+        if _ra_trace:
+            from_meta["ra_triangle"] = {
+                k: v for k, v in _ra_trace.items() if k != "manual"}
         # Manual-alignment assist (jacky 2026-11-22: precision errors should
         # be CORRECTED, not preserved -- imitating human placement jitter has
         # no value): snap near-aligned hand columns/rows to their cluster
