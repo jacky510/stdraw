@@ -11,6 +11,23 @@ docs/order-reports-v1.md (one table, no implicit switches).
 import math
 
 
+def _rt_anchor_max():
+    """Single-source threshold resolver (lazy import: routing imports this
+    module's siblings, keep the report layer import-light)."""
+    from .routing import ANCHOR_SIDE_MAX
+    return ANCHOR_SIDE_MAX
+
+
+def _rt_anchor_min():
+    from .routing import ANCHOR_SIDE_MIN_PX
+    return ANCHOR_SIDE_MIN_PX
+
+
+def _rt_dense_min_deg():
+    from .routing import DENSE_MIN_DEG
+    return DENSE_MIN_DEG
+
+
 def _side_of(point, rect):
     """Which border of rect={'x','y','w','h'} the point lies on."""
     x, y, w, h = rect["x"], rect["y"], rect["w"], rect["h"]
@@ -29,11 +46,21 @@ def anchor_alloc_report(scene, nodes, edges, polys):
       per_side: {node: {side: count}} for sides with >= 1 anchor
       violations: [str...]  (per-side count > ANCHOR_PER_SIDE_MAX,
                              same-side adjacent spacing < ANCHOR_SIDE_MIN_PX)
-    Thresholds (owner caliber v2-6): <= 2 anchors per card side, >= 12px
-    same-side spacing, >= 12px near-card parallel-line clearance (reported
-    as 'parallel' violations via the sampled-line check)."""
-    ANCHOR_PER_SIDE_MAX = 2
-    ANCHOR_SIDE_MIN_PX = 12.0
+    Thresholds (R0 construction-constraint caliber, v4 plan T3 owner
+    ruling 2026-12-16; single source = routing.ANCHOR_SIDE_MAX /
+    routing.ANCHOR_SIDE_MIN_PX): <= 4 anchor units per card side, >= 12px
+    same-side spacing.  Owner ruling 2026-12-17 (definition): a mutual
+    pair's same-side endpoints are ONE anchor unit and the intra-pair
+    rail track gap is exempt from the spacing rule (R0 governs anchors of
+    DIFFERENT edges only).  Owner ruling 2026-12-17 (calibration): dense
+    families are exempt from R0 entirely (the 6px slot-grid packing is
+    the fixture-calibrated floor, ADR-0007).  The construction constraint
+    (routing.route_all) enforces the same numbers, so a violation here
+    means the honest degrade path fired (no compliant candidate existed).
+"""
+    ANCHOR_PER_SIDE_MAX = _rt_anchor_max()
+    ANCHOR_SIDE_MIN_PX = _rt_anchor_min()
+    DENSE_MIN_DEG = _rt_dense_min_deg()
     PARALLEL_MIN_PX = 12.0
     if len(nodes) < 10:
         # golden-safe emission scope: the golden small-ring baselines carry
@@ -41,6 +68,23 @@ def anchor_alloc_report(scene, nodes, edges, polys):
         # anchor_alloc caliber is measured for the n>=10 deliveries this
         # round targets (docs/order-reports-v1.md section 1)
         return None
+    deg = {}
+    for e in edges:
+        deg[e["a"]] = deg.get(e["a"], 0) + 1
+        deg[e["b"]] = deg.get(e["b"], 0) + 1
+    if deg and max(deg.values()) >= DENSE_MIN_DEG:
+        # dense exemption (owner ruling 2026-12-17): nothing to report
+        return None
+    # mutual-pair unit keys (definition ruling): both directions present;
+    # normalized (min, max) key so the REVERSE edge carries the unit too
+    dirset = {(e["a"], e["b"]) for e in edges}
+    mutual = {}
+    for k, e in enumerate(edges):
+        a, b = e["a"], e["b"]
+        key = (min(a, b), max(a, b))
+        if key[0] != key[1] and (key[0], key[1]) in dirset \
+                and (key[1], key[0]) in dirset:
+            mutual[k] = key
     per_side = {}
     for i, e in enumerate(edges):
         poly = polys[i] if i < len(polys) else None
@@ -49,26 +93,61 @@ def anchor_alloc_report(scene, nodes, edges, polys):
         for v, p in ((e["a"], poly[0]), (e["b"], poly[-1])):
             rect = nodes[v]
             side = _side_of(p, rect)
-            per_side.setdefault(v, {}).setdefault(side, []).append(p)
+            per_side.setdefault(v, {}).setdefault(side, []).append((p, i))
     violations = []
     min_spacing = None
     for v in sorted(per_side):
+        rect = nodes[v]
         for side in sorted(per_side[v]):
-            pts = sorted(per_side[v][side], key=lambda p: (p[0] + p[1]))
-            n = len(pts)
+            pts = sorted(per_side[v][side],
+                         key=lambda pi: (pi[0][0] + pi[0][1]))
+            # unit merge: a mutual pair's same-side endpoints are ONE unit
+            units = []
+            for _p, i in pts:
+                pk = mutual.get(i)
+                if pk is not None and pk in units:
+                    continue
+                units.append(pk or ("solo", i))
+            n = len(units)
             if n > ANCHOR_PER_SIDE_MAX:
                 violations.append("%s side %s: %d anchors (max %d)"
                                   % (v, side, n, ANCHOR_PER_SIDE_MAX))
-            for p, q in zip(pts, pts[1:]):
-                d = abs((q[0] - p[0]) + (q[1] - p[1]))
+
+            def _tangent(p, _rect=rect, _side=side):
+                # same-side spacing caliber = the routing single source
+                # (routing._endpoint_side): pure tangent offset along the
+                # border.  |dx+dy| cancels when dx/dy have opposite signs
+                # (endpoints sitting slightly inside the border, e.g.
+                # golden-point anchors) and reported phantom spacings
+                # (measured 10.5 reported vs 13.5 true, 2026-12-17).
+                if _side in ("N", "S"):
+                    return p[0] - _rect["x"]
+                return p[1] - _rect["y"]
+
+            for (p, i), (q, j) in zip(pts, pts[1:]):
+                d = abs(_tangent(q) - _tangent(p))
                 if min_spacing is None or d < min_spacing:
                     min_spacing = d
+                if mutual.get(i) is not None and \
+                        mutual.get(i) == mutual.get(j):
+                    # intra-pair rail track gap: exempt (definition ruling)
+                    continue
                 if d < ANCHOR_SIDE_MIN_PX:
                     violations.append("%s side %s: anchor spacing %.1fpx "
                                       "(min %.0f)" % (v, side, d,
                                                       ANCHOR_SIDE_MIN_PX))
-    counts = {v: {side: len(pts) for side, pts in d.items()}
-              for v, d in per_side.items()}
+    counts = {}
+    for v, d in per_side.items():
+        row = {}
+        for side, pts in d.items():
+            units = []
+            for _p, i in pts:
+                pk = mutual.get(i)
+                if pk is not None and pk in units:
+                    continue
+                units.append(pk or ("solo", i))
+            row[side] = len(units)
+        counts[v] = row
     if not violations:
         # golden-safe emission: a clean allocation emits NO report row
         return None

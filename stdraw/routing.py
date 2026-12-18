@@ -503,6 +503,56 @@ DENSE_FAN_STEP = 12.0        # dense-branch fan slot step (gate table #3)
 DENSE_GRID_STEP = 6.0        # dense slot grid step (gate table #0 / er layer)
 DENSE_CAP_PER_SLOT = 4       # per-slot sharing hard cap (Q4; exceed = honest degrade)
 DENSE_SLOT_SEP_MIN = 6.0     # dense adjacent distinct-slot separation (gate table #4)
+
+# R0 anchor-allocation construction constraint (v4 plan T3, owner ruling
+# 2026-12-16; family-wide, docs/order-reports-v1.md): every delivered
+# endpoint allocation keeps <= ANCHOR_SIDE_MAX anchors per card side with
+# >= ANCHOR_SIDE_MIN_PX same-side adjacent spacing.  Construction-time
+# caliber (round-3 decision: candidate filtering breaks already-passing
+# metrics into cascade repairs): in route_all a candidate that violates
+# the constraint only wins when NO compliant candidate exists, and
+# side-split variants (anchors on the other facing sides of the same box,
+# same mid-band caliber as _band_clamp_pt) are generated before an
+# over-limit output is ever selected.  Byte-stable by construction: when
+# the legacy winner already complies, the compliant-best IS the legacy
+# winner (same first-minimum caliber, same candidate order).
+ANCHOR_SIDE_MAX = 4
+ANCHOR_SIDE_MIN_PX = 12.0
+
+# Legacy-caliber suspension (T3 rework round 3, 2026-12-18).  The
+# placement-feedback consumers -- _polish's routing-cost hill-climb and
+# the layered gated-reorder trigger / candidate gate tuples -- measure
+# ROUTING HARD GATES to steer node placement.  Feeding them R0-filtered
+# routes distorts both the hill-climb cost landscape and the trigger
+# (measured: random-n10-i04 polish walk-away + 24px repack, crossings
+# 2 -> 4 with r0_records EMPTY -- the constraint never overrode a
+# candidate, it only poisoned the placement objective).  During the
+# block the construction filter is suspended; R0 exit compliance stays
+# with the delivery chain (fresh route_all at delivery, anchor_snap R0
+# gates, anchor_alloc_reseat, joint recovery).  This is a routing-
+# caliber context, not a layout parameter.
+ROUTING_LEGACY_CALIBER = False
+
+
+def _r0_construction_active(n_nodes):
+    """Construction-filter switch read by route_all (single source)."""
+    return (n_nodes >= 10 and not ROUTING_LEGACY_CALIBER)
+
+
+class legacy_caliber:
+    """Context manager: suspend the R0 construction filter (see the
+    ROUTING_LEGACY_CALIBER comment above).  Deterministic, no RNG."""
+
+    def __enter__(self):
+        global ROUTING_LEGACY_CALIBER
+        ROUTING_LEGACY_CALIBER = True
+        return self
+
+    def __exit__(self, *exc):
+        global ROUTING_LEGACY_CALIBER
+        ROUTING_LEGACY_CALIBER = False
+        return False
+
 DENSE_SPOKE_STRAIGHT_PENALTY = 120.0
 # dense radial contract: hub spokes deliver as STRAIGHT lines (the radial
 # reading; operator form-correctness gate 2026-11-15).  Arc / vg / poly
@@ -953,6 +1003,13 @@ class Router:
         # abolished / sharing cap exceeded); layout_auto lifts them into
         # meta.dense_mode for the certificate pass-through.
         self.dense_degrade = []
+        # R0 construction-constraint records (v4 T3): r0_records = edges
+        # whose delivered choice was overridden by the constraint ("filter"
+        # = compliant natural candidate preferred over a violating winner;
+        # "split" = side-split candidate chosen); r0_degrade = edges with
+        # NO compliant candidate anywhere (honest, reported onward).
+        self.r0_records = []
+        self.r0_degrade = []
         mutual = set()
         for a, b in edges:
             if (b, a) in set(edges) and a < b:
@@ -1010,6 +1067,218 @@ class Router:
             return [p[0], cy + max(-lim, min(lim, p[1] - cy))]
         lim = hw / 2
         return [cx + max(-lim, min(lim, p[0] - cx)), p[1]]
+
+    # -- R0 anchor-allocation construction constraint (v4 plan T3) --
+
+    def _endpoint_side(self, v, p):
+        """(side, tangent offset) of a border endpoint p on box v.
+
+        Same side classifier as _dense_on_grid (border-band membership);
+        the tangent offset is the coordinate along the border from the box
+        center, which equals the |dx|+|dy| spacing the anchor_alloc report
+        measures on same-side points."""
+        cx, cy, hw, hh = self.N[v]
+        if abs(abs(p[0] - cx) - hw) <= abs(abs(p[1] - cy) - hh):
+            return ("E" if p[0] >= cx else "W"), p[1] - cy
+        return ("S" if p[1] >= cy else "N"), p[0] - cx
+
+    def _r0_pair_key(self, i):
+        """Mutual-pair unit key of edge i (None when i is not a mutual
+        pair member).  Owner ruling 2026-12-17 (definition): the mutual
+        straight-rail / offset-pair (edgestyle.RAIL_SEP_MIN, offset-pair
+        sep 4~9px) is a per-edge dual-line style -- a pair's same-side
+        endpoints are ONE R0 anchor unit and the intra-pair track gap is
+        exempt from ANCHOR_SIDE_MIN_PX (R0 governs anchors of DIFFERENT
+        edges only)."""
+        a, b = self.edges[i]
+        key = (min(a, b), max(a, b))
+        return key if key in self.mutual else None
+
+    def _r0_occ_from_routed(self, routed, skip=()):
+        """{(box, side): [(tangent offset, edge idx)]} over already-routed
+        endpoints (edge indexes in ``skip`` excluded).  ``routed`` maps
+        edge idx -> delivered points list (route_all incremental caliber).
+        Edge identity is kept for the mutual-pair unit merge (owner
+        ruling 2026-12-17: _r0_pair_key)."""
+        occ = {}
+        for j, pts in routed.items():
+            if j in skip or not pts:
+                continue
+            a, b = self.edges[j]
+            for v, p in ((a, pts[0]), (b, pts[-1])):
+                side, t = self._endpoint_side(v, p)
+                occ.setdefault((v, side), []).append((t, j))
+        return occ
+
+    def _r0_side_free(self, occ, v, side, t, pair_key=None):
+        """Would one more endpoint at tangent offset ``t`` on (v, side)
+        keep the R0 constraint?  (cap <= ANCHOR_SIDE_MAX counting mutual
+        pairs as ONE unit, spacing >= ANCHOR_SIDE_MIN_PX against every
+        endpoint of a DIFFERENT unit -- the mutual-pair rail track gap is
+        exempt, owner ruling 2026-12-17)."""
+        lst = occ.get((v, side), ())
+        # occupancy entries are (t, edge_idx) or (t, edge_idx, end)
+        # (reseat's _scan carries the end) -- index, don't unpack
+        units = set(self._r0_pair_key(o[1]) or ("solo", o[1]) for o in lst)
+        if pair_key is not None and pair_key in units:
+            # own pair already present: the rail endpoint adds no unit
+            return len(units) <= ANCHOR_SIDE_MAX
+        if len(units) >= ANCHOR_SIDE_MAX:
+            return False
+        for o in lst:
+            t_o, j = o[0], o[1]
+            if pair_key is not None and self._r0_pair_key(j) == pair_key:
+                continue  # intra-pair rail track gap: exempt
+            if abs(t - t_o) < ANCHOR_SIDE_MIN_PX - 1e-9:
+                return False
+        return True
+
+    def _r0_ok(self, occ, a, pa, b, pb, i=None):
+        """R0 compliance of a candidate's two endpoints under occupancy
+        (``i`` = edge index, for the mutual-pair unit key)."""
+        pk = self._r0_pair_key(i) if i is not None else None
+        for v, p in ((a, pa), (b, pb)):
+            side, t = self._endpoint_side(v, p)
+            if not self._r0_side_free(occ, v, side, t, pk):
+                return False
+        return True
+
+    def _r0_point_ok(self, routes, i_self, v, x, y):
+        """R0 check for ONE candidate endpoint against the CURRENT routes
+        (anchor_snap caliber): every OTHER edge's current endpoints on the
+        same box side must keep cap + spacing.  Read-only, deterministic."""
+        if self.dense:
+            # owner ruling 2026-12-17 (calibration): the dense family's
+            # 6px slot-grid packing is the fixture-calibrated floor
+            # (ADR-0007, fan-d17); R0 governs non-dense families only
+            return True
+        side, t = self._endpoint_side(v, (x, y))
+        pk = self._r0_pair_key(i_self)
+        units = set()
+        for j, r in routes.items():
+            if j == i_self:
+                continue
+            pts = r.get("points") if isinstance(r, dict) else None
+            if not pts:
+                continue
+            a, b = self.edges[j]
+            jk = self._r0_pair_key(j)
+            for w, q in ((a, pts[0]), (b, pts[-1])):
+                if w != v:
+                    continue
+                s2, t2 = self._endpoint_side(v, q)
+                if s2 != side:
+                    continue
+                units.add(jk or ("solo", j))
+                if pk is not None and jk == pk:
+                    continue  # intra-pair rail track gap: exempt
+                if abs(t2 - t) < ANCHOR_SIDE_MIN_PX - 1e-9:
+                    return False
+        if pk is not None and pk in units:
+            # own pair already present: the rail endpoint adds no unit
+            return len(units) <= ANCHOR_SIDE_MAX
+        return len(units) < ANCHOR_SIDE_MAX
+
+    def _r0_split_sides(self, v, w):
+        """Deterministic side order for side-splitting: the side facing w
+        first, then the sides whose outward normal has a positive dot with
+        the direction to w (a line from such a side leaves the box cleanly),
+        then the remainder."""
+        cx, cy = self.N[v][0], self.N[v][1]
+        dx = self.N[w][0] - cx
+        dy = self.N[w][1] - cy
+        dirs = {"N": (0.0, -1.0), "S": (0.0, 1.0),
+                "E": (1.0, 0.0), "W": (-1.0, 0.0)}
+        scored = sorted(dirs, key=lambda s: (
+            -(dirs[s][0] * dx + dirs[s][1] * dy), s))
+        return scored
+
+    def _r0_split_slots(self, v, w, occ, pair_key=None):
+        """Compliant (side, anchor) slots on box v for side-splitting:
+        deterministic side order (_r0_split_sides), and per side a
+        deterministic tangent-offset ladder (base = mid-band clamp of the
+        w projection, then +/- 12px steps, clamped into the border minus
+        3px inset) filtered by the R0 occupancy.  Returns up to four
+        (side, point) slots -- distinct slots guarantee distinct anchor
+        positions (no two split edges of one side share a point)."""
+        cx, cy, hw, hh = self.N[v]
+        wx, wy = self.N[w][0], self.N[w][1]
+        slots = []
+        for s in self._r0_split_sides(v, w):
+            if s in ("N", "S"):
+                half, base = hw, wx - cx
+            else:
+                half, base = hh, wy - cy
+            lim = half - 3.0
+            base = max(-(half / 2.0), min(half / 2.0, base))
+            for t in [base] + [sgn * k for k in
+                               (12.0, 24.0, 36.0, 48.0) for sgn in (1, -1)]:
+                if abs(t) > lim:
+                    continue
+                if not self._r0_side_free(occ, v, s, t, pair_key):
+                    continue
+                if s in ("N", "S"):
+                    p = [cx + t, (cy - hh) if s == "N" else (cy + hh)]
+                else:
+                    p = [(cx + hw) if s == "E" else (cx - hw), cy + t]
+                slots.append((s, p))
+                break
+            if len(slots) == 4:
+                break
+        return slots
+
+    def _r0_split_candidates(self, a, b, occ, pair_key=None):
+        """Side-split candidate variants (v4 T3): line/arc/wrap candidates
+        whose anchors sit on R0-compliant OTHER sides of a/b, generated
+        only when no natural candidate complies (violation-triggered --
+        candidates are never added for compliant figures, zero byte
+        drift).  Slots come from _r0_split_slots (distinct positions,
+        deterministic ladder)."""
+        out = []
+        ends = [self._r0_split_slots(a, b, occ, pair_key),
+                self._r0_split_slots(b, a, occ, pair_key)]
+        for _, pa in ends[0]:
+            for _, pb in ends[1]:
+                vx, vy = pb[0] - pa[0], pb[1] - pa[1]
+                dist = math.hypot(vx, vy)
+                if dist < 1e-6:
+                    continue
+                # outward-departure guard: both endpoints must leave their
+                # box exterior half-plane (back-side lines pierce the box)
+                na = {"N": (0.0, -1.0), "S": (0.0, 1.0),
+                      "E": (1.0, 0.0), "W": (-1.0, 0.0)}[
+                    self._endpoint_side(a, pa)[0]]
+                nb = {"N": (0.0, -1.0), "S": (0.0, 1.0),
+                      "E": (1.0, 0.0), "W": (-1.0, 0.0)}[
+                    self._endpoint_side(b, pb)[0]]
+                if (vx * na[0] + vy * na[1]) <= 0.0:
+                    continue
+                if (-vx * nb[0] - vy * nb[1]) <= 0.0:
+                    continue
+                out.append(("line", [list(pa), list(pb)],
+                            list(pa), list(pb), None))
+                for k in (adaptive_arc_k(dist),):
+                    ux, uy = norm(-vy, vx)
+                    for s in (1, -1):
+                        ctrl = [(pa[0] + pb[0]) / 2.0 + ux * k * dist * s,
+                                (pa[1] + pb[1]) / 2.0 + uy * k * dist * s]
+                        out.append(("arc",
+                                    [list(q) for q in
+                                     quad_points(pa, ctrl, pb)],
+                                    list(pa), list(pb),
+                                    [ctrl[0], ctrl[1]]))
+                # wrap channel: perpendicular exit from each side, run in
+                # the exterior corridor, re-enter the other box (the
+                # split-side analogue of the lane/side-channel poly
+                # candidates; keeps press 0 for quadrant-mismatched splits
+                # where the straight chord would pierce its own box)
+                for off in (CLEARANCE + 8.0, CLEARANCE + 24.0):
+                    q1 = [pa[0] + na[0] * off, pa[1] + na[1] * off]
+                    q2 = [pb[0] + nb[0] * off, pb[1] + nb[1] * off]
+                    out.append(("poly", [list(pa), q1, q2, list(pb)],
+                                list(pa), list(pb)))
+        return out
+
 
     def _anchors(self, a, b, side):
         """Planned anchors on box borders. side=0 is normal; side=+/-1 separates mutual pairs by tangential offset along the border."""
@@ -6158,13 +6427,27 @@ class Router:
                     idx = 0 if end == 0 else len(routes[i]["points"]) - 1
                     p = routes[i]["points"][idx]
                     if self._anchor_at(v, p) is not None:
-                        continue
-                    if self._dense_on_grid(v, p):
-                        # dense: hub endpoint already on the slot grid —
-                        # anchored under the dense caliber; re-snapping
-                        # to the 16-set would destroy the controlled
-                        # sharing placement (fan grid slots).
-                        continue
+                        if len(self.N) >= 10 and \
+                                not self._r0_point_ok(routes, i, v,
+                                                      p[0], p[1]):
+                            # anchored but R0-violating (v4 T3): re-admit
+                            # to the sweep so the ladder relocates this
+                            # end onto a compliant anchor (>= 12px from
+                            # its neighbours); n < 10 keeps the frozen
+                            # golden caliber verbatim
+                            pass
+                        else:
+                            continue
+                    elif self._dense_on_grid(v, p):
+                        if self._r0_point_ok(routes, i, v, p[0], p[1]):
+                            # dense: hub endpoint already on the slot grid —
+                            # anchored under the dense caliber; re-snapping
+                            # to the 16-set would destroy the controlled
+                            # sharing placement (fan grid slots).
+                            continue
+                        # on-grid but R0-violating (v4 T3): the R0
+                        # constraint outranks the dense slot-grid caliber
+                        # (family-wide R0, owner ruling 2026-12-16)
                     before_pts = [list(q) for q in routes[i]["points"]]
                     before_ctrl = (list(routes[i]["ctrl"])
                                    if routes[i].get("ctrl") is not None else None)
@@ -6183,6 +6466,14 @@ class Router:
                     for aid, ax, ay in cands:
                         if occ.get((v, aid)):
                             continue  # occupied by another edge endpoint
+                        if len(self.N) >= 10 and \
+                                not self._r0_point_ok(routes, i, v, ax, ay):
+                            # R0 anchor-allocation construction constraint
+                            # (v4 T3, n >= 10 scope): a snap that would
+                            # create a >4-per-side or <12px same-side
+                            # allocation is refused; the nearest-first
+                            # ladder keeps searching.
+                            continue
                         dxa, dya = ax - before_pts[idx][0], ay - before_pts[idx][1]
                         geo_cands = []   # [(dense_points, ctrl_or_None), ...]
                         if before_ctrl is not None:
@@ -6761,6 +7052,1055 @@ class Router:
                     report["failures"] = [
                         f for f in report["failures"] if f != fail]
 
+    def _cert_clearance(self, routes):
+        """Certificate-caliber clearance per edge (rework round 3):
+        min distance from each edge's sampled polyline to every OTHER
+        box rect (same geometry the delivered certificate gates).
+        {edge idx: min_clear or None}.  Deterministic, read-only."""
+        out = {}
+        _ch = 44.0
+        for i in sorted(routes):
+            pts = routes[i]["points"]
+            if not pts:
+                continue
+            step = 6.0
+            samp = []
+            for k in range(len(pts) - 1):
+                ax, ay = pts[k]
+                bx, by = pts[k + 1]
+                d = math.hypot(bx - ax, by - ay)
+                n = max(1, int(d / step))
+                for t in range(n + 1):
+                    samp.append((ax + (bx - ax) * t / n,
+                                 ay + (by - ay) * t / n))
+            a, b = self.edges[i]
+            best = None
+            for v, n in self.N.items():
+                if v in (a, b):
+                    continue
+                x0, x1 = n[0] - n[2], n[0] + n[2]
+                y0, y1 = n[1] - _ch / 2.0, n[1] + _ch / 2.0
+                dm = 1e9
+                for (px, py) in samp:
+                    dx = max(x0 - px, 0.0, px - x1)
+                    dy = max(y0 - py, 0.0, py - y1)
+                    dm = min(dm, math.hypot(dx, dy))
+                best = dm if best is None else min(best, dm)
+            out[i] = best
+        return out
+    def repair_vg_consistency(self, routes, frozen=()):
+        """Rework round 3: vg geometry identity guard.  A vg-kind route
+        whose stored points diverge from the dense_geometry
+        re-derivation of its own vg_corners/vg_fillets (bookkeeping lost
+        by a points-only update somewhere up-chain; measured i11
+        N02->N04: 20.4px path_d/verify deviation) is re-planned as a
+        fresh visibility-graph route between its delivered endpoints
+        (both on-border).  The replan is accepted only when the
+        whole-edge G-SNAP no-worse gate passes; otherwise the original
+        is kept verbatim.  Deterministic; no-op when every vg route is
+        self-consistent."""
+        repaired = 0
+        for i in sorted(routes):
+            if i in frozen:
+                continue
+            r = routes[i]
+            if r.get("kind") != "vg" or not r.get("points"):
+                continue
+            corners = r.get("vg_corners")
+            fillets = r.get("vg_fillets")
+            consistent = False
+            if corners and fillets is not None:
+                pts2 = [list(q) for q in
+                        _vis.dense_geometry(corners, fillets)]
+                if len(pts2) == len(r["points"]):
+                    consistent = all(
+                        abs(p[0] - q[0]) <= 0.5 and abs(p[1] - q[1]) <= 0.5
+                        for p, q in zip(pts2, r["points"]))
+            if consistent:
+                continue
+            pa, pb = r["points"][0], r["points"][-1]
+            a, b = self.edges[i]
+            ok_border = True
+            for v, q in ((a, pa), (b, pb)):
+                cx, cy, hw, hh = self.N[v]
+                dx = max(abs(q[0] - cx) - hw, 0.0)
+                dy = max(abs(q[1] - cy) - hh, 0.0)
+                if math.hypot(dx, dy) > 0.5:
+                    ok_border = False
+                    break
+            if not ok_border:
+                continue
+            rects = [n for vv, n in self.N.items()
+                     if vv not in (a, b)]
+            before = self._edge_stats(i, routes)
+            own_before = self._own_press(i, routes)
+            sib_before = self._sibling_cross(i, routes)
+            before_coi = self._coincide_max_span(i, routes)
+            old = dict(r)
+            done = False
+            for c in (self.cl + VG_PAD, self.cl + VG_PAD + PAIR_VG_OFF):
+                route = _vis.plan_route(pa, pb, rects, c)
+                if not route:
+                    continue
+                pts_n = [list(q) for q in route["dense"]]
+                if math.hypot(pts_n[0][0] - pa[0], pts_n[0][1] - pa[1]) > 0.5 \
+                        or math.hypot(pts_n[-1][0] - pb[0],
+                                      pts_n[-1][1] - pb[1]) > 0.5:
+                    continue
+                r["points"] = pts_n
+                r["vg_corners"] = [list(q) for q in route["corner_pts"]]
+                r["vg_fillets"] = [dict(f) for f in route["fillets"]]
+                after = self._edge_stats(i, routes)
+                if _gates.edge_gate_check(
+                        self, i, routes,
+                        _gates.GateBaseline(stats={i: before},
+                                            own={i: own_before},
+                                            sib={i: sib_before},
+                                            coi={i: before_coi}),
+                        _gates.SNAP, stats=after):
+                    repaired += 1
+                    done = True
+                    break
+                r["points"] = [list(q) for q in old["points"]]
+                r["vg_corners"] = old.get("vg_corners")
+                r["vg_fillets"] = old.get("vg_fillets")
+            if done:
+                continue
+        return repaired
+
+
+
+    def anchor_alloc_reseat(self, routes, frozen=()):
+        """Final construction-stage R0 enforcement (v4 plan T3).
+
+        Violation-triggered (compliant deliveries are untouched, byte
+        identical): computes the delivered per-(box, side) allocation and,
+        for every violating side, reseats the give-way endpoints onto
+        compliant slots -- same-side ladder positions first, then the
+        facing-side split slots (the side-split channel of the owner
+        caliber).  Geometry moves in the anchor_snap tier-1 style (arc
+        ctrl lockstep + Bezier re-discretization, poly via translation,
+        vg corner surgery + fillet re-derivation) under the full
+        G-SNAP delivery-gate discipline (press / crossings / clearance /
+        departure angle / mutual separation / own-box / sibling /
+        coincidence all no-worse); a gate-refused reseat rolls back and
+        is reported honestly.  User-designated ends (``ua_ends``),
+        waypoint-kind and frozen edges are exempt.  Deterministic:
+        fixed violation order + fixed slot ladder, no RNG.
+        """
+        report = {"reseated": 0, "failures": []}
+        if len(self.N) < 10:
+            # golden-safe scope (same as the anchor_alloc report item):
+            # golden-8 small-ring baselines are byte-frozen and untouched
+            return report
+        if self.dense:
+            # owner ruling 2026-12-17 (calibration): the dense family's
+            # 6px slot-grid packing is the fixture-calibrated floor
+            # (ADR-0007, fan-d17); R0 governs non-dense families only --
+            # dense deliveries keep their placement verbatim
+            return report
+
+        # integrity snapshots (rework round 3): per-edge pre-reseat
+        # geometry -- the final scan restores any edge the ladder left
+        # with off-border endpoints (never deliver broken geometry)
+        _snap0 = {}
+        for _i in sorted(routes):
+            r0i = routes[_i]
+            _snap0[_i] = {"points": [list(p) for p in r0i["points"]],
+                          "ctrl": (list(r0i["ctrl"])
+                                   if r0i.get("ctrl") is not None else None),
+                          "vg_corners": ([list(p) for p in r0i["vg_corners"]]
+                                         if r0i.get("vg_corners") else None),
+                          "vg_fillets": ([dict(f) for f in r0i["vg_fillets"]]
+                                         if r0i.get("vg_fillets") else None)}
+
+        def _scan():
+            occ = {}
+            for i in sorted(routes):
+                if i in frozen:
+                    continue
+                pts = routes[i]["points"]
+                a, b = self.edges[i]
+                for end, v, p in ((0, a, pts[0]), (1, b, pts[-1])):
+                    side, t = self._endpoint_side(v, p)
+                    occ.setdefault((v, side), []).append((t, i, end))
+            return occ
+
+        def _viol_ends(occ):
+            ends = []
+            seen = set()
+            for (v, side) in sorted(occ):
+                lst = sorted(occ[(v, side)])
+                # unit merge (owner ruling 2026-12-17, definition): a
+                # mutual pair's same-side endpoints are ONE R0 unit (the
+                # rail track gap is a per-edge dual-line style, not an
+                # R0 violation); eviction order follows the sorted
+                # tangent list (dict insertion order, deterministic)
+                units = {}
+                for t, i, end in lst:
+                    pk = self._r0_pair_key(i) or ("solo", i)
+                    units.setdefault(pk, []).append((t, i, end))
+                if len(units) > ANCHOR_SIDE_MAX:
+                    for pk in list(units)[ANCHOR_SIDE_MAX:]:
+                        for t, i, end in units[pk]:
+                            if (i, end) not in seen:
+                                seen.add((i, end))
+                                ends.append((i, end, v))
+                for (t1, i1, e1), (t2, i2, e2) in zip(lst, lst[1:]):
+                    if abs(t2 - t1) < ANCHOR_SIDE_MIN_PX - 1e-9:
+                        if i1 != i2 and \
+                                self._r0_pair_key(i1) is not None and \
+                                self._r0_pair_key(i1) == \
+                                self._r0_pair_key(i2):
+                            # intra-pair rail track gap: exempt
+                            continue
+                        give = (i2, e2) if (i2, e2) > (i1, e1) else (i1, e1)
+                        if give not in seen:
+                            seen.add(give)
+                            ends.append((give[0], give[1], v))
+            return ends
+
+        for _sweep in range(6):
+            occ = _scan()
+            viol = _viol_ends(occ)
+            if not viol:
+                break
+            changed = False
+            for i, end, v in sorted(viol):
+                _ua = routes[i].get("ua_ends") or {}
+                if routes[i].get("kind") == "waypoints" or \
+                        _ua.get(0 if end == 0 else 1) or i in frozen:
+                    continue
+                pts = routes[i]["points"]
+                idx = 0 if end == 0 else len(pts) - 1
+                p = pts[idx]
+                side, t0 = self._endpoint_side(v, p)
+                cx, cy, hw, hh = self.N[v]
+                # tangent bound: N/S borders run along x (bounded by hw),
+                # E/W borders run along y (bounded by hh)
+                lim = (hw if side in ("N", "S") else hh) - 3.0
+                # slot candidates: FULL deterministic same-side scan (2px
+                # grid over [-lim, lim] -- the compliant windows on a
+                # crowded side can be narrower than the 12px step around
+                # the current position) + facing-side split slots.
+                # Nearest-first, then (rank, offset) -- deterministic.
+                s_order = {s: r for r, s in enumerate(
+                    self._r0_split_sides(v, v))}
+                occ_f = {k: list(lst) for k, lst in occ.items()}
+                # candidates carry their OWN side: (rank, side, tangent) --
+                # same-side slots (rank 0) and facing-side split slots
+                # (rank >= 1).  q_new is built in the SLOT's frame.
+                cands = [(0, side, t)
+                         for t in range(-int(lim), int(lim) + 1, 2)]
+                for s, q in self._r0_split_slots(
+                        v, self.edges[i][1] if end == 0 else self.edges[i][0],
+                        occ_f, self._r0_pair_key(i)):
+                    if s == side:
+                        continue
+                    if s in ("N", "S"):
+                        tq = q[0] - cx
+                    else:
+                        tq = q[1] - cy
+                    cands.append((1 + s_order.get(s, 9), s, tq))
+                cands.sort(key=lambda c: (abs(c[2] - t0), c))
+                before_pts = [list(q) for q in pts]
+                before_ctrl = (list(routes[i]["ctrl"])
+                               if routes[i].get("ctrl") is not None else None)
+                before_vg = ([list(q) for q in routes[i]["vg_corners"]],
+                             [dict(f) for f in routes[i]["vg_fillets"]]) \
+                    if routes[i].get("kind") == "vg" else None
+                before = self._edge_stats(i, routes)
+                own_before = self._own_press(i, routes)
+                sib_before = self._sibling_cross(i, routes)
+                before_coi = self._coincide_max_span(i, routes)
+                applied = False
+                _dbg(lambda _i=i, _e=end, _v=v, _p=p, _s=side, _t=t0,
+                     _l=lim, _c=cands[:6]: (
+                    "  [reseatdbg2] edge %d end=%d v=%s p=%s side=%s t0=%.1f "
+                    "lim=%.1f cands=%s box=%s"
+                    % (_i, _e, _v, _p, _s, _t, _l, _c, self.N[_v])))
+                for _rank, c_side, tnew in cands:
+                    if c_side in ("N", "S"):
+                        q_new = [cx + tnew, (cy - hh) if c_side == "N"
+                                 else (cy + hh)]
+                    else:
+                        q_new = [(cx + hw) if c_side == "E" else (cx - hw),
+                                 cy + tnew]
+                    if abs(q_new[0] - p[0]) < 1e-9 and \
+                            abs(q_new[1] - p[1]) < 1e-9:
+                        continue
+                    # R0 compliance of the target slot vs the OTHER
+                    # endpoints (self excluded via occupancy rebuild)
+                    occ2 = _scan()
+                    lst2 = [(t, jj, ee) for (t, jj, ee)
+                            in occ2.get((v, c_side), [])
+                            if not (jj == i and ee == end)]
+                    pk_i = self._r0_pair_key(i)
+                    units2 = set(self._r0_pair_key(jj) or ("solo", jj)
+                                 for _t, jj, _e in lst2)
+                    if pk_i is not None and pk_i in units2:
+                        # own pair already on this side: adds no unit
+                        if len(units2) > ANCHOR_SIDE_MAX:
+                            continue
+                    elif len(units2) >= ANCHOR_SIDE_MAX:
+                        continue
+                    if any(abs(tnew - t) < ANCHOR_SIDE_MIN_PX - 1e-9
+                           for t, jj, _e in lst2
+                           if pk_i is None or
+                           self._r0_pair_key(jj) != pk_i):
+                        continue
+                    dxa, dya = q_new[0] - p[0], q_new[1] - p[1]
+                    if before_ctrl is not None:
+                        oid = len(before_pts) - 1 - idx
+                        ctrl = [before_ctrl[0] + dxa, before_ctrl[1] + dya]
+                        p0 = before_pts[oid]
+                        routes[i]["points"] = [list(q) for q in
+                                               quad_points(p0, ctrl, q_new)]
+                        routes[i]["ctrl"] = ctrl
+                    elif routes[i].get("kind") == "vg":
+                        corners = [list(q) for q in routes[i]["vg_corners"]]
+                        cidx = 0 if idx == 0 else len(corners) - 1
+                        jj1 = 1 if cidx == 0 else len(corners) - 2
+                        corners[cidx] = [q_new[0], q_new[1]]
+                        if len(corners) > 2:
+                            corners[jj1] = [corners[jj1][0] + dxa,
+                                            corners[jj1][1] + dya]
+                        rects_vg = [n for vv, n in self.N.items()
+                                    if vv not in (self.edges[i][0],
+                                                  self.edges[i][1])]
+                        fillets, _cp = _vis.smooth_corners(
+                            corners, rects_vg, self.cl + VG_PAD)
+                        routes[i]["points"] = [
+                            [px, py] for px, py in
+                            _vis.dense_geometry(corners, fillets)]
+                        routes[i]["vg_corners"] = corners
+                        routes[i]["vg_fillets"] = fillets
+                    else:
+                        new_pts = [list(q) for q in before_pts]
+                        if routes[i].get("kind") in ("poly", "wrap") \
+                                and len(new_pts) > 2:
+                            j1 = 1 if idx == 0 else len(new_pts) - 2
+                            new_pts[j1] = [new_pts[j1][0] + dxa,
+                                           new_pts[j1][1] + dya]
+                        new_pts[idx] = [q_new[0], q_new[1]]
+                        routes[i]["points"] = new_pts
+                    after = self._edge_stats(i, routes)
+                    ok = _gates.edge_gate_check(
+                        self, i, routes,
+                        _gates.GateBaseline(stats={i: before},
+                                            own={i: own_before},
+                                            sib={i: sib_before},
+                                            coi={i: before_coi}),
+                        _gates.SNAP, stats=after)
+                    if not ok:
+                        _dbg(lambda _i=i, _a=after, _b=before, _t=tnew: (
+                            "  [reseatdbg] %s end=%s t %.1f->%.1f "
+                            "press %s<=%s clr %s ang %s cross %s<=%s "
+                            "msep %s own %s<=%s sib %s<=%s coi %.1f->%.1f "
+                            "cert %s -> REFUSED"
+                            % ("%s->%s" % self.edges[_i], "a" if idx == 0
+                               else "b", t0, _t,
+                               _a[0], _b[0], _a[1], _a[2], _a[3], _b[3],
+                               _a[4], self._own_press(_i, routes),
+                               own_before, self._sibling_cross(_i, routes),
+                               sib_before, self._coincide_max_span(_i, routes),
+                               before_coi, self._cert_angle_ok(_i, routes))))
+                    else:
+                        _dbg(lambda _i=i, _e=end, _s=c_side, _t=tnew,
+                             _q=q_new: (
+                            "  [reseatdbg] MOVE %s end=%s side=%s t->%.1f "
+                            "q=%s kind=%s" % (
+                                "%s->%s" % self.edges[_i],
+                                "a" if _e == 0 else "b", _s, _t, _q,
+                                routes[_i].get("kind"))))
+                        report["reseated"] += 1
+                        changed = True
+                        applied = True
+                        break
+                    # vg whole-edge replan fallback (tier-2 style): the
+                    # translated straight/arc line can legitimately fail
+                    # clearance/coincidence against neighbours on a crowded
+                    # side -- re-plan the whole edge as a visibility-graph
+                    # route from the new slot to the UNMOVED other endpoint
+                    # (both inflation tiers, same as _snap_joint_detour)
+                    _a, _b = self.edges[i]
+                    q_far = before_pts[-1 - idx]
+                    rects_vg2 = [n for vv, n in self.N.items()
+                                 if vv not in (_a, _b)]
+                    old_route = dict(routes[i])
+                    for c in (self.cl + VG_PAD,
+                              self.cl + VG_PAD + PAIR_VG_OFF):
+                        # endpoint ORDER law: points[0] on box a, points[-1]
+                        # on box b (check.py gate 4) -- plan the route in
+                        # EDGE direction (never reverse the result: fillet
+                        # dicts carry orientation fields and a list reverse
+                        # breaks G1; measured: 144.9 deg discontinuity)
+                        p_first, p_last = (q_new, q_far) if idx == 0 else \
+                            (q_far, q_new)
+                        route = _vis.plan_route(p_first, p_last, rects_vg2, c)
+                        if not route:
+                            continue
+                        pts_n = [list(pp) for pp in route["dense"]]
+                        # fillet smoothing may shave the corners: the
+                        # delivered endpoints must sit exactly on the
+                        # slot / far border points (a clamp would break
+                        # G1 -- skip the candidate instead)
+                        if math.hypot(pts_n[0][0] - p_first[0],
+                                      pts_n[0][1] - p_first[1]) > 0.5 \
+                                or math.hypot(pts_n[-1][0] - p_last[0],
+                                              pts_n[-1][1] - p_last[1]) > 0.5:
+                            continue
+                        routes[i] = {
+                            "kind": "vg",
+                            "points": pts_n,
+                            "press": 0, "min_clear": None, "cross": 0,
+                            "cross_edges": 0, "ang_a": 0.0, "ang_b": 0.0,
+                            "vg_corners": [list(pp) for pp in
+                                           route["corner_pts"]],
+                            "vg_fillets": [dict(f) for f in
+                                           route["fillets"]],
+                            "anchor_alloc_replan": True}
+                        after = self._edge_stats(i, routes)
+                        ok = _gates.edge_gate_check(
+                            self, i, routes,
+                            _gates.GateBaseline(stats={i: before},
+                                                own={i: own_before},
+                                                sib={i: sib_before},
+                                                coi={i: before_coi}),
+                            _gates.SNAP, stats=after)
+                        if ok:
+                            report["reseated"] += 1
+                            if self.dense:
+                                report["dense_reseated"] += 1
+                            changed = True
+                            applied = True
+                            _dbg(lambda _i=i, _e=end, _s=side, _t=tnew,
+                                 _q=q_new: (
+                                "  [reseatdbg] MOVE-vg %s end=%s side=%s "
+                                "t->%.1f q=%s" % (
+                                    "%s->%s" % self.edges[_i],
+                                    "a" if _e == 0 else "b", _s, _t, _q)))
+                            break
+                        routes[i] = old_route
+                if applied:
+                    break
+                # rollback (the refused candidate's translated geometry is
+                # undone; the delivered state stays the pre-reseat one)
+                routes[i]["points"] = [list(q) for q in before_pts]
+                if before_ctrl is not None:
+                    routes[i]["ctrl"] = list(before_ctrl)
+                if before_vg is not None:
+                    routes[i]["vg_corners"] = [list(q) for q
+                                               in before_vg[0]]
+                    routes[i]["vg_fillets"] = [dict(f) for f
+                                               in before_vg[1]]
+                if not applied:
+                    report["failures"].append(
+                        {"edge": "%s->%s" % self.edges[i],
+                         "end": "a" if end == 0 else "b"})
+                if "%s->%s" % self.edges[i] == "crowding->awareness":
+                    _dbg(lambda _i=i, _e=end, _a=applied, _p=routes[i]["points"][idx]: (
+                        "  [reseatdbg2] edge %d end=%d OUTCOME applied=%s "
+                        "p'=%s" % (_i, _e, _a, _p)))
+            if not changed:
+                break
+        # Final integrity scan (rework round 3): every delivered
+        # endpoint must sit on its OWN box border (<= 0.5px).  A ladder
+        # channel that leaves an edge off-border (wrong-box slot,
+        # shaved fillet) is restored to its pre-reseat snapshot -- the
+        # honest fallback is the pre-reseat geometry (gate-clean, only
+        # R0-non-compliant), never a broken delivery.
+        for _i in sorted(routes):
+            if _i in frozen:
+                continue
+            _r = routes[_i]
+            _pts = _r["points"]
+            _bad = False
+            for _end, _v in ((0, self.edges[_i][0]),
+                             (1, self.edges[_i][1])):
+                _p = _pts[0] if _end == 0 else _pts[-1]
+                _cx, _cy, _hw, _hh = self.N[_v]
+                _dx = max(abs(_p[0] - _cx) - _hw, 0.0)
+                _dy = max(abs(_p[1] - _cy) - _hh, 0.0)
+                if math.hypot(_dx, _dy) > 0.5:
+                    _bad = True
+                    break
+            if _bad and _i in _snap0:
+                _s = _snap0[_i]
+                _r["points"] = [list(p) for p in _s["points"]]
+                if _s["ctrl"] is not None:
+                    _r["ctrl"] = list(_s["ctrl"])
+                if _s["vg_corners"] is not None:
+                    _r["vg_corners"] = [list(p) for p in _s["vg_corners"]]
+                    _r["vg_fillets"] = [dict(f) for f in _s["vg_fillets"]]
+                report["failures"].append(
+                    {"edge": "%s->%s" % self.edges[_i],
+                     "reason": "integrity: off-border endpoint, restored"})
+
+        # Phase 2 (rework round 3): quality-triggered endpoint ladder.
+        # An R0 re-anchored edge can still deliver a sub-clearance route
+        # (the compliant-best is penalty minimization, not gate-clean;
+        # measured: i07 N00->N02 8.9px vs N03 -- its compliant subset
+        # holds no candidate that is both clearance- and angle-clean).
+        # Walk the same slot ladder for such edges; take only moves that
+        # STRICTLY improve the edge min_clear under the full G-SNAP
+        # no-worse gate + R0 point check.  No-op on clean deliveries.
+        _base_mc = self._cert_clearance(routes)
+        for _j in list(_base_mc):
+            if _base_mc[_j] is None:
+                _base_mc[_j] = 1e9
+        for qi in sorted(routes):
+            if qi in frozen:
+                continue
+            info_q = routes[qi]
+            if info_q.get("kind") == "waypoints" or \
+                    (info_q.get("ua_ends") or {}):
+                continue
+            # certificate caliber (rework round 3, v2): the route
+            # min_clear field is a stricter routing measure -- gating on
+            # it dragged certificate-clean edges into the ladder and
+            # wrecked the real geometry (measured i02 20.1 -> 6.8)
+            mc = _base_mc.get(qi, 1e9)
+            if mc >= self.cl - 0.5:
+                continue
+            qa, qb = self.edges[qi]
+            pts_q = info_q["points"]
+            before_q = self._edge_stats(qi, routes)
+            for qend, qv in ((0, qa), (1, qb)):
+                idx_q = 0 if qend == 0 else len(pts_q) - 1
+                p_q = pts_q[idx_q]
+                _snap_q = {"points": [list(p) for p in pts_q],
+                           "ctrl": (list(info_q["ctrl"])
+                                    if info_q.get("ctrl") is not None
+                                    else None),
+                           "vg_corners": ([list(p) for p in
+                                           info_q["vg_corners"]]
+                                          if info_q.get("vg_corners")
+                                          else None),
+                           "vg_fillets": ([dict(f) for f in
+                                           info_q["vg_fillets"]]
+                                          if info_q.get("vg_fillets")
+                                          else None)}
+                side_q, t_q = self._endpoint_side(qv, p_q)
+                cx_q, cy_q, hw_q, hh_q = self.N[qv]
+                lim_q = (hw_q if side_q in ("N", "S") else hh_q) - 3.0
+                pk_q = self._r0_pair_key(qi)
+                applied_q = False
+                for t_new in sorted(range(-int(lim_q), int(lim_q) + 1, 2),
+                                    key=lambda d: (abs(d - t_q), d)):
+                    if abs(t_new - t_q) < 1e-9:
+                        continue
+                    _occ_q = self._r0_occ_from_routed(
+                        {j: r["points"] for j, r in routes.items()},
+                        skip={qi})
+                    if not self._r0_side_free(
+                            _occ_q, qv, side_q, float(t_new), pk_q):
+                        continue
+                    if side_q in ("N", "S"):
+                        q_new = [cx_q + t_new,
+                                 (cy_q - hh_q) if side_q == "N"
+                                 else (cy_q + hh_q)]
+                    else:
+                        q_new = [(cx_q + hw_q) if side_q == "E"
+                                 else (cx_q - hw_q), cy_q + t_new]
+                    if not self._r0_point_ok(routes, qi, qv,
+                                             q_new[0], q_new[1]):
+                        continue
+                    if self._joint_move_endpoint(routes, qi, qend, q_new):
+                        _mc2 = self._cert_clearance(routes)
+                        _tgt = _mc2.get(qi)
+                        _others_ok = True
+                        for _j2 in routes:
+                            if _j2 == qi:
+                                continue
+                            _m2 = _mc2.get(_j2)
+                            _floor = max(_base_mc.get(_j2, 1e9), self.cl)
+                            if _m2 is not None and _m2 < _floor - 1e-6:
+                                _others_ok = False
+                                break
+                        if (_others_ok and _tgt is not None
+                                and _tgt > mc + 1e-6):
+                            report["reseated"] += 1
+                            applied_q = True
+                            break
+                        # not an improvement: byte-for-byte restore
+                        routes[qi]["points"] = [list(p) for p
+                                                in _snap_q["points"]]
+                        if _snap_q["ctrl"] is not None:
+                            routes[qi]["ctrl"] = list(_snap_q["ctrl"])
+                        if _snap_q["vg_corners"] is not None:
+                            routes[qi]["vg_corners"] = [
+                                list(p) for p in _snap_q["vg_corners"]]
+                            routes[qi]["vg_fillets"] = [
+                                dict(f) for f in _snap_q["vg_fillets"]]
+                if applied_q:
+                    break
+
+        return report
+
+    # -- R0 ruling 2026-12-17 (3): whole-side joint rearrangement --
+
+    @staticmethod
+    def _r0_metric(info):
+        """Deterministic delivered-metric key: (crossings, -min_clear);
+        a swap must strictly improve it (no byte churn for ties)."""
+        mc = info.get("min_clear")
+        return (info.get("cross", 0),
+                -(mc if mc is not None else 9999.0))
+
+    def _joint_eval_best(self, i, routes):
+        """(best, best_r0) candidate evaluation of edge i against the
+        CURRENT delivered routes (route_all caliber: same candidate
+        pool, same scoring, incremental R0 occupancy)."""
+        a, b = self.edges[i]
+        routed_segs = {}
+        sib = None
+        for j in sorted(routes):
+            if j == i:
+                continue
+            pts = routes[j].get("points")
+            if not pts:
+                continue
+            segs = list(zip(pts[:-1], pts[1:]))
+            bb = [(min(p[0], q[0]), min(p[1], q[1]),
+                   max(p[0], q[0]), max(p[1], q[1]))
+                  for p, q in segs]
+            routed_segs[j] = (segs, bb)
+            if self.eidx.get((b, a)) == j:
+                sib = sample_polyline(pts, step=12)
+        r0_occ = self._r0_occ_from_routed(
+            {j: routes[j]["points"] for j in routes if j != i and
+             routes[j].get("points")})
+        best = None
+        best_r0 = None
+        for cand in self._candidates(a, b, i):
+            sc, info = self._evaluate(cand, a, b, routed_segs, sib,
+                                      honest=self.presets is not None)
+            if info is None:
+                continue
+            if best is None or sc < best[0] - EPS:
+                best = (sc, cand, info)
+            if (best_r0 is None or sc < best_r0[0] - EPS) and \
+                    self._r0_ok(r0_occ, a, cand[2], b, cand[3], i):
+                best_r0 = (sc, cand, info)
+        return best, best_r0
+
+    def _joint_swap(self, i, routes, info):
+        """Swap edge i to the candidate ``info`` under the whole-edge
+        no-worse G-SNAP gate; True when applied."""
+        before = self._edge_stats(i, routes)
+        own_before = self._own_press(i, routes)
+        sib_before = self._sibling_cross(i, routes)
+        before_coi = self._coincide_max_span(i, routes)
+        old = routes[i]
+        routes[i] = dict(info)
+        after = self._edge_stats(i, routes)
+        ok = _gates.edge_gate_check(
+            self, i, routes,
+            _gates.GateBaseline(stats={i: before}, own={i: own_before},
+                                sib={i: sib_before}, coi={i: before_coi}),
+            _gates.SNAP, stats=after)
+        if ok:
+            return True
+        routes[i] = old
+        return False
+
+    def _joint_move_endpoint(self, routes, i, end, q_new):
+        """One-neighbour endpoint move (arc ctrl lockstep / line+poly
+        translation / vg corner surgery) under the full G-SNAP no-worse
+        gate; False restores the pre-move geometry (reseat rollback
+        caliber)."""
+        pts = routes[i]["points"]
+        idx = 0 if end == 0 else len(pts) - 1
+        p = pts[idx]
+        before_pts = [list(q) for q in pts]
+        before_ctrl = (list(routes[i]["ctrl"])
+                       if routes[i].get("ctrl") is not None else None)
+        before_vg = ([list(q) for q in routes[i]["vg_corners"]],
+                     [dict(f) for f in routes[i]["vg_fillets"]]) \
+            if routes[i].get("kind") == "vg" else None
+        before = self._edge_stats(i, routes)
+        own_before = self._own_press(i, routes)
+        sib_before = self._sibling_cross(i, routes)
+        before_coi = self._coincide_max_span(i, routes)
+        dxa, dya = q_new[0] - p[0], q_new[1] - p[1]
+        if before_ctrl is not None:
+            oid = len(before_pts) - 1 - idx
+            ctrl = [before_ctrl[0] + dxa, before_ctrl[1] + dya]
+            p0 = before_pts[oid]
+            routes[i]["points"] = [list(q) for q in
+                                   quad_points(p0, ctrl, q_new)]
+            routes[i]["ctrl"] = ctrl
+        elif routes[i].get("kind") == "vg":
+            corners = [list(q) for q in routes[i]["vg_corners"]]
+            cidx = 0 if idx == 0 else len(corners) - 1
+            jj1 = 1 if cidx == 0 else len(corners) - 2
+            corners[cidx] = [q_new[0], q_new[1]]
+            if len(corners) > 2:
+                corners[jj1] = [corners[jj1][0] + dxa,
+                                corners[jj1][1] + dya]
+            rects_vg = [n for vv, n in self.N.items()
+                        if vv not in (self.edges[i][0], self.edges[i][1])]
+            fillets, _cp = _vis.smooth_corners(corners, rects_vg,
+                                               self.cl + VG_PAD)
+            routes[i]["points"] = [
+                [px, py] for px, py in _vis.dense_geometry(corners, fillets)]
+            # shaved-corner guard (rework round 3): fillet smoothing may
+            # shave the moved endpoint off its border slot -- the moved
+            # end must land exactly on q_new (same caliber as the reseat
+            # vg-replan shave skip); otherwise restore and refuse (a
+            # shaved delivery reads off-border and breaks the path_d /
+            # verify geometry identity, measured i11 N02->N04 38.3px)
+            _p_new = (routes[i]["points"][0] if idx == 0
+                      else routes[i]["points"][-1])
+            _dev = math.hypot(_p_new[0] - q_new[0],
+                              _p_new[1] - q_new[1])
+            if _dev > 0.5:
+                routes[i]["points"] = [list(q) for q in before_pts]
+                if before_ctrl is not None:
+                    routes[i]["ctrl"] = list(before_ctrl)
+                return False
+            routes[i]["vg_corners"] = corners
+            routes[i]["vg_fillets"] = fillets
+        else:
+            new_pts = [list(q) for q in before_pts]
+            if routes[i].get("kind") in ("poly", "wrap") and \
+                    len(new_pts) > 2:
+                j1 = 1 if idx == 0 else len(new_pts) - 2
+                new_pts[j1] = [new_pts[j1][0] + dxa, new_pts[j1][1] + dya]
+            new_pts[idx] = [q_new[0], q_new[1]]
+            routes[i]["points"] = new_pts
+        after = self._edge_stats(i, routes)
+        ok = _gates.edge_gate_check(
+            self, i, routes,
+            _gates.GateBaseline(stats={i: before}, own={i: own_before},
+                                sib={i: sib_before}, coi={i: before_coi}),
+            _gates.SNAP, stats=after)
+        if ok:
+            return True
+        routes[i]["points"] = [list(q) for q in before_pts]
+        if before_ctrl is not None:
+            routes[i]["ctrl"] = list(before_ctrl)
+        if before_vg is not None:
+            routes[i]["vg_corners"] = [list(q) for q in before_vg[0]]
+            routes[i]["vg_fillets"] = [dict(f) for f in before_vg[1]]
+        return False
+
+    def _joint_free_slot(self, i, routes, report, undo):
+        """Make BOTH clean-winner endpoints of edge i R0-free by jointly
+        rearranging the conflicting same-side neighbour anchors.
+        Records an undo entry per applied move; False = give up (caller
+        rolls back)."""
+        _sc, _cand, info = self._free_ctx
+        a, b = self.edges[i]
+        for end, v, q in ((0, a, info["points"][0]),
+                          (1, b, info["points"][-1])):
+            if self._r0_point_ok(routes, i, v, q[0], q[1]):
+                continue
+            side, t_star = self._endpoint_side(v, q)
+            cx, cy, hw, hh = self.N[v]
+            lim = (hw if side in ("N", "S") else hh) - 3.0
+            occ = self._r0_occ_from_routed(
+                {j: routes[j]["points"] for j in routes
+                 if j != i and routes[j].get("points")})
+            conflicts = sorted(occ.get((v, side), []),
+                               key=lambda tj: (abs(tj[0] - t_star), tj))
+            if len(conflicts) > 2 * ANCHOR_SIDE_MAX:
+                return False  # side beyond joint-repair density
+            for t2, j in conflicts:
+                if abs(t2 - t_star) >= ANCHOR_SIDE_MIN_PX - 1e-9:
+                    continue
+                a2, b2 = self.edges[j]
+                pts2 = routes[j]["points"]
+                # which end of neighbour j sits at t2 on (v, side)?
+                end2 = None
+                for e2, vv, pp in ((0, a2, pts2[0]),
+                                   (1, b2, pts2[-1])):
+                    s2, tt2 = self._endpoint_side(vv, pp)
+                    if vv == v and s2 == side and \
+                            abs(tt2 - t2) < 1e-6:
+                        end2 = e2
+                        break
+                if end2 is None:
+                    return False
+                _ua = routes[j].get("ua_ends") or {}
+                if routes[j].get("kind") == "waypoints" or \
+                        _ua.get(end2):
+                    return False  # exempt neighbour: cannot free jointly
+                sign = 1.0 if t2 >= t_star else -1.0
+                moved = False
+                base = t2 + sign * (ANCHOR_SIDE_MIN_PX
+                                    - abs(t2 - t_star))
+                t0 = max(-lim, min(lim, base))
+                t0 = sign * math.ceil(abs(t0) / 2.0) * 2.0
+                t_cur = t0
+                for _step in range(40):
+                    if abs(t_cur) > lim:
+                        break
+                    if sign > 0 and t_cur <= t_star + \
+                            ANCHOR_SIDE_MIN_PX - 1e-9:
+                        t_cur += 2.0
+                        continue
+                    if sign < 0 and t_cur >= t_star - \
+                            ANCHOR_SIDE_MIN_PX + 1e-9:
+                        t_cur -= 2.0
+                        continue
+                    if side in ("N", "S"):
+                        qn = [cx + t_cur, (cy - hh) if side == "N"
+                              else (cy + hh)]
+                    else:
+                        qn = [(cx + hw) if side == "E" else (cx - hw),
+                              cy + t_cur]
+                    if self._r0_point_ok(routes, j, v, qn[0], qn[1]):
+                        snap = {
+                            "points": [list(p) for p in pts2],
+                            "ctrl": (list(routes[j]["ctrl"])
+                                     if routes[j].get("ctrl") is not None
+                                     else None),
+                            "vg_corners": ([list(p) for p in
+                                            routes[j]["vg_corners"]]
+                                           if routes[j].get("vg_corners")
+                                           else None),
+                            "vg_fillets": ([dict(f) for f in
+                                            routes[j]["vg_fillets"]]
+                                           if routes[j].get("vg_fillets")
+                                           else None)}
+                        if self._joint_move_endpoint(routes, j, end2, qn):
+                            undo.append((j, snap))
+                            report["moved"] += 1
+                            moved = True
+                            break
+                    t_cur += sign * 2.0
+                if not moved:
+                    return False
+            if not self._r0_point_ok(routes, i, v, q[0], q[1]):
+                return False
+        return True
+    def _r0_joint_free_at(self, i, a, b, cand, out, routed, seg_cache):
+        """Construction-phase whole-side joint rearrangement (owner
+        ruling 2026-12-17 (3)): the legacy winner of edge i lost its
+        slots to the R0 constraint -- try to free BOTH endpoint slots by
+        the minimal-displacement ladder over the conflicting
+        already-routed neighbour endpoints.  Every move runs under the
+        full G-SNAP no-worse gate (the anchor_snap caliber, same as
+        _joint_move_endpoint); a refailed ladder rolls back byte for
+        byte (caller falls through to the plain override).  Cap-side
+        failures (a full side, no spacing conflict to spread) give up
+        honestly.  Deterministic: nearest-first conflict order, fixed
+        2px ladder, no RNG.  Returns True when both legacy-winner
+        endpoints are R0-compliant under the refreshed occupancy."""
+        occ = self._r0_occ_from_routed(routed, skip={i})
+        pk = self._r0_pair_key(i)
+        undo = []
+        ok_all = True
+        _mc0 = self._cert_clearance(out)
+        for _j in list(_mc0):
+            if _mc0[_j] is None:
+                _mc0[_j] = 1e9
+        for v, p_star in ((a, cand[2]), (b, cand[3])):
+            side, t_star = self._endpoint_side(v, p_star)
+            if self._r0_side_free(occ, v, side, t_star, pk):
+                continue
+            lst = sorted(occ.get((v, side), []))
+            units = set(self._r0_pair_key(o[1]) or ("solo", o[1])
+                        for o in lst)
+            if pk is not None and pk in units:
+                pass  # own pair present: only spacing can block
+            elif len(units) >= ANCHOR_SIDE_MAX:
+                ok_all = False  # cap overflow: no same-side ladder fix
+                break
+            conflicts = [o for o in lst
+                         if o[1] != i
+                         and (pk is None or self._r0_pair_key(o[1]) != pk)
+                         and abs(o[0] - t_star)
+                         < ANCHOR_SIDE_MIN_PX - 1e-9]
+            for t2, j in conflicts:
+                pts_j = out[j]["points"]
+                end2 = None
+                for e2, pp in ((0, pts_j[0]), (1, pts_j[-1])):
+                    s2, tt2 = self._endpoint_side(self.edges[j][e2], pp)
+                    if (self.edges[j][e2] == v and s2 == side
+                            and abs(tt2 - t2) < 1e-6):
+                        end2 = e2
+                        break
+                if end2 is None:
+                    ok_all = False
+                    break
+                cx, cy, hw, hh = self.N[v]
+                lim = (hw if side in ("N", "S") else hh) - 3.0
+                sign = 1.0 if t2 >= t_star else -1.0
+                moved = False
+                for _step in range(40):
+                    t_cur = t2 + sign * 2.0 * (_step + 1)
+                    if abs(t_cur) > lim:
+                        break
+                    if abs(t_cur - t_star) < ANCHOR_SIDE_MIN_PX - 1e-9:
+                        continue
+                    occ2 = self._r0_occ_from_routed(routed, skip={i})
+                    lst2 = [o for o in occ2.get((v, side), [])
+                            if o[1] != j]
+                    if any(abs(t_cur - o[0]) < ANCHOR_SIDE_MIN_PX - 1e-9
+                           and (pk is None
+                                or self._r0_pair_key(o[1]) != pk)
+                           for o in lst2):
+                        continue
+                    if side in ("N", "S"):
+                        qn = [cx + t_cur,
+                              (cy - hh) if side == "N" else (cy + hh)]
+                    else:
+                        qn = [(cx + hw) if side == "E" else (cx - hw),
+                              cy + t_cur]
+                    if self._r0_point_ok(out, j, v, qn[0], qn[1]):
+                        _snap = {"points": pts_j,
+                                 "ctrl": out[j].get("ctrl"),
+                                 "vg_corners": out[j].get("vg_corners"),
+                                 "vg_fillets": out[j].get("vg_fillets")}
+                        if self._joint_move_endpoint(out, j, end2, qn):
+                            undo.append((j, _snap))
+                            routed[j] = out[j]["points"]
+                            seg_cache.pop(j, None)
+                            moved = True
+                            break
+                if not moved:
+                    ok_all = False
+                    break
+            if not ok_all:
+                break
+        if ok_all:
+            # global certificate-caliber no-worse on the moved
+            # neighbours: the per-move gate sees the moved edge only --
+            # a neighbour's new line may graze a third box (measured
+            # i02 20.1 -> 6.8); rollback on any dip below the floor
+            _mc1 = self._cert_clearance(out)
+            for _j2, _m0 in _mc0.items():
+                _m1 = _mc1.get(_j2)
+                _floor = max(_m0, self.cl)
+                if _m1 is not None and _m1 < _floor - 1e-6:
+                    ok_all = False
+                    break
+        if ok_all:
+            occ = self._r0_occ_from_routed(routed, skip={i})
+            ok_all = self._r0_ok(occ, a, cand[2], b, cand[3], i)
+        if not ok_all:
+            # rollback every applied neighbour move (byte-for-byte)
+            for j, _s in reversed(undo):
+                out[j]["points"] = [list(p) for p in _s["points"]]
+                if _s["ctrl"] is not None:
+                    out[j]["ctrl"] = list(_s["ctrl"])
+                if _s["vg_corners"] is not None:
+                    out[j]["vg_corners"] = [list(p) for p in _s["vg_corners"]]
+                    out[j]["vg_fillets"] = [dict(f) for f in _s["vg_fillets"]]
+                routed[j] = out[j]["points"]
+                seg_cache.pop(j, None)
+            return False
+        return True
+
+
+
+    def anchor_alloc_joint_recovery(self, routes, frozen=()):
+        """Ruling 2026-12-17 (3): whole-side joint rearrangement for
+        quality recovery.
+
+        Construction-phase R0 filtering can override a cleaner legacy
+        winner (measured: random-n10-i04 crossings 2->4, i12/i15 best ->
+        uncertified, i07 clearance 8.9<16).  At the delivery chain end,
+        for every overridden edge (r0_records): re-evaluate the full
+        candidate pool against the CURRENT delivered routes; when a
+        compliant candidate is strictly better, swap it in under the
+        whole-edge no-worse gate; when only the UNconstrained clean
+        winner is better, JOINTLY rearrange its conflicting same-side
+        neighbour anchors (minimal displacement ladder, each move gated,
+        rollback on failure) and re-evaluate before swapping.  Every
+        delivered swap is R0-compliant; a refused recovery rolls back
+        byte-for-byte.  Golden-safe: n < 10 no-op; dense families are
+        exempt (ruling 2026-12-17 (2)).  Deterministic: record order,
+        fixed ladders, no RNG."""
+        report = {"attempted": 0, "recovered": [], "moved": 0,
+                  "failures": []}
+        if len(self.N) < 10 or self.dense or not self.r0_records:
+            return report
+        targets = []
+        for rec in self.r0_records:
+            s = rec.get("edge") or ""
+            if "->" not in s:
+                continue
+            sa, sb = s.split("->", 1)
+            i = self.eidx.get((sa, sb))
+            if i is None or i in frozen:
+                continue
+            if routes[i].get("ua_ends") or \
+                    routes[i].get("kind") == "waypoints":
+                continue
+            targets.append(i)
+        # quality-recovery trigger (ruling 2026-12-17 (3), round 2): the
+        # R0 snap gate can also relocate an endpoint WITHOUT a route_all
+        # override record (measured: i04 crossings 2->4 / gf0->1, i07
+        # clearance 8.9<16 -- no records, pure snap-gate refusals), so
+        # every delivered edge with a crossing or a sub-clearance minimum
+        # is a recovery candidate too (deterministic index order)
+        _seen = set(targets)
+        for i in sorted(routes):
+            if i in frozen or i in _seen:
+                continue
+            inf = routes[i]
+            if inf.get("ua_ends") or inf.get("kind") == "waypoints":
+                continue
+            if (inf.get("cross") or 0) > 0 or (
+                    inf.get("min_clear") is not None
+                    and inf.get("min_clear") < self.cl - 0.5):
+                targets.append(i)
+                _seen.add(i)
+        for i in targets:
+            report["attempted"] += 1
+            if self._joint_recover_edge(i, routes, report):
+                report["recovered"].append("%s->%s" % self.edges[i])
+        return report
+
+    def _joint_recover_edge(self, i, routes, report):
+        delivered = routes[i]
+        best, best_r0 = self._joint_eval_best(i, routes)
+        if best is None:
+            return False
+        recovered = False
+        # case 1: a compliant candidate is already strictly better
+        if best_r0 is not None and \
+                self._r0_metric(best_r0[2]) < self._r0_metric(delivered):
+            recovered = self._joint_swap(i, routes, dict(best_r0[2]))
+        if not recovered:
+            # case 2: only the unconstrained clean winner is better --
+            # free its endpoint slots by the joint same-side rearrangement
+            if self._r0_metric(best[2]) < self._r0_metric(delivered):
+                self._free_ctx = (best[0], best[1], best[2])
+                undo = []
+                ok = self._joint_free_slot(i, routes, report, undo)
+                if ok:
+                    _b2, best_r0_2 = self._joint_eval_best(i, routes)
+                    if best_r0_2 is not None and \
+                            self._r0_metric(best_r0_2[2]) < \
+                            self._r0_metric(delivered) and \
+                            self._joint_swap(i, routes,
+                                             dict(best_r0_2[2])):
+                        recovered = True
+                if not recovered and undo:
+                    # rollback every applied neighbour move (byte-for-byte)
+                    for j, snap in reversed(undo):
+                        routes[j]["points"] = [list(p) for p
+                                               in snap["points"]]
+                        if snap["ctrl"] is not None:
+                            routes[j]["ctrl"] = list(snap["ctrl"])
+                        if snap["vg_corners"] is not None:
+                            routes[j]["vg_corners"] = [list(p)
+                                                       for p in
+                                                       snap["vg_corners"]]
+                            routes[j]["vg_fillets"] = [dict(f)
+                                                       for f in
+                                                       snap["vg_fillets"]]
+                    report["moved"] -= len(undo)
+                    report["failures"].append(
+                        {"edge": "%s->%s" % self.edges[i],
+                         "moved": len(undo)})
+        return recovered
+
     # -- main entry --
     def route_all(self):
         """Two-pass routing: pass one routes each edge in order; pass two re-evaluates every edge against "the other edges already routed" and swaps in improvements.
@@ -6795,6 +8135,24 @@ class Router:
                     if self.eidx.get((b, a)) == j:
                         sib = sample_polyline(rpts, step=12)
                 best = None
+                # R0 anchor-allocation construction constraint (v4 T3):
+                # occupancy of the already-routed endpoints, per (box,
+                # side); the compliant-best tracks the same first-minimum
+                # caliber over the compliant subset.  When the legacy
+                # winner complies, compliant-best IS the legacy winner
+                # (bitwise-identical selection -- zero drift for clean
+                # figures).  Scope n >= 10 (the same golden-safe emission
+                # scope as the anchor_alloc report item, docs/
+                # order-reports-v1.md section 1): the golden-8 small-ring
+                # baselines are byte-frozen and stay untouched.  Dense
+                # families are exempt (owner ruling 2026-12-17: the 6px
+                # slot-grid packing is the fixture-calibrated floor,
+                # ADR-0007; R0 governs non-dense families only).
+                r0_active = _r0_construction_active(len(self.N)) \
+                    and not self.dense
+                r0_occ = (self._r0_occ_from_routed(routed, skip={i})
+                          if r0_active else {})
+                best_r0 = None
                 for cand in self._candidates(a, b, i):
                     # P1 T12 exact branch-and-bound: every non-negative
                     # score term (press / crossings / clearance / pair
@@ -6813,14 +8171,87 @@ class Router:
                     # limits-to-growth figure: the mutual-pair wrap /
                     # polyline channels (fixed +200 / +40 type cost) are
                     # pruned as soon as one clean line/arc exists.
+                    _r0_ref = None
                     if best is not None:
+                        _r0_ref = best[0]
+                    if best_r0 is not None and \
+                            (_r0_ref is None or best_r0[0] < _r0_ref):
+                        _r0_ref = best_r0[0]
+                    if _r0_ref is not None:
                         lb = self._cand_lb(cand, a, b)
-                        if lb >= best[0] - EPS + 1e-6:
+                        if lb >= _r0_ref - EPS + 1e-6:
                             continue
                     sc, info = self._evaluate(cand, a, b, routed_segs, sib,
                                               honest=self.presets is not None)
                     if info is not None and (best is None or sc < best[0] - EPS):
                         best = (sc, cand, info)
+                    if r0_active and info is not None and \
+                            (best_r0 is None or sc < best_r0[0] - EPS) and \
+                            self._r0_ok(r0_occ, a, cand[2], b, cand[3], i):
+                        best_r0 = (sc, cand, info)
+                if r0_active and best_r0 is None and \
+                        not (self.presets and i in self.presets):
+                    # No compliant natural candidate: side-split variants
+                    # (v4 T3 -- anchors on the other facing sides of the
+                    # same box; preset edges are exempt, their anchors are
+                    # user-authority assignments).
+                    for cand in self._r0_split_candidates(
+                            a, b, r0_occ, self._r0_pair_key(i)):
+                        sc, info = self._evaluate(cand, a, b, routed_segs,
+                                                  sib)
+                        if info is not None and (best_r0 is None or
+                                                 sc < best_r0[0] - EPS) and \
+                                self._r0_ok(r0_occ, a, cand[2], b, cand[3], i):
+                            best_r0 = (sc, cand, info)
+                _joint_kept = False
+                if best_r0 is not None and best is not None and \
+                        best_r0[1] is not best[1] and \
+                        best_r0[0] > best[0] + EPS and \
+                        not (self.presets and i in self.presets):
+                    # Owner ruling 2026-12-17 (3), construction phase:
+                    # before accepting a worse compliant candidate, try
+                    # to free the legacy winner's slots by the whole-side
+                    # joint rearrangement (gated moves, rollback on
+                    # failure -- the plain override below is unchanged).
+                    if self._r0_joint_free_at(i, a, b, best[1], out,
+                                              routed, seg_cache):
+                        occ_j = self._r0_occ_from_routed(routed, skip={i})
+                        _rs = {}
+                        for j, rpts in routed.items():
+                            if j == i:
+                                continue
+                            _segs = list(zip(rpts[:-1], rpts[1:]))
+                            _rs[j] = (_segs,
+                                      [(min(p[0], q[0]), min(p[1], q[1]),
+                                        max(p[0], q[0]), max(p[1], q[1]))
+                                       for p, q in _segs])
+                        sc_j, info_j = self._evaluate(best[1], a, b,
+                                                      _rs, sib)
+                        if info_j is not None and \
+                                self._r0_ok(occ_j, a, best[1][2],
+                                            b, best[1][3], i) and \
+                                sc_j <= best_r0[0] + EPS:
+                            self.r0_records.append(
+                                {"edge": "%s->%s" % (a, b),
+                                 "mode": "joint",
+                                 "score": (round(sc_j, 2),
+                                           round(best[0], 2))})
+                            best = (sc_j, best[1], info_j)
+                            _joint_kept = True
+                if best_r0 is not None and (best is None or
+                                            best_r0[1] is not best[1]) \
+                        and not _joint_kept:
+                    # constraint overrode the legacy winner
+                    self.r0_records.append(
+                        {"edge": "%s->%s" % (a, b),
+                         "mode": ("split" if best is None or
+                                  best_r0[0] > best[0] + EPS else "filter"),
+                         "score": (round(best_r0[0], 2),
+                                   round(best[0], 2) if best else None)})
+                    best = best_r0
+                elif best_r0 is None and r0_active:
+                    # honest degrade: no compliant candidate exists anywhere
+                    self.r0_degrade.append({"edge": "%s->%s" % (a, b)})
                 if best is None:
                     cand = self._candidates(a, b, i)[0]
                     sc, info = self._evaluate(cand, a, b, routed_segs, sib)

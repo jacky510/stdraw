@@ -1619,6 +1619,12 @@ def _delivery_chain_probe(nodes_px, edges, cfg, engine="ring-construct"):
     _rail_rec = router.apply_axis_rail(routes, lens_pairs=(),
                                        frozen=set(), mode="on_failure")
     router.rail_report = _rail_rec
+    # R0 final reseat parity (v4 T3): the probe must score the geometry
+    # the delivery would render (the main chain reseats after
+    # mutual_form_normalize; probe chain has no lens channel, tail = rail)
+    router.reseat_report = router.anchor_alloc_reseat(routes, frozen=set())
+    router.joint_report = router.anchor_alloc_joint_recovery(
+        routes, frozen=set())
     return router, routes, snap
 
 
@@ -2904,86 +2910,99 @@ def _place_layered(st):
     # ③b local polish (small graphs <=10 nodes): hill-climbing horizontal shifts on routing ground-truth total cost, explicitly
     # feeding routing feasibility (press/clearance/crossings) back into the placement layer
     if len(core) <= 10:
-        # exact-memo cache shared by both polish passes and the
-        # gated-block routers (fresh per layout call; with it the
-        # delivered bytes are identical, construction-guaranteed)
-        _ec = EvalCache()
-        pos, _sc, _rt = _polish(core, edges, rows, pos, y,
-                                widths, card_h, cfg, eval_cache=_ec)
-        # -- WS3 routing-quality rework (random dense graphs: check1 crossings>2 / check3 clearance<16): when a routing hard gate fails, the
-        #    layout bottleneck is not the router (the graph is planar but the placement pushes topological interleaving pairs to 3+, and greedy
-        #    routing can only dodge some of them) but the "row assignment + in-row order". Trigger a deterministic (row, order) reorder -> 24px
-        #    repack -> hard-gate polish, and pick the better of it and the original placement under the same evaluation caliber (never worse
-        #    than the baseline). Gated trigger: layouts whose hard gates already pass (the entire classic domain, existing passing cases) get
-        #    zero perturbation, output byte-for-byte unchanged.
-        _r0 = Router({v: (pos[v], y[v], widths[v], card_h) for v in nodes},
-                     edges, cfg.clearance, cfg.pitch, eval_cache=_ec)
-        _routes0 = _r0.route_all()
-        _pairs0 = _r0.final_crossing_pairs(_routes0)
-        _clrbad0 = sum(1 for _i in _routes0.values()
-                       if _i.get("min_clear") is not None
-                       and _i["min_clear"] < cfg.clearance - 1e-6)
-        _angbad0 = sum(1 for _i in _routes0.values()
-                       if min(_i.get("ang_a", ANCHOR_MIN_DEG),
-                              _i.get("ang_b", ANCHOR_MIN_DEG)) < ANCHOR_MIN_DEG - 1e-9)
-        _pressbad0 = sum(1 for _i in _routes0.values() if _i.get("press", 0))
-        if _pairs0 > 2 or _clrbad0 or _angbad0 or _pressbad0:
-            # The router layer's second move: joint rerouting of crossing pairs (breaks the mutual-local-optimum deadlock). quality=True is what
-            # expands the stair candidate pool - gated path only; the normal path (including polish's _route_total) keeps the historical
-            # candidate pool, zero perturbation for passing cases.
-            _rq = Router({v: (pos[v], y[v], widths[v], card_h) for v in nodes},
-                         edges, cfg.clearance, cfg.pitch, quality=True,
-                         eval_cache=_ec)
-            _routesA = _rq.joint_reroute(dict(_routes0))
-            _pairsA = _rq.final_crossing_pairs(_routesA)
-            _clrbadA = sum(1 for _i in _routesA.values()
+        # placement-feedback caliber (T3 rework round 3): the polish
+        # routing-cost hill-climb and the gated-reorder trigger /
+        # candidate gate tuples measure the LEGACY routing hard
+        # gates; the R0 construction filter is suspended here (it
+        # poisoned the placement objective: i04 polish walk-away
+        # + repack, crossings 2->4 with ZERO override records) and
+        # stays enforced at the delivery chain exit (fresh route_all,
+        # anchor_snap R0 gates, anchor_alloc_reseat, joint recovery).
+        _routing.ROUTING_LEGACY_CALIBER = True
+        try:
+            # exact-memo cache shared by both polish passes and the
+            # gated-block routers (fresh per layout call; with it the
+            # delivered bytes are identical, construction-guaranteed)
+            _ec = EvalCache()
+            pos, _sc, _rt = _polish(core, edges, rows, pos, y,
+                                    widths, card_h, cfg, eval_cache=_ec)
+            # -- WS3 routing-quality rework (random dense graphs: check1 crossings>2 / check3 clearance<16): when a routing hard gate fails, the
+            #    layout bottleneck is not the router (the graph is planar but the placement pushes topological interleaving pairs to 3+, and greedy
+            #    routing can only dodge some of them) but the "row assignment + in-row order". Trigger a deterministic (row, order) reorder -> 24px
+            #    repack -> hard-gate polish, and pick the better of it and the original placement under the same evaluation caliber (never worse
+            #    than the baseline). Gated trigger: layouts whose hard gates already pass (the entire classic domain, existing passing cases) get
+            #    zero perturbation, output byte-for-byte unchanged.
+            _r0 = Router({v: (pos[v], y[v], widths[v], card_h) for v in nodes},
+                         edges, cfg.clearance, cfg.pitch, eval_cache=_ec)
+            _routes0 = _r0.route_all()
+            _pairs0 = _r0.final_crossing_pairs(_routes0)
+            _clrbad0 = sum(1 for _i in _routes0.values()
                            if _i.get("min_clear") is not None
                            and _i["min_clear"] < cfg.clearance - 1e-6)
-            _angbadA = sum(1 for _i in _routesA.values()
+            _angbad0 = sum(1 for _i in _routes0.values()
                            if min(_i.get("ang_a", ANCHOR_MIN_DEG),
                                   _i.get("ang_b", ANCHOR_MIN_DEG)) < ANCHOR_MIN_DEG - 1e-9)
-            _pressbadA = sum(1 for _i in _routesA.values() if _i.get("press", 0))
-            _gate0 = (_pairs0, _clrbad0, _angbad0, _pressbad0)
-            _best = (_gate0, None, None, None, _routes0)
-            if (_pairsA, _clrbadA, _angbadA, _pressbadA) < _best[0]:
-                _best = ((_pairsA, _clrbadA, _angbadA, _pressbadA), pos, y, rows, _routesA)
-            # The layout layer's second move: deterministic (row, order) reorder -> 24px repack -> hard-gate polish
-            # -> routing -> joint reroute
-            _order2 = _reorder_rows(edges, rows)
-            _pos2 = _repack_x(_order2, widths, cfg)
-            _y2 = dict(y)
-            for _r, _vs in enumerate(_order2):
-                for _v in _vs:
-                    _y2[_v] = cfg.top + _r * cfg.pitch
-            _pos2, _sc2, _rt2 = _polish(core, edges, _order2, _pos2,
-                                        _y2, widths, card_h, cfg,
-                                        hard_gates=True, eval_cache=_ec)
-            # ref-scrubbed: isolated nodes are not in rows (delivered on the top parking strip); the gated reorder reorders only core -
-            # parking-strip coordinates are carried back as-is, so the Router's all-node keys stay complete (legacy gap: on graphs
-            # with isolated nodes the gated path raised KeyError on first trigger)
-            for _v in deg0:
-                _pos2.setdefault(_v, pos[_v])
-            _r2 = Router({v: (_pos2[v], _y2[v], widths[v], card_h)
-                          for v in nodes}, edges, cfg.clearance, cfg.pitch,
-                         quality=True, eval_cache=_ec)
-            _rt2 = _r2.route_all()
-            _rt2 = _r2.joint_reroute(dict(_rt2))
-            _pairs2 = _r2.final_crossing_pairs(_rt2)
-            _clrbad2 = sum(1 for _i in _rt2.values()
-                           if _i.get("min_clear") is not None
-                           and _i["min_clear"] < cfg.clearance - 1e-6)
-            _angbad2 = sum(1 for _i in _rt2.values()
-                           if min(_i.get("ang_a", ANCHOR_MIN_DEG),
-                                  _i.get("ang_b", ANCHOR_MIN_DEG)) < ANCHOR_MIN_DEG - 1e-9)
-            _pressbad2 = sum(1 for _i in _rt2.values() if _i.get("press", 0))
-            if (_pairs2, _clrbad2, _angbad2, _pressbad2) < _best[0]:
-                _best = ((_pairs2, _clrbad2, _angbad2, _pressbad2),
-                         _pos2, _y2, _order2, _rt2)
-            if _best[1] is None:
-                _routes_final = _best[4]      # placement unchanged but the routes were swapped for better ones
-            elif _best[0] < _gate0:
-                pos, y, rows = _best[1], _best[2], _best[3]
-                _routes_final = _best[4]
+            _pressbad0 = sum(1 for _i in _routes0.values() if _i.get("press", 0))
+            if _pairs0 > 2 or _clrbad0 or _angbad0 or _pressbad0:
+                # The router layer's second move: joint rerouting of crossing pairs (breaks the mutual-local-optimum deadlock). quality=True is what
+                # expands the stair candidate pool - gated path only; the normal path (including polish's _route_total) keeps the historical
+                # candidate pool, zero perturbation for passing cases.
+                _rq = Router({v: (pos[v], y[v], widths[v], card_h) for v in nodes},
+                             edges, cfg.clearance, cfg.pitch, quality=True,
+                             eval_cache=_ec)
+                _routesA = _rq.joint_reroute(dict(_routes0))
+                _pairsA = _rq.final_crossing_pairs(_routesA)
+                _clrbadA = sum(1 for _i in _routesA.values()
+                               if _i.get("min_clear") is not None
+                               and _i["min_clear"] < cfg.clearance - 1e-6)
+                _angbadA = sum(1 for _i in _routesA.values()
+                               if min(_i.get("ang_a", ANCHOR_MIN_DEG),
+                                      _i.get("ang_b", ANCHOR_MIN_DEG)) < ANCHOR_MIN_DEG - 1e-9)
+                _pressbadA = sum(1 for _i in _routesA.values() if _i.get("press", 0))
+                _gate0 = (_pairs0, _clrbad0, _angbad0, _pressbad0)
+                _best = (_gate0, None, None, None, _routes0)
+                if (_pairsA, _clrbadA, _angbadA, _pressbadA) < _best[0]:
+                    _best = ((_pairsA, _clrbadA, _angbadA, _pressbadA), pos, y, rows, _routesA)
+                # The layout layer's second move: deterministic (row, order) reorder -> 24px repack -> hard-gate polish
+                # -> routing -> joint reroute
+                _order2 = _reorder_rows(edges, rows)
+                _pos2 = _repack_x(_order2, widths, cfg)
+                _y2 = dict(y)
+                for _r, _vs in enumerate(_order2):
+                    for _v in _vs:
+                        _y2[_v] = cfg.top + _r * cfg.pitch
+                _pos2, _sc2, _rt2 = _polish(core, edges, _order2, _pos2,
+                                            _y2, widths, card_h, cfg,
+                                            hard_gates=True, eval_cache=_ec)
+                # ref-scrubbed: isolated nodes are not in rows (delivered on the top parking strip); the gated reorder reorders only core -
+                # parking-strip coordinates are carried back as-is, so the Router's all-node keys stay complete (legacy gap: on graphs
+                # with isolated nodes the gated path raised KeyError on first trigger)
+                for _v in deg0:
+                    _pos2.setdefault(_v, pos[_v])
+                _r2 = Router({v: (_pos2[v], _y2[v], widths[v], card_h)
+                              for v in nodes}, edges, cfg.clearance, cfg.pitch,
+                             quality=True, eval_cache=_ec)
+                _rt2 = _r2.route_all()
+                _rt2 = _r2.joint_reroute(dict(_rt2))
+                _pairs2 = _r2.final_crossing_pairs(_rt2)
+                _clrbad2 = sum(1 for _i in _rt2.values()
+                               if _i.get("min_clear") is not None
+                               and _i["min_clear"] < cfg.clearance - 1e-6)
+                _angbad2 = sum(1 for _i in _rt2.values()
+                               if min(_i.get("ang_a", ANCHOR_MIN_DEG),
+                                      _i.get("ang_b", ANCHOR_MIN_DEG)) < ANCHOR_MIN_DEG - 1e-9)
+                _pressbad2 = sum(1 for _i in _rt2.values() if _i.get("press", 0))
+                if (_pairs2, _clrbad2, _angbad2, _pressbad2) < _best[0]:
+                    _best = ((_pairs2, _clrbad2, _angbad2, _pressbad2),
+                             _pos2, _y2, _order2, _rt2)
+                if _best[1] is None:
+                    _routes_final = _best[4]      # placement unchanged but the routes were swapped for better ones
+                elif _best[0] < _gate0:
+                    pos, y, rows = _best[1], _best[2], _best[3]
+                    _routes_final = _best[4]
+        finally:
+            _routing.ROUTING_LEGACY_CALIBER = False
+
     _timing.mark("polish_gated_reorder")
     st.pos, st.y, st.rows = pos, y, rows
     st.engine, st.pos_meta = engine, pos_meta
@@ -3485,6 +3504,36 @@ def _layout_optimize_routes(cfg, graph, manual, edges, cand):
                                               r.get("delivered_form"))
                               for r in _form_rec["pairs"]),
                   file=sys.stderr)
+        # R0 anchor-allocation final reseat (v4 plan T3): violation-
+        # triggered last-stage enforcement; a compliant delivery is
+        # untouched (byte identical).
+        _reseat = router.anchor_alloc_reseat(routes, frozen=_user_frozen)
+        router.reseat_report = _reseat
+        _timing.mark("repair:anchor_alloc_reseat")
+        # R0 ruling 2026-12-17 (3): whole-side joint rearrangement --
+        # quality recovery for construction-filtered edges (violation-
+        # triggered; a clean delivery is untouched, byte identical)
+        _joint = router.anchor_alloc_joint_recovery(routes,
+                                                    frozen=_user_frozen)
+        router.joint_report = _joint
+        _timing.mark("repair:anchor_alloc_joint_recovery")
+        # vg geometry identity guard (rework round 3): a repair pass
+        # that updates a vg route's points without its corners/fillets
+        # breaks the path_d/verify identity (measured i11 20.4px) --
+        # re-plan inconsistent vg routes from their border-exact
+        # endpoints under the whole-edge gate
+        router.repair_vg_consistency(routes, frozen=_user_frozen)
+        if _joint["recovered"] or _joint["moved"] or _joint["failures"]:
+            print("[stdraw] anchor alloc joint: %d edge(s) recovered, "
+                  "%d neighbour move(s)%s"
+                  % (len(_joint["recovered"]), _joint["moved"],
+                     ("; %d refused" % len(_joint["failures"]))
+                     if _joint["failures"] else ""), file=sys.stderr)
+        if _reseat["reseated"] or _reseat["failures"]:
+            print("[stdraw] anchor alloc reseat: %d endpoint(s) reseated%s"
+                  % (_reseat["reseated"],
+                     ("; %d gate-refused" % len(_reseat["failures"]))
+                     if _reseat["failures"] else ""), file=sys.stderr)
     return (routes, router, router_pairs, er_report, _snap_deferred,
             _dsl_recs)
 
@@ -4794,6 +4843,37 @@ def _layout_assemble_delivery(cfg, graph, manual, edges, linestyle,
                     **({"degrade": router.dense_degrade}
                        if router.dense_degrade else {})}}
               if _dense_hub is not None else {}),
+            # R0 anchor-allocation construction records (v4 plan T3, owner
+            # ruling 2026-12-16): meta pass-through only (same transport
+            # as dense_mode).  Absent when the constraint never overrode
+            # a legacy choice and never degraded (untouched figures stay
+            # byte-identical).
+            **({"anchor_alloc_construction": {
+                "rewritten": len(router.r0_records),
+                "degraded": len(router.r0_degrade),
+                **({"records": router.r0_records}
+                   if router.r0_records else {}),
+                **({"degrade": router.r0_degrade}
+                   if router.r0_degrade else {}),
+                **({"reseat": router.reseat_report}
+                   if getattr(router, "reseat_report", None)
+                   and (router.reseat_report.get("reseated")
+                        or router.reseat_report.get("failures")) else {}),
+                **({"joint": router.joint_report}
+                   if getattr(router, "joint_report", None)
+                   and (router.joint_report.get("recovered")
+                        or router.joint_report.get("moved")
+                        or router.joint_report.get("failures")) else {})}}
+              if (getattr(router, "r0_records", None)
+                  or getattr(router, "r0_degrade", None)
+                  or (getattr(router, "reseat_report", None)
+                      and (router.reseat_report.get("reseated")
+                           or router.reseat_report.get("failures")))
+                  or (getattr(router, "joint_report", None)
+                      and (router.joint_report.get("recovered")
+                           or router.joint_report.get("moved")
+                           or router.joint_report.get("failures"))))
+              else {}),
             # reverse-form gate (owner ruling; docs/adr/ADR-0009): a detected-
             # but-abandoned structural reading degrades the certificate
             # (metrics.py: grade uncertified + topology_form_fallback
@@ -5079,6 +5159,69 @@ def _nudge_v4_body(v4, cfg, graph=None):
                 r_b["via"] = old_via
         nudged -= len(batch)
 
+    # ---- R0 anchor-allocation compatibility (v4 T3, owner ruling
+    # 2026-12-17): family 2's corner-hit re-anchor must not manufacture
+    # same-side cap/spacing violations that family 3 would have to
+    # repair (measured: i12/i15 N05/N01 W 10.5px rows from an unfiltered
+    # re-anchor).  Candidate anchors that would violate R0 are skipped;
+    # mutual-pair unit caliber: a pair's same-side endpoints are ONE
+    # unit, the intra-pair rail track gap is exempt.
+    _r0f_pairs = set()
+    _r0f_dirset = {(e2["a"], e2["b"]) for e2 in edges}
+    for e2 in edges:
+        _k = (min(e2["a"], e2["b"]), max(e2["a"], e2["b"]))
+        if _k[0] != _k[1] and _k in _r0f_dirset \
+                and (_k[1], _k[0]) in _r0f_dirset:
+            _r0f_pairs.add(_k)
+
+    def _r0f_unit(i_):
+        e2 = edges[i_]
+        _k = (min(e2["a"], e2["b"]), max(e2["a"], e2["b"]))
+        return _k if _k in _r0f_pairs else ("solo", i_)
+
+    def _r0f_classify(p_, n_):
+        dx = abs(abs(p_[0] - n_["x"]) - n_["w"] / 2.0)
+        dy = abs(abs(p_[1] - n_["y"]) - _ch / 2.0)
+        if dx <= dy:
+            return ("E" if p_[0] >= n_["x"] else "W"), \
+                p_[1] - n_["y"]
+        return ("S" if p_[1] >= n_["y"] else "N"), p_[0] - n_["x"]
+
+    def _r0f_scan(skip=None):
+        occ = {}
+        for j_, e3 in enumerate(edges):
+            p3 = e3["route"]["points"]
+            for e_3, vv in ((0, e3["a"]), (1, e3["b"])):
+                if skip is not None and (j_, e_3) == skip:
+                    continue
+                n_ = nodes.get(vv)
+                if n_ is None:
+                    continue
+                q4 = p3[0] if e_3 == 0 else p3[-1]
+                s_, t_ = _r0f_classify(q4, n_)
+                occ.setdefault((vv, s_), []).append((t_, j_))
+        return occ
+
+    def _r0f_free(q_, v_, i_self, end_self):
+        """Would re-anchoring edge i_self's end to q_ keep R0 on (v_)?"""
+        n_ = nodes[v_]
+        s_, t_ = _r0f_classify(q_, n_)
+        occ = _r0f_scan(skip=(i_self, end_self))
+        lst = occ.get((v_, s_), [])
+        units = set(_r0f_unit(j_) for _t, j_ in lst)
+        pk = _r0f_unit(i_self)
+        if pk in units:
+            if len(units) > 4:
+                return False
+        elif len(units) >= 4:
+            return False
+        for _t, j_ in lst:
+            if _r0f_unit(j_) == pk:
+                continue  # intra-pair rail track gap: exempt
+            if abs(t_ - _t) < 12.0 - 1e-9:
+                return False
+        return True
+
     # ---- family 2: corner-hit re-anchor -------------------------------
     _occ = []
     for j, e2 in enumerate(edges):
@@ -5126,6 +5269,11 @@ def _nudge_v4_body(v4, cfg, graph=None):
                        for (o, jj, ee) in _occ
                        if not (jj == i and ee == end_idx)):
                     continue
+                if len(nodes) >= 10 and \
+                        not _r0f_free((ax, ay), v, i, end_idx):
+                    # R0 filter: the re-anchor must not manufacture a
+                    # same-side cap/spacing violation (ruling 2026-12-17)
+                    continue
                 lst.append((ax, ay))
             lst.sort(key=lambda q: math.hypot(q[0] - pts[end_idx][0],
                                               q[1] - pts[end_idx][1]))
@@ -5167,6 +5315,148 @@ def _nudge_v4_body(v4, cfg, graph=None):
             r_b["points"] = old_pts
         nudged -= len(batch2)
 
+    # ---- family 3: R0 anchor-allocation reseat (v4 T3, owner ruling
+    # 2026-12-17) ------------------------------------------------------
+    # the corridor nudge / corner-hit re-anchor can move an endpoint into
+    # an R0-violating same-side allocation (measured: growth-burden-10
+    # word W 9.5px after a corner-hit re-anchor); the same 2px ladder
+    # runs here with the per-move trial checks and the family-level
+    # certificate acceptance (fail set must not grow).  Mutual-pair unit
+    # caliber: a pair's same-side endpoints are ONE unit and the
+    # intra-pair rail track gap is exempt (ruling 2026-12-17 (1)).
+    _r0_pairs = set()
+    _r0_dirset = {(e2["a"], e2["b"]) for e2 in edges}
+    for e2 in edges:
+        _k = (min(e2["a"], e2["b"]), max(e2["a"], e2["b"]))
+        if _k[0] != _k[1] and _k in _r0_dirset \
+                and (_k[1], _k[0]) in _r0_dirset:
+            _r0_pairs.add(_k)
+
+    def _r0_unit(i_):
+        e2 = edges[i_]
+        _k = (min(e2["a"], e2["b"]), max(e2["a"], e2["b"]))
+        return _k if _k in _r0_pairs else ("solo", i_)
+
+    def _r0_side_of(p_, n_):
+        dx = abs(abs(p_[0] - n_["x"]) - n_["w"] / 2.0)
+        dy = abs(abs(p_[1] - n_["y"]) - _ch / 2.0)
+        if dx <= dy:
+            return "E" if p_[0] >= n_["x"] else "W"
+        return "S" if p_[1] >= n_["y"] else "N"
+
+    def _r0_scan():
+        occ = {}
+        for i_, e2 in enumerate(edges):
+            p2 = e2["route"]["points"]
+            for end_, vv in ((0, e2["a"]), (1, e2["b"])):
+                n_ = nodes.get(vv)
+                if n_ is None:
+                    continue
+                p_ = p2[0] if end_ == 0 else p2[-1]
+                s_ = _r0_side_of(p_, n_)
+                t_ = (p_[0] - n_["x"]) if s_ in ("N", "S") \
+                    else (p_[1] - n_["y"])
+                occ.setdefault((vv, s_), []).append((t_, i_, end_))
+        return occ
+
+    def _r0_violations(occ):
+        out_ = []
+        for (vv, s_) in sorted(occ):
+            lst = sorted(occ[(vv, s_)])
+            units_ = []
+            for t_, i_, _e in lst:
+                u_ = _r0_unit(i_)
+                if u_ not in units_:
+                    units_.append(u_)
+            if len(units_) > 4:
+                for u_ in units_[4:]:
+                    for t_, i_, e_ in lst:
+                        if _r0_unit(i_) == u_:
+                            out_.append(("cap", vv, s_, i_, e_))
+            for (t1, i1, e1), (t2, i2, e2) in zip(lst, lst[1:]):
+                if abs(t2 - t1) < 12.0 - 1e-9:
+                    u1, u2 = _r0_unit(i1), _r0_unit(i2)
+                    if i1 != i2 and u1 == u2 and u1 in _r0_pairs:
+                        continue  # intra-pair rail track gap: exempt
+                    give = (i2, e2) if (i2, e2) > (i1, e1) else (i1, e1)
+                    out_.append(("spacing", vv, s_, give[0], give[1]))
+        return out_
+
+    batch3 = []
+    for _sweep in range(6):
+        # golden-safe scope: n < 10 keeps the frozen golden-8 caliber
+        _sp = [v for v in _r0_violations(_r0_scan())
+               if v[0] == "spacing"] if len(nodes) >= 10 else []
+        if not _sp:
+            break
+        _kind, vv, s_, gi, ge = _sp[0]
+        r3 = edges[gi]["route"]
+        if r3.get("ctrl") is not None \
+                or r3.get("kind") not in ("line", None):
+            break  # family 3 moves straight 2-point ends only
+        pts3 = r3["points"]
+        if len(pts3) != 2:
+            break
+        p3 = pts3[ge]
+        n3 = nodes[vv]
+        t3 = (p3[0] - n3["x"]) if s_ in ("N", "S") else (p3[1] - n3["y"])
+        lim_ = (n3["w"] if s_ in ("N", "S") else _ch) / 2.0 - 3.0
+        occ3 = _r0_scan()
+        others3 = [(t_, i_, e_) for (t_, i_, e_) in occ3.get((vv, s_), [])
+                   if not (i_ == gi and e_ == ge)]
+        units3 = []
+        for t_, i_, _e in others3:
+            u_ = _r0_unit(i_)
+            if u_ not in units3:
+                units3.append(u_)
+        own_u = _r0_unit(gi)
+        if own_u in units3:
+            if len(units3) > 4:
+                break  # cap: same-side ladder cannot fix, honest report row
+        elif len(units3) >= 4:
+            break
+        moved3 = False
+        for dt3 in sorted(range(-int(lim_), int(lim_) + 1, 2),
+                          key=lambda d_: (abs(d_ - t3), d_)):
+            tt = float(dt3)
+            if abs(tt - t3) < 1e-9:
+                continue
+            if any(abs(tt - t_) < 12.0 - 1e-9
+                   for t_, i_, _e in others3
+                   if _r0_unit(i_) != own_u):
+                continue
+            if s_ in ("N", "S"):
+                q3 = [n3["x"] + tt,
+                      n3["y"] - _ch / 2.0 if s_ == "N"
+                      else n3["y"] + _ch / 2.0]
+            else:
+                q3 = [n3["x"] - n3["w"] / 2.0 if s_ == "W"
+                      else n3["x"] + n3["w"] / 2.0, n3["y"] + tt]
+            trial3 = [list(q) for q in pts3]
+            trial3[ge] = [q3[0], q3[1]]
+            tdense3 = sample_polyline([tuple(q) for q in trial3], step=4.0)
+            if not _cross_ok(gi, tdense3) \
+                    or not _press_ok(tdense3, edges[gi]) \
+                    or not _angle_ok(trial3, edges[gi]) \
+                    or not _body_ok(trial3, edges[gi]):
+                continue
+            batch3.append((gi, r3, [list(q) for q in pts3]))
+            r3["points"] = trial3
+            dense[gi] = tdense3
+            moved3 = True
+            break
+        if not moved3:
+            break  # honest: the violation stays in the report row
+    if batch3:
+        if not _family_accept():
+            for (gi, r_b, old_pts) in batch3:
+                r_b["points"] = old_pts
+            for gi, _r, _o in batch3:
+                dense[gi] = sample_polyline(
+                    [tuple(q) for q in edges[gi]["route"]["points"]],
+                    step=4.0)
+        else:
+            nudged += len(batch3)
     if nudged:
         v4.setdefault("meta", {})["final_delivery_repair"] = {
             "nudged": nudged,

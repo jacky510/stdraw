@@ -188,13 +188,16 @@ class TestOrderReports:
         nodes["a"]["x"] = 100
         nodes.update({v: {"x": 500 + 200 * j, "y": 400, "w": 96, "h": 44}
                       for j, v in enumerate("fghijklmno")})   # n >= 10 scope
-        polys = {0: [(100, 78), (200, 78)], 1: [(100, 80), (200, 80)],
-                 2: [(100, 95), (200, 95)]}
+        # R0 caliber (v4 plan T3): per-side cap is 4 -- the fixture puts
+        # 5 same-side anchors so the count violation still fires
+        polys = {i: [(100, 78 + 2.0 * i), (200, 78 + 2.0 * i)]
+                 for i in range(5)}
         edges = [{"a": "a", "b": "x"}, {"a": "a", "b": "y"},
-                 {"a": "a", "b": "z"}]
+                 {"a": "a", "b": "z"}, {"a": "a", "b": "f"},
+                 {"a": "a", "b": "g"}]
         rep = anchor_alloc_report({}, nodes, edges, polys)
         assert rep is not None
-        assert any("3 anchors" in v for v in rep["violations"])
+        assert any("5 anchors" in v for v in rep["violations"])
         assert any("spacing" in v for v in rep["violations"])
 
     def test_axial_line_reports_need_axis(self):
