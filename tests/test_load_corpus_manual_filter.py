@@ -10,17 +10,29 @@ crashed in merge_layout_edges ("no graph source available and doc carries
 no edges").  load_corpus now admits only hand anchors:
 ``kind == "manual-layout"`` documents plus legacy pre-kind exports whose
 filename ends ``-manual-layout.json`` (the committed tests/data epidemic
-anchor).  Committed baseline is unchanged: 18 positives / 40 negatives,
-byte-for-byte the calibration-report-v2 anchor_sources.positives list.
+anchor).  Negatives baseline: 40, byte-for-byte stable.  Positives baseline
+= the calibration-report-v2 anchor_sources.positives list (18) PLUS the
+documented post-v2 fixture deltas (see BASELINE_DELTAS below) -- each delta
+is a hand anchor deliberately registered after the v2 report was written,
+and every one of them must be listed here explicitly (a new anchor that is
+not in the registry trips this test on purpose).
 
-Red lines honored: negatives corpus and committed artifacts untouched —
+Red lines honored: negatives corpus and committed artifacts untouched --
 this test only reads and uses temp files it deletes afterwards.
 
-Fixture delta (burden-shift card): tests/data/burden-shift-manual.layout.json
-is admitted as a 19th positive by the legacy ``-manual-layout.json``
-filename rule -- intentional (the burden fixture IS a hand anchor); the
-committed calibration-report-v2 list is unchanged and the delta is asserted
-exactly-one in test_baseline_matches_committed_v2_report.
+Fixture deltas (registered after the v2 report; keep the registry
+exhaustive -- a new manual anchor must be appended here, not silently
+admitted):
+- tests/data/burden-shift-manual.layout.json: the burden-shift card's
+  executable-spec anchor, admitted by the legacy ``-manual-layout.json``
+  filename rule by design (the burden fixture IS a hand anchor).
+- benchmarks/manual/climate-policy-manual-layout.json,
+  benchmarks/manual/healthcare-capacity-manual-layout.json,
+  benchmarks/manual/tragedycloud-manual-layout.json: registered together by
+  commit f551fa5 ("register 3 new fixtures (axial-web founder + 2 grid
+  golds, quote-repaired before registration)") -- the corpus-baseline
+  assertion was not synced in that commit and went red until this registry
+  was introduced.
 
 Packaging T6: the research scripts (benchmarks/aesthetic) and the manual
 corpus exist only in a git checkout, so the module imports them lazily in
@@ -48,6 +60,23 @@ _SkipUnless = unittest.skipUnless(
     REPO_DATA_PRESENT,
     "repo-only data absent: benchmarks/manual + benchmarks/aesthetic scripts")
 
+# Hand anchors deliberately registered AFTER calibration-report-v2 was
+# written.  This registry is the tripwire: a newly committed manual anchor
+# must be appended here (with its registering commit), otherwise the
+# corpus-baseline assertion below goes red on purpose.
+BASELINE_DELTAS = [
+    # burden-shift executable-spec anchor; admitted by the legacy
+    # ``-manual-layout.json`` filename rule, by design.
+    "tests/data/burden-shift-manual.layout.json",
+    # registered together by commit f551fa5 ("register 3 new fixtures
+    # (axial-web founder + 2 grid golds, quote-repaired before
+    # registration)"); the corpus-baseline assertion was not synced in that
+    # commit and went red until this registry existed.
+    "benchmarks/manual/climate-policy-manual-layout.json",
+    "benchmarks/manual/healthcare-capacity-manual-layout.json",
+    "benchmarks/manual/tragedycloud-manual-layout.json",
+]
+
 
 @_SkipUnless
 class LoadCorpusManualFilter(unittest.TestCase):
@@ -64,22 +93,23 @@ class LoadCorpusManualFilter(unittest.TestCase):
         return os.path.relpath(path, ROOT).replace(os.sep, "/")
 
     def test_baseline_matches_committed_v2_report(self):
-        """18 committed positives / 40 negatives, positive path list
-        identical to the committed calibration-report-v2
-        anchor_sources.positives -- plus the ONE documented fixture delta:
-        tests/data/burden-shift-manual.layout.json, the executable-spec
-        anchor committed by the burden-shift card (admitted by the legacy
-        ``-manual-layout.json`` filename rule, by design)."""
+        """40 negatives; positive path list = the committed
+        calibration-report-v2 anchor_sources.positives list (18) PLUS the
+        documented post-v2 fixture deltas in BASELINE_DELTAS (each a hand
+        anchor registered after the v2 report, with its registering commit
+        noted there).  A new manual anchor not present in the registry
+        trips this test on purpose."""
         labels, pos_docs, neg_docs, _eng, _src = self._load_corpus()
         self.assertEqual(len(neg_docs), 40)
-        self.assertEqual(len(pos_docs), 18 + 1)
+        self.assertEqual(len(pos_docs), 18 + len(BASELINE_DELTAS))
         got = sorted(self._rel(p) for p, _ in pos_docs)
         with open(V2_REPORT, "r", encoding="utf-8") as f:
             report = json.load(f)
         expected = sorted(report["anchor_sources"]["positives"])
-        fixture = "tests/data/burden-shift-manual.layout.json"
-        self.assertNotIn(fixture, expected)   # the delta is exactly one
-        expected.append(fixture)
+        # no delta may already be in the v2 list (each is a post-v2 addition)
+        for delta in BASELINE_DELTAS:
+            self.assertNotIn(delta, expected)
+        expected.extend(BASELINE_DELTAS)
         self.assertEqual(got, sorted(expected))
         # every admitted positive is a real layout doc with an edge set
         for _p, doc in pos_docs:

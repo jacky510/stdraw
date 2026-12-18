@@ -160,10 +160,19 @@ def test_manual_arc_rerender_is_deterministic(tmp_path):
     man["edges"][1]["ctrl"] = [95.01, 195.0]
     lay1, _ = _rerender(tmp_path, man, "det1")
     lay2, _ = _rerender(tmp_path, man, "det2")
-    # strip the input filename (the only legitimate difference between runs)
+    # strip the input filename (the only legitimate difference between runs).
+    # Two meta fields carry it on the manual path, both runtime display
+    # labels, neither part of the geometry:
+    # - meta.from_layout.source (--from-layout receipt)
+    # - meta.position_engine_source (H1 "source:" display tag; written by
+    #   layout_auto.py only when manual["source"] is set, key absent
+    #   elsewhere).  The original strip missed this second field and the
+    #   comparison went red on the label alone -- not a real
+    #   nondeterminism.
     for lay in (lay1, lay2):
         if isinstance(lay.get("meta", {}).get("from_layout"), dict):
             lay["meta"]["from_layout"].pop("source", None)
+        lay.get("meta", {}).pop("position_engine_source", None)
     assert json.dumps(lay1, sort_keys=True) == json.dumps(lay2, sort_keys=True)
 
 
