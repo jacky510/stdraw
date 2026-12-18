@@ -2705,7 +2705,15 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                     # already-clean graph) cannot recur: a clean finalist
                     # never arms.  Ties keep the pre-joint measurement
                     # (strict improvement only, same as adoption).
-                    if _def[0] or _def[1] or _def[2] or _def[3] > 2:
+                    # The delivery-time gated re-layout (and therefore its
+                    # quality=True joint_reroute) only runs for core <= 10
+                    # layouts -- simulating the stage on larger graphs is
+                    # NOT fidelity, it models machinery the delivery would
+                    # never apply (measured: the unbounded arm cost the n20
+                    # scalability probe +350s vs the pre-arm engine, 738s
+                    # vs 389s, without any correctness change).
+                    if (len(core) <= 10 and
+                            (_def[0] or _def[1] or _def[2] or _def[3] > 2)):
                         try:
                             _rq2 = Router(
                                 {v: (_p2[v], _y2[v], widths[v], card_h)
