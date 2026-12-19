@@ -42,7 +42,10 @@ EDGES = [
 class TestRaTriCandidates(unittest.TestCase):
     def test_credit_case_candidates(self):
         cands = _ra_tri_candidates(GRID, EDGES)
-        self.assertEqual(len(cands), 5)
+        # the (0,5) relocation is excluded by the corridor filter (it sits
+        # on the rate->credit same-column corridor, rows 4-5 at col 0) --
+        # 4 candidates: the pure swap + 3 off-corridor relocations
+        self.assertEqual(len(cands), 4)
         # the promoted BEST combination must be among the candidates:
         # risk -> (2,3) (collat's old cell), collat -> (1,4) (inside the
         # triangle, directly below asset)

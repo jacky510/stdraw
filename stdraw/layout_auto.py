@@ -1494,7 +1494,7 @@ def _rb_lane_entries(grid, edges, nodes_px, pitch):
     cols = {}
     diag = {}
     for a, b in edges:
-        if a not in pos or b not in pos or a not in nodes_px                 or b not in nodes_px:
+        if a not in pos or b not in pos or a not in nodes_px or b not in nodes_px:
             continue
         A, B = nodes_px[a], nodes_px[b]
         dx, dy = B[0] - A[0], B[1] - A[1]
@@ -1502,6 +1502,10 @@ def _rb_lane_entries(grid, edges, nodes_px, pitch):
             # same column
             cx = round(A[0])
             cols.setdefault(cx, []).append((abs(dy), a, b))
+        elif abs(dy) <= 1.0:
+            # same row (horizontal): E/W mid pairs, fan separates multiples
+            ry = round(A[1])
+            rows.setdefault(ry, []).append((abs(dx), a, b))
         elif abs(dx) > 1.0 and abs(dy) > 1.0:
             # diagonal travel (cross-column): rank by span desc per column
             diag.setdefault(round(A[0]), []).append(
@@ -1540,6 +1544,27 @@ def _rb_lane_entries(grid, edges, nodes_px, pitch):
                 ent["style"] = "arc"
                 ent["ctrl"] = [round(mx + sign * off, 1), round(ya, 1)]
             out.append(ent)
+    # same-row horizontal edges: departure E/W mid toward the target,
+    # arrival at the target's facing-face mid (fan_spread separates
+    # multi-line faces into goldens at delivery time).  Only edges NOT
+    # already designated above (their lanes own these faces).
+    rows = {}
+    for a, b in edges:
+        if a not in pos or b not in pos or a not in nodes_px                 or b not in nodes_px:
+            continue
+        A, B = nodes_px[a], nodes_px[b]
+        dx, dy = B[0] - A[0], B[1] - A[1]
+        if abs(dy) <= 1.0 and abs(dx) > 1.0:
+            ry = round(A[1])
+            rows.setdefault(ry, []).append((abs(dx), a, b))
+    for ry, group in sorted(rows.items()):
+        group.sort(key=lambda t: (-t[0], t[1], t[2]))
+        for hsp, a, b in group:
+            A, B = nodes_px[a], nodes_px[b]
+            right = B[0] > A[0]
+            src, dst = ("e", "w") if right else ("w", "e")
+            out.append({"a": a, "b": b, "style": "auto",
+                        "anchors": {"src": src, "dst": dst}})
     # diagonal long spans: departure from the along-travel face golden
     # (biased toward the target side) + arrival at the source-facing
     # corner of the target (jacky: credit->asset n-g2/sw,
