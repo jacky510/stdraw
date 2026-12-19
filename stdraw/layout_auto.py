@@ -577,6 +577,52 @@ def _repack_x(order, widths, cfg):
     return pos
 
 
+def _column_clusters(pos, cfg):
+    """Cluster near-aligned column x values (gap <= 2*snap).  Returns
+    (clusters, counts-by-x); empty clusters list when already one column."""
+    snap = cfg.snap_regular
+    xs = sorted({p[0] for p in pos.values()})
+    if len(xs) < 2:
+        return [], {}
+    clusters = [[xs[0]]]
+    for x in xs[1:]:
+        if x - clusters[-1][-1] <= 2 * snap:
+            clusters[-1].append(x)
+        else:
+            clusters.append([x])
+    counts = {}
+    for p in pos.values():
+        counts[p[0]] = counts.get(p[0], 0) + 1
+    return clusters, counts
+
+
+def _column_snap(pos, clusters, reps):
+    """Snap each cluster to its chosen representative x (pos unchanged
+    when every cluster already sits on its representative)."""
+    rep = {}
+    for cl, r in zip(clusters, reps):
+        for x in cl:
+            rep[x] = r
+    return {v: (rep[p[0]], p[1]) for v, p in pos.items()}
+
+
+def _column_rep_candidates(clusters, counts):
+    """Per-cluster representative options, modal first (jacky: the
+    busiest x anchors the column), then median, then the extremes --
+    the call site scans these when the all-modal snap breaks a routing
+    gate (i01: the modal snap squeezed N01->N09 clearance to 14.5)."""
+    out = []
+    for cl in clusters:
+        mid = cl[len(cl) // 2]
+        modal = max(cl, key=lambda x: (counts.get(x, 0), -abs(x - mid)))
+        opts = [modal]
+        for x in (cl + [mid]):
+            if x not in opts:
+                opts.append(x)
+        out.append(opts)
+    return out
+
+
 POLISH_PAIRS_CAP = 8             # despair cap: skip crossing polish when the
                                  # initial VISUAL (fan-inclusive) defect count
                                  # exceeds this -- those graphs cannot reach
@@ -899,25 +945,53 @@ def _anneal_crossings(nodes, edges, rows, pos, y, widths, card_h, cfg,
 
 def _polish(nodes, edges, rows, pos, y, widths, card_h, cfg, rounds=2,
             hard_gates=False):
-    """Local search: per-node +/-24/+/-48 horizontal shifts (preserving same-row clearance), scored by routing ground-truth total cost.
+    """Local search: per-node horizontal moves to EXISTING column slots
+    (preserving same-row clearance), scored by routing ground-truth total
+    cost + an alignment tie-break.
 
     A supplementary refinement over CP-SAT global placement - it explicitly
     feeds "routing feasibility" back into the placement layer.
     Deterministic: fixed traversal order + fixed perturbation set.
+
+    jacky aesthetic 12-19 (twice-flagged: b2-after "方框互相不对齐" +
+    random-n10-i01 "为什么排列不整齐"): moves now target the existing
+    distinct column x values -- the search cannot invent new column
+    offsets, so the distinct-x count never grows and equal-cost moves
+    prefer merging columns (lambda * column count in the score; lambda
+    0.5 is a pure tie-break against 30/px clearance and 40/crossing
+    terms).  Free-x shifts were what made random boards deliver with
+    every box on its own +-24px offset.
     """
+    ALIGN_W = 0.5
+    # EXPERIMENT (default off): lattice moves changed the placement core's
+    # search space -- measured 12-19 on random-n10: i00 6->4 xs, i01 6->2 xs
+    # (+ one gate failure fixed), i04 7->4 / i05 7->5 but BOTH gained an
+    # anchors_standard failure.  Until the dual-variant finalist (free-x vs
+    # lattice, certificate-level arbitration) lands with a full corpus run,
+    # this stays flag-gated and the default path keeps the free-x moves.
+    _lattice = os.environ.get("STDRAW_LATTICE_POLISH", "0") == "1"
+
     def nodes_px(p):
         return {v: (p[v], y[v], widths[v], card_h) for v in nodes}
+
+    def _score(p, sc):
+        return sc + ALIGN_W * len(set(p.values()))
 
     best_pos = dict(pos)
     best_score, best_routes, _ = _route_total(nodes_px(best_pos), edges, cfg,
                                               hard_gates, quality=hard_gates)
+    best_score = _score(best_pos, best_score)
     row_of = {v: r for r, vs in enumerate(rows) for v in vs}
     for _ in range(rounds):
         improved = False
         for v in sorted(nodes):
             row = [u for u in rows[row_of[v]] if u != v]
-            for dx in (24, -24, 48, -48, 72, -72):
-                nx = best_pos[v] + dx
+            _targets = (sorted({x for x in best_pos.values()})
+                        if _lattice else
+                        [best_pos[v] + d for d in (24, -24, 48, -48, 72, -72)])
+            for nx in _targets:
+                if nx == best_pos[v]:
+                    continue
                 if any(abs(nx - best_pos[u]) <
                        (widths[v] + widths[u]) / 2 + cfg.min_gap for u in row):
                     continue
@@ -927,6 +1001,7 @@ def _polish(nodes, edges, rows, pos, y, widths, card_h, cfg, rounds=2,
                 cand[v] = nx
                 sc, routes, _ = _route_total(nodes_px(cand), edges, cfg,
                                              hard_gates, quality=hard_gates)
+                sc = _score(cand, sc)
                 if sc < best_score - 1e-6:
                     best_pos, best_score, best_routes = cand, sc, routes
                     improved = True
@@ -3615,6 +3690,71 @@ def _detect_mode(graph, nodes, adj, core, edges, deg0, widths, card_h,
                             "trial_gate": "pass"})
             except Exception:
                 pass
+        # column unification (jacky aesthetic 12-19, twice-flagged:
+        # b2-after "方框互相不对齐" + random-n10-i01 "为什么排列不整齐").
+        # Candidate scan: all-modal snap first, then per-cluster
+        # representative alternates (one cluster deviating at a time) --
+        # adopt the most-unified variant whose routing ground-truth
+        # gates are not worse than the incumbent; already-aligned boards
+        # are a byte-stable no-op.
+        try:
+            _cls, _cnt = _column_clusters(pos, cfg)
+            if _cls and len(_cls) > 1:
+
+                def _gates(_p):
+                    _r = Router({v: (_p[v][0], _p[v][1], widths[v], card_h)
+                                 for v in nodes}, edges, cfg.clearance,
+                                cfg.pitch, quality=True)
+                    _rt = _r.joint_reroute(dict(_r.route_all()))
+                    return (_r.final_crossing_pairs(_rt),
+                            sum(1 for _i in _rt.values()
+                                if _i.get("min_clear") is not None
+                                and _i["min_clear"] < cfg.clearance - 1e-6),
+                            sum(1 for _i in _rt.values()
+                                if min(_i.get("ang_a", ANCHOR_MIN_DEG),
+                                       _i.get("ang_b", ANCHOR_MIN_DEG))
+                                < ANCHOR_MIN_DEG - 1e-9),
+                            sum(1 for _i in _rt.values()
+                                if _i.get("press", 0))), _rt
+
+                _opts = _column_rep_candidates(_cls, _cnt)
+                _gateC, _rtC = _gates(pos)
+                _best = None                     # (|reps|=unified cols, gate, pos, rt)
+                _tried = 0
+                _modal = [o[0] for o in _opts]
+                _scan = [tuple(_modal)]
+                for ci in range(len(_cls)):
+                    for alt in _opts[ci][1:]:
+                        _v = list(_modal)
+                        _v[ci] = alt
+                        _scan.append(tuple(_v))
+                for _reps in _scan:
+                    if _tried >= 24:
+                        break
+                    _tried += 1
+                    _pU = _column_snap(pos, _cls, list(_reps))
+                    _xsU = len({p[0] for p in _pU.values()})
+                    if _xsU >= len({p[0] for p in pos.values()}):
+                        continue                 # not an alignment gain
+                    _gateU, _rtU = _gates(_pU)
+                    if _gateU <= _gateC and (
+                            _best is None or (_xsU, _gateU) < _best[0]):
+                        _best = ((_xsU, _gateU), _pU, _rtU)
+                    if _gateU == _gateC and _xsU == len(_cls):
+                        break                    # fully unified and clean
+                if _best is not None:
+                    _xs_before = len({p[0] for p in pos.values()})
+                    pos = _best[1]
+                    routes_final = _best[2]
+                    mode_rules.append({
+                        "tier": 5, "rule": "column-unify",
+                        "triggered": True,
+                        "reason": ("distinct xs %d -> %d (gate %s -> %s)"
+                                   % (_xs_before, _best[0][0],
+                                      _gateC, _best[0][1])),
+                        "trial_gate": "pass"})
+        except Exception:
+            pass
         _timing.mark("polish_gated_reorder")
 
     return (pos, y, rows, deg0, engine, pos_meta, constructed, mode_rules,
