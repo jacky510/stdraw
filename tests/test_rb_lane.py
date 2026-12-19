@@ -80,6 +80,14 @@ class TestRBLaneEntries(unittest.TestCase):
         self.assertEqual(got[("credit", "asset")], ("n-g2", "sw"))
         self.assertEqual(got[("asset", "conf")], ("n", "sw"))
         self.assertEqual(got[("risk", "credit")], ("s", "ne"))
+        # round-5 refinements (jacky r2): horizontal-dominant diagonal
+        # rides the travel face (credit->lever), shared-face golden
+        # upgrade (credit's e face: lever e-g1 upper, regul e-g2 lower),
+        # corner-arrival rotation (collat->credit ne taken by
+        # risk->credit -> s-g1, departure s-g2 west bias)
+        self.assertEqual(got[("credit", "lever")], ("e-g1", "w"))
+        self.assertEqual(got[("regul", "credit")], ("w", "e-g2"))
+        self.assertEqual(got[("collat", "credit")], ("s-g2", "s-g1"))
         # same-row horizontals ride facing-face MID pairs
         self.assertEqual(got[("npl", "capital")], ("w", "e"))
         self.assertEqual(got[("rate", "asset")], ("e", "w"))

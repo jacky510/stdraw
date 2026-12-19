@@ -1528,7 +1528,7 @@ def _rb_lane_entries(grid, edges, nodes_px, pitch):
                 pair = ("s", "n")
                 off = 0.0
             src, dst = pair if down else (pair[1], pair[0])
-            ent = {"a": a, "b": b, "style": "auto",
+            ent = {"a": a, "b": b, "style": "auto", "_sp": span,
                    "anchors": {"src": src, "dst": dst}}
             if off:
                 def _ax(node, aid_):
@@ -1562,7 +1562,7 @@ def _rb_lane_entries(grid, edges, nodes_px, pitch):
             A, B = nodes_px[a], nodes_px[b]
             right = B[0] > A[0]
             src, dst = ("e", "w") if right else ("w", "e")
-            out.append({"a": a, "b": b, "style": "auto",
+            out.append({"a": a, "b": b, "style": "auto", "_sp": hsp,
                         "anchors": {"src": src, "dst": dst}})
     # diagonal long spans: departure from the along-travel face golden
     # (biased toward the target side) + arrival at the source-facing
@@ -1576,26 +1576,163 @@ def _rb_lane_entries(grid, edges, nodes_px, pitch):
             right = B[0] > A[0]
             # vertical-dominant diagonal (ratio >= 1.5): the departure
             # face golden biased toward the target side rides the travel
-            # direction (credit->asset ratio 1.97 -> n-g2, jacky);
-            # horizontal-dominant: mid departure.  Arrival = the
-            # source-facing corner of the target in both cases.
+            # direction (credit->asset ratio 1.97 -> n-g2, jacky).
+            # horizontal-dominant (ratio >= 2 the other way): the line
+            # rides the horizontal travel face (credit->lever e->w,
+            # jacky).  Near-square: plain MID departure, corner arrival.
             vertical_dominant = vsp >= 1.5 * max(hsp, 60.0)
+            horizontal_dominant = hsp >= 2.0 * max(vsp, 60.0)
             if up and right:
-                src = ("n-g2" if vertical_dominant else "n")
-                dst = "sw"
+                dst = "w" if horizontal_dominant else "sw"
+                src = ("n-g2" if vertical_dominant else
+                       ("e" if horizontal_dominant else "n"))
             elif up:                      # up-left: mirror of up-right
-                src = ("n-g1" if vertical_dominant else "n")
-                dst = "se"
+                dst = "e" if horizontal_dominant else "se"
+                src = ("n-g1" if vertical_dominant else
+                       ("w" if horizontal_dominant else "n"))
             elif right:                   # down-right: mirror of up-left
-                src = ("s-g1" if vertical_dominant else "s")
-                dst = "nw"
+                dst = "w" if horizontal_dominant else "nw"
+                src = ("s-g1" if vertical_dominant else
+                       ("e" if horizontal_dominant else "s"))
             else:                         # down-left: flip of up-right
-                src = ("s-g2" if vertical_dominant else "s")
-                dst = "ne"
-            ent = {"a": a, "b": b, "style": "auto",
-                   "anchors": {"src": src, "dst": dst}}
-            out.append(ent)
+                dst = "e" if horizontal_dominant else "ne"
+                src = ("s-g2" if vertical_dominant else
+                       ("w" if horizontal_dominant else "s"))
+            out.append({"a": a, "b": b, "style": "auto", "_sp": vsp + hsp,
+                        "anchors": {"src": src, "dst": dst}})
+    out = _rb_lane_refine(out, nodes_px, pitch)
+    for ent in out:
+        ent.pop("_sp", None)
     return out
+
+
+# clockwise ring of the 16 standard anchors (screen coords, y down):
+# down the east face, under the south, up the west, over the north.
+_RB_RING = ["ne", "e-g1", "e", "e-g2", "se", "s-g1", "s", "s-g2",
+            "sw", "w-g1", "w", "w-g2", "nw", "n-g1", "n", "n-g2"]
+
+
+def _rb_lane_refine(entries, nodes_px, pitch):
+    """Round-5 anchor-refinement passes over the lane entries (jacky's
+    r2 design, reverse-engineered from rb-acceptance-credit.json).  Fixed
+    order -- each pass sees the previous pass's occupancy:
+
+      R5-2 horizontal-dominant diagonals ride the travel face with a
+          facing-face MID arrival (credit->lever e->w, ratio 3.0) --
+          applied inline in the diagonal branch above
+      R5-1 shared-face golden: a face hosting 2+ MID anchors upgrades
+          them to the free golden slots in geometry order
+          (credit's e face: lever upper -> e-g1, regul lower -> e-g2;
+          credit's n face stays n-g1/n-g2/n -- no free golden, the
+          straight bus keeps MID)
+      R5-3 arrival rotation: two arrivals into the same corner rotate
+          the later (shorter) one clockwise to the first free face
+          slot, skipping corners and full faces; its MID departure then
+          takes the direction-biased golden of the travel face
+          (collat->credit: ne taken by risk->credit -> s-g1; departure
+          s-g2, west bias for the down-left travel)
+    """
+    face_of = {"n": "n", "e": "e", "s": "s", "w": "w",
+               "n-g1": "n", "n-g2": "n", "e-g1": "e", "e-g2": "e",
+               "s-g1": "s", "s-g2": "s", "w-g1": "w", "w-g2": "w"}
+    mids = ("n", "e", "s", "w")
+    claims = {}      # node -> set of claimed anchor ids
+
+    def _claim(node, aid):
+        claims.setdefault(node, set()).add(aid)
+
+    for ent in entries:
+        _claim(ent["a"], ent["anchors"]["src"])
+        _claim(ent["b"], ent["anchors"]["dst"])
+
+    def _face_full(node, f):
+        return sum(1 for a in claims.get(node, ())
+                   if face_of.get(a) == f) >= 2
+
+    # ---- R5-1: shared-face golden upgrades -----------------------------
+    faces = {}
+    for ent in entries:
+        for ek in ("src", "dst"):
+            f = face_of.get(ent["anchors"][ek])
+            if f:
+                node = ent["a"] if ek == "src" else ent["b"]
+                faces.setdefault((node, f), []).append((ent, ek))
+    g_order = {"n": ("n-g1", "n-g2"),     # g1 = west slot
+               "s": ("s-g2", "s-g1"),     # g1 = east slot
+               "e": ("e-g1", "e-g2"),     # g1 = north slot
+               "w": ("w-g2", "w-g1")}     # g1 = north slot
+    for (node, f), members in sorted(faces.items()):
+        if len(members) < 2:
+            continue
+        # short hops keep their MID even when a lane golden shares the
+        # face (jacky: credit->invest arrives s-g2 while invest->gdp
+        # departs s MID -- MID+golden coexistence); only substantial
+        # lines (span >= 2*pitch) upgrade
+        hop = 2.0 * max(pitch, 60.0)
+        upgrades = [(e, k) for e, k in members
+                    if e["anchors"][k] in mids and e.get("_sp", 0.0) >= hop]
+        if not upgrades:
+            continue
+        free = [g for g in g_order[f] if g not in claims.get(node, ())]
+        if not free:
+            continue
+        other = lambda e: (lambda p: (p[0], p[1]))(
+            nodes_px.get(e["b"] if e["a"] == node else e["a"],
+                         (0.0, 0.0, 0.0, 0.0)))
+        if f in ("n", "s"):
+            upgrades.sort(key=lambda m: other(m[0])[0])    # west first
+        else:
+            upgrades.sort(key=lambda m: other(m[0])[1])    # north first
+        for e, k in upgrades:
+            if not free:
+                break
+            e["anchors"][k] = free.pop(0)
+
+    # ---- R5-3: corner-arrival rotation ---------------------------------
+    claims = {}          # rebuild: R5-1 upgraded anchors in place
+    for ent in entries:
+        _claim(ent["a"], ent["anchors"]["src"])
+        _claim(ent["b"], ent["anchors"]["dst"])
+    arrivals = {}
+    for ent in entries:
+        arrivals.setdefault((ent["b"], ent["anchors"]["dst"]), []).append(ent)
+    for (node, aid), group in sorted(arrivals.items()):
+        if len(group) < 2 or aid not in ("ne", "se", "sw", "nw"):
+            continue
+        group.sort(key=lambda e: (-e.get("_sp", 0.0), e["a"], e["b"]))
+        for e in group[1:]:
+            start = _RB_RING.index(aid)
+            for step in range(1, len(_RB_RING)):
+                cand = _RB_RING[(start + step) % len(_RB_RING)]
+                if cand in ("ne", "se", "sw", "nw"):
+                    continue              # rotate onto face slots only
+                f = face_of[cand]
+                if _face_full(node, f):
+                    continue              # face already hosts two lines
+                e["anchors"]["dst"] = cand
+                claims.setdefault(node, set()).add(cand)
+                break
+            # departure: MID -> direction-biased golden of its face
+            A, B = nodes_px.get(e["a"]), nodes_px.get(e["b"])
+            if not A or not B:
+                continue
+            src = e["anchors"]["src"]
+            if src not in mids or e.get("_sp", 0.0) < 2.0 * max(pitch, 60.0):
+                continue
+            dx, dy = B[0] - A[0], B[1] - A[1]
+            if src == "n":
+                want = "n-g1" if dx < 0 else "n-g2"
+            elif src == "s":
+                want = "s-g2" if dx < 0 else "s-g1"
+            elif src == "w":
+                want = "w-g2" if dy < 0 else "w-g1"
+            else:
+                want = "e-g1" if dy < 0 else "e-g2"
+            if (want not in claims.get(e["a"], ())
+                    and not _face_full(e["a"], face_of[want])):
+                e["anchors"]["src"] = want
+                _claim(e["a"], want)
+    return entries
 
 
 def _manual_anchors(manual, edges):
