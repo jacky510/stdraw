@@ -202,15 +202,50 @@ def test_auto_path_skips_snap_by_construction(monkeypatch):
                 f"endpoint {ep} not on {node}'s standard anchor set"
 
 
+def _delivered_crossing_pairs(g, v4):
+    """Crossing-pair count on the delivered geometry -- same caliber as
+    _crossing_pairs (shared-endpoint edge pairs excluded, polyline
+    segments)."""
+    idx = (list(range(len(v4["edges"]))) if isinstance(v4["edges"], list)
+           else sorted(v4["edges"].keys()))
+    pts = {i: v4["edges"][i]["route"]["points"] for i in idx}
+    total = 0
+    for x in range(len(idx)):
+        for y in range(x + 1, len(idx)):
+            ia, ib = idx[x], idx[y]
+            ea, eb = g.edges[ia], g.edges[ib]
+            if ea.a in (eb.a, eb.b) or ea.b in (eb.a, eb.b):
+                continue
+            total += 1 if _pairs_cross(pts[ia], pts[ib]) else 0
+    return total
+
+
 def test_low_density_revert_on_degrading_snap(monkeypatch):
-    """A degrading snap must be reverted wholesale: the delivered layout is
-    identical to the honest pre-snap delivery and the measured reason is on
-    stderr."""
+    """A degrading snap must be reverted wholesale: snap's changes are
+    discarded (REVERTED + the measured reason on stderr) and the injected
+    worsening must not survive to delivery.
+
+    Contract note (12-19, stdraw20): the original byte-identity form of
+    the revert assertion ("delivered == pre-snap routes + one global
+    dx/dy shift") predates the P3-era manual-path repair chain -- after a
+    revert the standard guarded repair passes (visual hotspot reroute,
+    P3-0 face-slot, fan nest, edge-local reroute) still run on the
+    restored routes, each floor-guarded and logged, and each capable of
+    further IMPROVING them (this fixture: hotspot 2 -> 1 crossings).  The
+    honest contract is therefore: revert discards snap's changes,
+    delivery crossings never exceed the pre-snap state, and the injected
+    degradation is strictly gone.  (Strict-freeze semantics -- skipping
+    the repair chain on the revert path -- was rejected: it would deliver
+    strictly worse boards and diverge from the non-revert path caliber;
+    see TAKEOVER-LOG ticket (2), 12-19.)
+    """
     def degrading_snap(self, routes, max_sweeps=4):
         degrading_snap.pre = {i: copy.deepcopy(routes[i]) for i in routes}
+        degrading_snap.pre_pairs = _crossing_pairs(self, routes)
         report = real_snap(self, routes, max_sweeps)
         assert _inject_guaranteed_crossing(self, routes), \
             "fixture failed to inject a measured worsening"
+        degrading_snap.injected_pairs = _crossing_pairs(self, routes)
         report = dict(report)
         report["moved"] = report["moved"] + 1
         return report
@@ -222,20 +257,19 @@ def test_low_density_revert_on_degrading_snap(monkeypatch):
     assert "pre-snap routes kept" in err_deg
     # the measured reason is exactly the probe's crossings recount
     assert "crossings" in err_deg
-    # revert contract: the delivered geometry is the honest pre-snap state
-    # (routes only ever leave layout() with one global dx/dy delivery shift,
-    # so all per-edge deltas must collapse to a single constant offset)
-    pre = degrading_snap.pre
-    dx0 = dy0 = None
-    for k in sorted(pre.keys()):
-        dp = v4_deg["edges"][k]["route"]["points"]
-        pp = pre[k]["points"]
-        assert len(dp) == len(pp)
-        for d, p in zip(dp, pp):
-            dx, dy = d[0] - p[0], d[1] - p[1]
-            if dx0 is None:
-                dx0, dy0 = dx, dy
-            assert abs(dx - dx0) <= 0.11 and abs(dy - dy0) <= 0.11
+    # revert contract (12-19 form): snap's degradation is rejected -- the
+    # delivered board never exceeds the pre-snap crossing count (the
+    # guarded repair chain may only improve from there) and sits strictly
+    # below the injected state the revert rejected.
+    assert degrading_snap.injected_pairs > degrading_snap.pre_pairs, \
+        "fixture self-check: injection must worsen over the snap gate"
+    delivered_pairs = _delivered_crossing_pairs(parse(CLD), v4_deg)
+    assert delivered_pairs <= degrading_snap.pre_pairs, \
+        f"delivered crossings {delivered_pairs} exceed the pre-snap state " \
+        f"{degrading_snap.pre_pairs} -- snap degradation survived the revert"
+    assert delivered_pairs < degrading_snap.injected_pairs, \
+        f"delivered crossings {delivered_pairs} did not clear the injected " \
+        f"degradation {degrading_snap.injected_pairs}"
 
 
 def test_low_density_no_revert_without_degradation(monkeypatch):
