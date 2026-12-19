@@ -1493,8 +1493,8 @@ def _rb_lane_entries(grid, edges, nodes_px, pitch):
         return []
     left, right = colxs[0], colxs[-1]
     thr = 3.0 * max(pitch, 60.0)
-    annotated = set()
     cols = {}
+    rows = {}
     diag = {}
     for a, b in edges:
         if a not in pos or b not in pos or a not in nodes_px or b not in nodes_px:
@@ -1505,19 +1505,76 @@ def _rb_lane_entries(grid, edges, nodes_px, pitch):
             # same column
             cx = round(A[0])
             cols.setdefault(cx, []).append((abs(dy), a, b))
+        elif abs(dy) <= 1.0:
+            # same row (horizontal): E/W mid pairs, fan separates multiples
+            ry = round(A[1])
+            rows.setdefault(ry, []).append((abs(dx), a, b))
         elif abs(dx) > 1.0 and abs(dy) > 1.0:
             # diagonal travel (cross-column): rank by span desc per column
             diag.setdefault(round(A[0]), []).append(
                 (abs(dy), abs(dx), a, b))
+    # mutual pairs (jacky rule 3, climate r2: temp/ice, clean/tech,
+    # damage/adapt -- 6/6 samples): both directions present -> symmetric
+    # golden lanes, forward rides the g2 side, reverse the g1 side
+    # (vertical pair: forward s-g2->n-g1 / reverse n-g2->s-g1;
+    #  horizontal pair: forward e-g2->w-g1 / reverse w-g2->e-g1).
+    eset = set(edges)
+    mutual = {}
+    for a, b in edges:
+        if (b, a) not in eset or (b, a) in mutual:
+            continue
+        if a not in pos or b not in pos:
+            continue
+        ca, ra = pos[a]                  # pos entries are (col, row)
+        cb, rb = pos[b]
+        if ca == cb:
+            mutual[(a, b)] = ("s-g2", "n-g1") if ra < rb else ("n-g2", "s-g1")
+            mutual[(b, a)] = ("n-g2", "s-g1") if ra < rb else ("s-g2", "n-g1")
+        elif ra == rb:
+            mutual[(a, b)] = ("e-g2", "w-g1") if ca < cb else ("w-g2", "e-g1")
+            mutual[(b, a)] = ("w-g2", "e-g1") if ca < cb else ("e-g2", "w-g1")
+    claims = {}      # node -> set of anchor ids claimed by lane entries
+
+    def _claim(node, aid):
+        claims.setdefault(node, set()).add(aid)
+
     out = []
+    for (a, b), (src, dst) in sorted(mutual.items()):
+        out.append({"a": a, "b": b, "style": "auto", "_sp": 0.0,
+                    "anchors": {"src": src, "dst": dst}})
+        _claim(a, src)
+        _claim(b, dst)
     for cx, group in sorted(cols.items()):
         if cx not in (left, right):
             continue
         east = (cx == right)
+        group = [t for t in group
+                 if (t[1], t[2]) not in mutual
+                 and (t[2], t[1]) not in mutual]
         group.sort(key=lambda t: (-t[0], t[1], t[2]))
         for rank, (span, a, b) in enumerate(group):
             A, B = nodes_px[a], nodes_px[b]
             down = B[1] > A[1]
+            # corridor-blocked SHORT hop (climate: temp->perma under
+            # ice, temp->damage over adapt): a straight golden/MID lane
+            # cannot pass an occupant -- swing the outside corner pair.
+            # Lane-class arcs (span >= 3*pitch: credit->invest bows
+            # around gdp/rate) survive blocking -- they leave the column
+            if rank >= 1 and span <= 2.0 * max(pitch, 60.0):
+                ra_, rb_ = pos[a][1], pos[b][1]
+                blocked = any(row != a and row != b
+                              for row, (c, r) in pos.items()
+                              if c == pos[a][0]
+                              and min(ra_, rb_) < r < max(ra_, rb_))
+                if blocked:
+                    pair = ("se", "ne") if east else ("sw", "nw")
+                    src, dst = pair if down else (pair[1], pair[0])
+                    ent = {"a": a, "b": b, "style": "auto", "_sp": span,
+                           "anchors": {"src": src, "dst": dst}}
+                    out.append(ent)
+                    _claim(a, src)
+                    _claim(b, dst)
+                    continue
             if rank == 0:
                 pair = ("se", "ne") if east else ("sw", "nw")
                 off = 188.0
@@ -1543,27 +1600,24 @@ def _rb_lane_entries(grid, edges, nodes_px, pitch):
                 ent["style"] = "arc"
                 ent["ctrl"] = [round(mx + sign * off, 1), round(ya, 1)]
             out.append(ent)
+            _claim(a, src)
+            _claim(b, dst)
     # same-row horizontal edges: departure E/W mid toward the target,
     # arrival at the target's facing-face mid (fan_spread separates
     # multi-line faces into goldens at delivery time).  Only edges NOT
     # already designated above (their lanes own these faces).
-    rows = {}
-    for a, b in edges:
-        if a not in pos or b not in pos or a not in nodes_px                 or b not in nodes_px:
-            continue
-        A, B = nodes_px[a], nodes_px[b]
-        dx, dy = B[0] - A[0], B[1] - A[1]
-        if abs(dy) <= 1.0 and abs(dx) > 1.0:
-            ry = round(A[1])
-            rows.setdefault(ry, []).append((abs(dx), a, b))
     for ry, group in sorted(rows.items()):
         group.sort(key=lambda t: (-t[0], t[1], t[2]))
         for hsp, a, b in group:
+            if (a, b) in mutual or (b, a) in mutual:
+                continue
             A, B = nodes_px[a], nodes_px[b]
             right = B[0] > A[0]
             src, dst = ("e", "w") if right else ("w", "e")
             out.append({"a": a, "b": b, "style": "auto", "_sp": hsp,
                         "anchors": {"src": src, "dst": dst}})
+            _claim(a, src)
+            _claim(b, dst)
     # diagonal long spans: departure from the along-travel face golden
     # (biased toward the target side) + arrival at the source-facing
     # corner of the target (jacky: credit->asset n-g2/sw,
@@ -1571,6 +1625,8 @@ def _rb_lane_entries(grid, edges, nodes_px, pitch):
     for cx0, group in sorted(diag.items()):
         group.sort(key=lambda t: (-(t[0] + t[1]), t[2], t[3]))
         for rank, (vsp, hsp, a, b) in enumerate(group[:2]):
+            if (a, b) in mutual or (b, a) in mutual:
+                continue
             A, B = nodes_px[a], nodes_px[b]
             up = B[1] < A[1]
             right = B[0] > A[0]
@@ -1582,12 +1638,22 @@ def _rb_lane_entries(grid, edges, nodes_px, pitch):
             # jacky).  Near-square: plain MID departure, corner arrival.
             vertical_dominant = vsp >= 1.5 * max(hsp, 60.0)
             horizontal_dominant = hsp >= 2.0 * max(vsp, 60.0)
+            # up-travel arrival (climate co2->temp s-g2, jacky): the
+            # source-facing south face biased golden WHEN that face
+            # already hosts a golden lane claim; plain corner otherwise
+            # (credit asset->conf / gdp->profit corners preserved -- their
+            # arrival faces host MIDs or nothing, never goldens)
+            up_golden_arrival = (up and vsp > hsp
+                                 and any(a_.startswith("s-g")
+                                         for a_ in claims.get(b, ())))
             if up and right:
-                dst = "w" if horizontal_dominant else "sw"
+                dst = "w" if horizontal_dominant else (
+                    "s-g2" if up_golden_arrival else "sw")
                 src = ("n-g2" if vertical_dominant else
                        ("e" if horizontal_dominant else "n"))
             elif up:                      # up-left: mirror of up-right
-                dst = "e" if horizontal_dominant else "se"
+                dst = "e" if horizontal_dominant else (
+                    "s-g1" if up_golden_arrival else "se")
                 src = ("n-g1" if vertical_dominant else
                        ("w" if horizontal_dominant else "n"))
             elif right:                   # down-right: mirror of up-left
@@ -1595,11 +1661,55 @@ def _rb_lane_entries(grid, edges, nodes_px, pitch):
                 src = ("s-g1" if vertical_dominant else
                        ("e" if horizontal_dominant else "s"))
             else:                         # down-left: flip of up-right
-                dst = "e" if horizontal_dominant else "ne"
+                # short down-left arrival rides the target's north MID
+                # when free (climate temp->ocean n, fossil->emission n);
+                # claimed north -> natural corner (credit collat->credit
+                # keeps ne -> rotation)
+                dst = "ne"
+                if (hsp <= 2.0 * max(pitch, 60.0) and vsp < hsp
+                        and vsp <= 2.0 * max(pitch, 60.0)):
+                    nface = [x for x in claims.get(b, ())
+                             if x in ("n", "n-g1", "n-g2")]
+                    if not nface:
+                        dst = "n"
+                # graze swing: an occupant directly below the source
+                # (climate fossil->emission over energy) pushes the
+                # departure to the swing-side corner
                 src = ("s-g2" if vertical_dominant else
                        ("w" if horizontal_dominant else "s"))
+                if src == "s" and (pos[a][0], pos[a][1] + 1) in \
+                        {(v[0], v[1]) for k, v in pos.items() if k not in (a, b)}:
+                    src = "sw"
+                    dst = "n" if dst == "ne" else dst
             out.append({"a": a, "b": b, "style": "auto", "_sp": vsp + hsp,
                         "anchors": {"src": src, "dst": dst}})
+            _claim(a, src)
+            _claim(b, dst)
+    # face-full departure promotion (climate temp->ocean: temp's south
+    # face is fully claimed by the mutual goldens -> the MID departure
+    # promotes to the direction-biased corner)
+    _face_slots = {"n": ("n", "n-g1", "n-g2"), "e": ("e", "e-g1", "e-g2"),
+                   "s": ("s", "s-g1", "s-g2"), "w": ("w", "w-g1", "w-g2")}
+    for ent in out:
+        src = ent["anchors"]["src"]
+        if src not in ("n", "e", "s", "w"):
+            continue
+        node = ent["a"]
+        # face-full = two OTHER claims on this face (one golden + own
+        # MID is jacky's MID+golden coexistence, not fullness)
+        others = claims.get(node, set()) - {src}
+        if sum(1 for x in others if x in _face_slots[src]) >= 2:
+            A, B = nodes_px[ent["a"]], nodes_px[ent["b"]]
+            dx, dy = B[0] - A[0], B[1] - A[1]
+            if src == "s":
+                want = "sw" if dx < 0 else "se"
+            elif src == "n":
+                want = "nw" if dx < 0 else "ne"
+            elif src == "w":
+                want = "sw" if dy > 0 else "nw"
+            else:
+                want = "se" if dy > 0 else "ne"
+            ent["anchors"]["src"] = want
     out = _rb_lane_refine(out, nodes_px, pitch)
     for ent in out:
         ent.pop("_sp", None)
@@ -1649,44 +1759,59 @@ def _rb_lane_refine(entries, nodes_px, pitch):
         return sum(1 for a in claims.get(node, ())
                    if face_of.get(a) == f) >= 2
 
-    # ---- R5-1: shared-face golden upgrades -----------------------------
-    faces = {}
-    for ent in entries:
-        for ek in ("src", "dst"):
-            f = face_of.get(ent["anchors"][ek])
-            if f:
-                node = ent["a"] if ek == "src" else ent["b"]
-                faces.setdefault((node, f), []).append((ent, ek))
+    # ---- R5-1: shared-face golden upgrades (run twice: before R5-3 as
+    # the primary upgrade pass, and again after it -- rotations create
+    # golden claims that can complete a face for a waiting MID, climate
+    # co2->temp src n -> n-g2 once forest->co2 rotated to n-g1) --------
     g_order = {"n": ("n-g1", "n-g2"),     # g1 = west slot
                "s": ("s-g2", "s-g1"),     # g1 = east slot
                "e": ("e-g1", "e-g2"),     # g1 = north slot
                "w": ("w-g2", "w-g1")}     # g1 = north slot
-    for (node, f), members in sorted(faces.items()):
-        if len(members) < 2:
-            continue
-        # short hops keep their MID even when a lane golden shares the
-        # face (jacky: credit->invest arrives s-g2 while invest->gdp
-        # departs s MID -- MID+golden coexistence); only substantial
-        # lines (span >= 2*pitch) upgrade
+
+    def _shared_face_golden():
+        claims = {}
+        for ent in entries:
+            claims.setdefault(ent["a"], set()).add(ent["anchors"]["src"])
+            claims.setdefault(ent["b"], set()).add(ent["anchors"]["dst"])
+        faces = {}
+        for ent in entries:
+            for ek in ("src", "dst"):
+                f = face_of.get(ent["anchors"][ek])
+                if f:
+                    node = ent["a"] if ek == "src" else ent["b"]
+                    faces.setdefault((node, f), []).append((ent, ek))
         hop = 2.0 * max(pitch, 60.0)
-        upgrades = [(e, k) for e, k in members
-                    if e["anchors"][k] in mids and e.get("_sp", 0.0) >= hop]
-        if not upgrades:
-            continue
-        free = [g for g in g_order[f] if g not in claims.get(node, ())]
-        if not free:
-            continue
-        other = lambda e: (lambda p: (p[0], p[1]))(
-            nodes_px.get(e["b"] if e["a"] == node else e["a"],
-                         (0.0, 0.0, 0.0, 0.0)))
-        if f in ("n", "s"):
-            upgrades.sort(key=lambda m: other(m[0])[0])    # west first
-        else:
-            upgrades.sort(key=lambda m: other(m[0])[1])    # north first
-        for e, k in upgrades:
+        for (node, f), members in sorted(faces.items()):
+            if len(members) < 2:
+                continue
+            # short hops keep their MID even when a lane golden shares
+            # the face (jacky: credit->invest arrives s-g2 while
+            # invest->gdp departs s MID -- MID+golden coexistence);
+            # only substantial lines (span >= 2*pitch) upgrade
+            upgrades = [(e, k) for e, k in members
+                        if e["anchors"][k] in mids
+                        and e.get("_sp", 0.0) >= hop]
+            if not upgrades:
+                continue
+            free = [g for g in g_order[f] if g not in claims.get(node, ())]
             if not free:
-                break
-            e["anchors"][k] = free.pop(0)
+                continue
+
+            def other(e, _node=node):
+                p = nodes_px.get(e["b"] if e["a"] == _node else e["a"],
+                                 (0.0, 0.0, 0.0, 0.0))
+                return (p[0], p[1])
+
+            if f in ("n", "s"):
+                upgrades.sort(key=lambda m: other(m[0])[0])  # west first
+            else:
+                upgrades.sort(key=lambda m: other(m[0])[1])  # north first
+            for e, k in upgrades:
+                if not free:
+                    break
+                e["anchors"][k] = free.pop(0)
+
+    _shared_face_golden()
 
     # ---- R5-3: corner-arrival rotation ---------------------------------
     claims = {}          # rebuild: R5-1 upgraded anchors in place
@@ -1702,6 +1827,7 @@ def _rb_lane_refine(entries, nodes_px, pitch):
         group.sort(key=lambda e: (-e.get("_sp", 0.0), e["a"], e["b"]))
         for e in group[1:]:
             start = _RB_RING.index(aid)
+            rotated = 0
             for step in range(1, len(_RB_RING)):
                 cand = _RB_RING[(start + step) % len(_RB_RING)]
                 if cand in ("ne", "se", "sw", "nw"):
@@ -1711,8 +1837,14 @@ def _rb_lane_refine(entries, nodes_px, pitch):
                     continue              # face already hosts two lines
                 e["anchors"]["dst"] = cand
                 claims.setdefault(node, set()).add(cand)
+                rotated = step
                 break
-            # departure: MID -> direction-biased golden of its face
+            # departure: MID -> direction-biased golden of its face,
+            # but only for a FAR rotation (collat->credit wrapped 5 ring
+            # steps to s-g1 and takes the golden bias; forest->co2 moved
+            # 1 step to the adjacent n-g1 and keeps its MID departure)
+            if rotated < 3:
+                continue
             A, B = nodes_px.get(e["a"]), nodes_px.get(e["b"])
             if not A or not B:
                 continue
@@ -1732,6 +1864,10 @@ def _rb_lane_refine(entries, nodes_px, pitch):
                     and not _face_full(e["a"], face_of[want])):
                 e["anchors"]["src"] = want
                 _claim(e["a"], want)
+    # ---- R5-1 (second pass): R5-3 rotations create new golden claims
+    # (forest->co2 nw -> n-g1) that can complete a shared face for a MID
+    # still waiting on it (climate co2->temp src n -> n-g2, jacky)
+    _shared_face_golden()
     return entries
 
 
