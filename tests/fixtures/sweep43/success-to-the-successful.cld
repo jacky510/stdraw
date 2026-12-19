@@ -1,0 +1,25 @@
+graph "富者愈富 · 赢家通吃"
+
+var pool "稀缺资源池"
+var a_alloc "A 分得资源" @group side_a
+var a_perf "A 绩效" @group side_a
+var b_alloc "B 分得资源" @group side_b
+var b_perf "B 绩效" @group side_b
+var gap "绩效差距"
+
+pool -> + a_alloc
+pool -> + b_alloc
+a_alloc -> + a_perf @loops R1,R3
+a_perf -> + a_alloc @loops R1
+b_alloc -> + b_perf @loops R2,R3
+b_perf -> + b_alloc @loops R2
+a_perf -> - b_alloc @loops R3
+b_perf -> - a_alloc @loops R3
+a_perf -> + gap
+b_perf -> - gap
+
+loop R1 "A 自我增强" "R" [a_alloc, a_perf]
+loop R2 "B 自我增强" "R" [b_alloc, b_perf]
+loop R3 "赢家通吃放大环" "R" [a_alloc, a_perf, b_alloc, b_perf]
+group side_a "主体 A"
+group side_b "主体 B"

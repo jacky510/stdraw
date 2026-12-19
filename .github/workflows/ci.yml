@@ -148,6 +148,32 @@ jobs:
           python tests/test_ring_layout.py
           python tests/test_visibility.py
 
+  checks-determinism:
+    # S0 anti-recurrence mechanism (plain-auto-drift-registry.md): the 43-figure
+    # corpus double-run gate, sampled down to 10 small classic figures so the
+    # phase stays ~30s.  Gate = byte identity across two legs of the same tree
+    # (AGENTS.md determinism caliber).  The full 43-figure double-run stays a
+    # workspace ritual (w0/tools/sweep43_doublerun.py) registered in the
+    # ledger per default-behavior change.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: "Internal-leak sanitization gate"
+        run: python scripts/check_internal_leaks.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: "Install (core + solver)"
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[solver]"
+      - name: "Determinism gate: 10-figure sampled double-run, byte identity"
+        run: |
+          python -I benchmarks/tools/sweep43_doublerun.py --out "${{ runner.temp }}/sweep43-ci" --legs 2 \
+            --only arms-race,brand-flywheel,bullwhip,burnout-attrition,debt-spiral,eroding-goals,limits-to-growth,population-logistic,shifting-the-burden,wage-price-spiral
+
   checks-py39-weekly:
     # 3.9 full-compatibility sweep: weekly schedule only, never on push/pr
     if: github.event_name == 'schedule'
