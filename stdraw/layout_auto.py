@@ -1475,20 +1475,23 @@ def _rb_lane_entries(grid, edges, nodes_px, pitch):
         adj.setdefault(a, set()).add(b)
         adj.setdefault(b, set()).add(a)
     colxs = sorted({A[0] for A in nodes_px.values()})
-    if len(colxs) < 2:
-        return []
-    left, right = colxs[0], colxs[-1]
     thr = 3.0 * max(pitch, 60.0)
     annotated = set()
     cols = {}
+    diag = {}
     for a, b in edges:
         if a not in pos or b not in pos or a not in nodes_px                 or b not in nodes_px:
             continue
         A, B = nodes_px[a], nodes_px[b]
-        if abs(A[0] - B[0]) > 1.0:
-            continue
-        cx = round(A[0])
-        cols.setdefault(cx, []).append((abs(B[1] - A[1]), a, b))
+        dx, dy = B[0] - A[0], B[1] - A[1]
+        if abs(dx) <= 1.0:
+            # same column
+            cx = round(A[0])
+            cols.setdefault(cx, []).append((abs(dy), a, b))
+        elif abs(dx) > 1.0 and abs(dy) > 1.0:
+            # diagonal travel (cross-column): rank by span desc per column
+            diag.setdefault(round(A[0]), []).append(
+                (abs(dy), abs(dx), a, b))
     out = []
     for cx, group in sorted(cols.items()):
         if cx not in (left, right):
@@ -1522,6 +1525,30 @@ def _rb_lane_entries(grid, edges, nodes_px, pitch):
                 sign = 1.0 if east else -1.0
                 ent["style"] = "arc"
                 ent["ctrl"] = [round(mx + sign * off, 1), round(ya, 1)]
+            out.append(ent)
+    # diagonal long spans: departure from the along-travel face golden
+    # (biased toward the target side) + arrival at the source-facing
+    # corner of the target (jacky: credit->asset n-g2/sw,
+    # gdp->profit ne/sw).  One per source column, longest first.
+    for cx0, group in sorted(diag.items()):
+        group.sort(key=lambda t: (-(t[0] + t[1]), t[2], t[3]))
+        for rank, (vsp, hsp, a, b) in enumerate(group[:2]):
+            A, B = nodes_px[a], nodes_px[b]
+            up = B[1] < A[1]
+            right = B[0] > A[0]
+            # vertical-dominant diagonal (ratio >= 1.5): the departure
+            # face golden biased toward the target side rides the travel
+            # direction (credit->asset ratio 1.97 -> n-g2, jacky);
+            # horizontal-dominant: mid departure.  Arrival = the
+            # source-facing corner of the target in both cases.
+            vertical_dominant = vsp >= 1.5 * max(hsp, 60.0)
+            if up and right:
+                src = ("n-g2" if vertical_dominant else "n")
+                dst = "sw"
+            else:
+                src, dst = ("ne", "sw") if up else ("se", "nw")
+            ent = {"a": a, "b": b, "style": "auto",
+                   "anchors": {"src": src, "dst": dst}}
             out.append(ent)
     return out
 
