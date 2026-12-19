@@ -1085,6 +1085,19 @@ def _ra_tri_candidates(grid, edges):
     seen = set()
     cands = []
     occupied = set(pos.values())
+    # corridor-blocked cells (R-B convergence, jacky 12-19): a cell on the
+    # straight vertical corridor BETWEEN the endpoints of a same-column
+    # edge must not host a relocated card -- the edge's wire runs through
+    # it (measured: the credit swap+collat->(0,5) candidate put collat on
+    # the rate->credit corridor; the MID designation then pressed the
+    # card and cascaded fallbacks, while jacky's (1,4) choice cleared it).
+    blocked = set()
+    for (a, b) in edges:
+        if a in pos and b in pos:
+            (ca, ra), (cb, rb) = pos[a], pos[b]
+            if ca == cb and abs(rb - ra) > 1:
+                for rr in range(min(ra, rb) + 1, max(ra, rb)):
+                    blocked.add((ca, rr))
     for (a, b) in sorted(edges):
         if a not in pos or b not in pos:
             continue
@@ -1127,7 +1140,8 @@ def _ra_tri_candidates(grid, edges):
                     continue               # inside-legal (collat-type)
                 free = [(cc, rr) for cc in range(c0, c1 + 1)
                         for rr in range(r0, r1 + 1)
-                        if (cc, rr) not in occupied and (cc, rr) != (cx, rx)]
+                        if (cc, rr) not in occupied and (cc, rr) != (cx, rx)
+                        and (cc, rr) not in blocked]
                 for _d, m in inside_legal:
                     if m == x_id:
                         continue
