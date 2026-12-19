@@ -1489,6 +1489,9 @@ def _rb_lane_entries(grid, edges, nodes_px, pitch):
         adj.setdefault(a, set()).add(b)
         adj.setdefault(b, set()).add(a)
     colxs = sorted({A[0] for A in nodes_px.values()})
+    if len(colxs) < 2:
+        return []
+    left, right = colxs[0], colxs[-1]
     thr = 3.0 * max(pitch, 60.0)
     annotated = set()
     cols = {}
@@ -1502,10 +1505,6 @@ def _rb_lane_entries(grid, edges, nodes_px, pitch):
             # same column
             cx = round(A[0])
             cols.setdefault(cx, []).append((abs(dy), a, b))
-        elif abs(dy) <= 1.0:
-            # same row (horizontal): E/W mid pairs, fan separates multiples
-            ry = round(A[1])
-            rows.setdefault(ry, []).append((abs(dx), a, b))
         elif abs(dx) > 1.0 and abs(dy) > 1.0:
             # diagonal travel (cross-column): rank by span desc per column
             diag.setdefault(round(A[0]), []).append(
@@ -1584,8 +1583,15 @@ def _rb_lane_entries(grid, edges, nodes_px, pitch):
             if up and right:
                 src = ("n-g2" if vertical_dominant else "n")
                 dst = "sw"
-            else:
-                src, dst = ("ne", "sw") if up else ("se", "nw")
+            elif up:                      # up-left: mirror of up-right
+                src = ("n-g1" if vertical_dominant else "n")
+                dst = "se"
+            elif right:                   # down-right: mirror of up-left
+                src = ("s-g1" if vertical_dominant else "s")
+                dst = "nw"
+            else:                         # down-left: flip of up-right
+                src = ("s-g2" if vertical_dominant else "s")
+                dst = "ne"
             ent = {"a": a, "b": b, "style": "auto",
                    "anchors": {"src": src, "dst": dst}}
             out.append(ent)
