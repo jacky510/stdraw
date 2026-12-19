@@ -5098,11 +5098,21 @@ def layout(graph, config: AutoConfig = None, linestyle: str = "straight",
         # USER-designated edges block; T1-derived anchors are what the
         # rules replace.  STDRAW_RB_LANE=1 enables (default off while the
         # convergence loop is driven against rb-acceptance-*.json).
-        if (manual.get("nodes") is None and manual.get("grid")
+        if (manual.get("grid")
                 and os.environ.get("STDRAW_RB_LANE", "0") == "1"
-                and not getattr(cfg, "_ra_inner", False)):
+                and not _ra_inner):     # the inner flag is the layout()
+                # parameter (line 1182), NOT a config attribute -- keying
+                # the guard on cfg polluted every RA candidate evaluation
+                # (floors and adoption measured with lane arcs active)
+            # NOTE: the grid-form manual has been converted by
+            # _manual_from_grid by this point (nodes now present, grid
+            # preserved) -- keying on "nodes is None" here made the hook
+            # unreachable for the very input class it targets (caught
+            # 12-19: rb_lane absent from every combined acceptance run).
+            _p = manual.get("pitch") or getattr(cfg, "pitch", None)
+            _p = _p[1] if isinstance(_p, (list, tuple)) else (_p or 0.0)
             _rb_entries = _rb_lane_entries(manual["grid"], edges,
-                                           nodes_px, cfg.pitch)
+                                           nodes_px, _p)
             if _rb_entries:
                 _edges_list = list(manual.get("edges") or [])
                 _have = {(it.get("a"), it.get("b")) for it in _edges_list
